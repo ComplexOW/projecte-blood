@@ -171,3 +171,45 @@ test "furnace_trades_with_the_inventories_above_and_below" {
     }
     marrow.sim_close(move sim)
 }
+
+priv fn vanilla(x: i32, y: i32, z: i32, slot: u16) -> (u64, i64) needs { marrow.WorldRead } {
+    let h: marrow.StackHandle = marrow.WorldRead.container_slot_get(0i32, x, y, z, slot)
+    (h.key.bits, h.amount)
+}
+
+test "furnace_trades_with_vanilla_chests" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let cob: u64 = mc_hash("cobblestone")
+    let coal: u64 = mc_hash("coal")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_FURNACE, 1i32, 64i32, 2i32)
+        for y in [65i32, 63i32] {
+            marrow.WorldWrite.set_block(0i32, 1i32, y, 2i32, 54u32)
+            marrow.sim_set_container(sim, 0i32, 1i32, y, 2i32, 27u32, 0u32, "")
+        }
+        let up: [(u16, u64, i64); 3] = [(3u16, cob, 12i64), (9u16, coal, 2i64), (20u16, mc_hash("diamond"), 5i64)]
+        for e in up {
+            let (slot, item, n): (u16, u64, i64) = e
+            marrow.sim_set_container_slot(sim, 0i32, 1i32, 65i32, 2i32, slot, marrow.StackHandle { key: resource.key_from_bits(item), amount: n, aux_val: 0u64 }, "", 64i64, true, true)
+        }
+        ticks(sim, 1u64)
+        // Everything comes down, as upstream does it. Items that do not smelt wait in the grid.
+        assert vanilla(1i32, 65i32, 2i32, 3u16).1 == 0i64 && vanilla(1i32, 65i32, 2i32, 9u16).1 == 0i64
+        assert vanilla(1i32, 65i32, 2i32, 20u16).1 == 0i64 && count_in(1i32, 64i32, 2i32, mc_hash("diamond")) == 5i32
+        assert peek(1i32, 64i32, 2i32, 1u64) == (0u64, cob, 12i32)
+        ticks(sim, 130u64)
+        assert vanilla(1i32, 63i32, 2i32, 0u16) == (mc_hash("stone"), 12i64)
+        assert count_in(1i32, 64i32, 2i32, mc_hash("stone")) == 0i32
+        // A full chest below keeps products in the furnace.
+        for s in 0u16..27u16 {
+            marrow.sim_set_container_slot(sim, 0i32, 1i32, 63i32, 2i32, s, marrow.StackHandle { key: resource.key_from_bits(cob), amount: 64i64, aux_val: 0u64 }, "", 64i64, true, true)
+        }
+        put(1i32, 64i32, 2i32, 1u64, plain(cob, 2i32))
+        ticks(sim, 30u64)
+        assert count_in(1i32, 64i32, 2i32, mc_hash("stone")) == 2i32
+    }
+    marrow.sim_close(move sim)
+}

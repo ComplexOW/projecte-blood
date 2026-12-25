@@ -191,7 +191,8 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
 |Two matter furnaces: fuel, stars, grids, progress, ore doubling, experience, sided hoppers, inventories above and below, comparator, save and drops|done|
 |Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|blocked|
-|Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|
+|Eternal Density: filter, whitelist and blacklist, five targets, switch, drops and tooltip|done|
+|Mercurial Eye target and Klein slot|todo|
 |Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|
 |Matter tools: charge speed, modes, area mining, tree felling, vein mining, tilling, flattening, stripping and area attack|done|
 |Dark matter, red matter and gem armor: damage reduction, set behavior and gem abilities|done, gaps below|
@@ -263,10 +264,10 @@ Test stale windows, replay, malicious lengths, overflow, disconnect and save rec
 
 |Direction|Upstream payload|Status|
 |---|---|---|
-|S2C|`SyncAllBagDataPKT(AlchemicalBagAttachment data)`|todo|
-|S2C|`SyncBagsDataPKT(Map<DyeColor, ItemStackHandler> handlers)`|todo|
+|S2C|`SyncAllBagDataPKT(AlchemicalBagAttachment data)`|done, only the open bag is sent|
+|S2C|`SyncBagsDataPKT(Map<DyeColor, ItemStackHandler> handlers)`|done, only the open bag is sent|
 |S2C|`SyncOffhandPkt(short windowId, ItemStack stack)`|todo|
-|S2C|`UpdateCondenserLockPKT(short windowId, @Nullable ItemInfo lockInfo)`|todo|
+|S2C|`UpdateCondenserLockPKT(short windowId, @Nullable ItemInfo lockInfo)`|done, as a menu slot|
 |S2C|`UpdateWindowLongPKT(short windowId, short propId, long propVal)`|todo|
 |S2C|`KnowledgeSyncChangePKT(ItemInfo change, boolean learned)`|todo|
 |S2C|`KnowledgeSyncEmcPKT(BigInteger emc)`|todo|
@@ -278,7 +279,7 @@ Test stale windows, replay, malicious lengths, overflow, disconnect and save rec
 |S2C|`SyncWorldTransmutations(Reference2ObjectMap<Block, SequencedSet<IWorldTransmutation>> transmutations)`|todo|
 |C2S|`KeyPressPKT(PEKeybind key)`|todo|
 |C2S|`SearchUpdatePKT(int slot, ItemStack itemStack)`|todo|
-|C2S|`UpdateGemModePKT(InteractionHand hand, boolean mode)`|todo|
+|C2S|`UpdateGemModePKT(InteractionHand hand, boolean mode)`|done|
 
 ## Config
 
@@ -340,7 +341,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |---|---|
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
 |Active and mode predicates, tints, item bars, particles, projectile and pedestal renderers, primed Nova fuse and physics|todo|
-|Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids need block entity rendering|todo|
+|Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids are not drawn yet. Instanced meshes may be able to draw them|todo|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
 |Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|

@@ -161,26 +161,66 @@ priv fn oven_pull(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marr
         }
         return changed
     }
-    let id: u32 = marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)
-    if id == 0u32 || is_hopper(p) { return false }
-    let .Some(info) = marrow.WorldRead.port_info(p.dim, p.x, p.y, p.z, 0u8) else { return false }
-    for s in 0u16..info.slot_count {
-        let a: storage.SlotStack = st_from_handle(marrow.WorldRead.port_slot_get(p.dim, p.x, p.y, p.z, 0u8, s))
+    if marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z) == 0u32 || is_hopper(p) { return false }
+    let vanilla: bool = is_container(p)
+    for a in outer_slots(p, 0u8, vanilla) {
         if st_is_empty(a) || meta_bytes(a.meta_id).is_none() { continue }
-        // Reserve the room first, then keep only what the host hands over.
-        let m0: storage.SlotStack = st.machines.list[i].slots[0u64]
+        // Find the room first, then keep only what the host hands over.
         let row: Vec<storage.SlotStack> = st.machines.list[i].slots.clone()
         let n: i32 = oven_take(mut st.machines.list[i], st.smelt, a)
-        if n <= 0i32 { continue }
         st.machines.list[i].slots = move row
-        st.machines.list[i].slots[0u64] = m0
-        let got: i64 = marrow.WorldWrite.port_extract(p.dim, p.x, p.y, p.z, 0u8, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, n.to_i64(), false)
-        if got <= 0i64 { continue }
+        if n <= 0i32 { continue }
+        let got: i32 = outer_move(p, 0u8, vanilla, a, 0i32 - n)
+        if got <= 0i32 { continue }
         st_pin(a)
-        let _ = oven_take(mut st.machines.list[i], st.smelt, st_with_count(a, got.to_i32()))
+        let _ = oven_take(mut st.machines.list[i], st.smelt, st_with_count(a, got))
         changed = true
     }
     changed
+}
+
+/// Whether a vanilla container is loaded at `p`.
+priv fn is_container(p: BlockAt) -> bool needs { marrow.WorldRead } {
+    let none: [u8; 0] = []
+    marrow.WorldRead.container_info(p.dim, p.x, p.y, p.z, 0u32, mut none).is_some()
+}
+
+/// Stacks of a vanilla container, or of another mod's item port on `face`.
+priv fn outer_slots(p: BlockAt, face: u8, vanilla: bool) -> Vec<storage.SlotStack> needs { marrow.WorldRead } {
+    let out: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    let none: [u8; 0] = []
+    if vanilla {
+        let .Some(info) = marrow.WorldRead.container_info(p.dim, p.x, p.y, p.z, 0u32, mut none) else { return out }
+        let n: u32 = if info.slot_count > 256u32 { 256u32 } else { info.slot_count }
+        for s in 0u32..n { out.push(st_from_handle(marrow.WorldRead.container_slot_get(p.dim, p.x, p.y, p.z, s.to_u16()))) }
+        return out
+    }
+    let page: [marrow.PortSlotView; 64] = [marrow.port_slot_view_empty(); 64]
+    let start: u32 = 0u32
+    let total: u32 = 1u32
+    while start < total && start < 256u32 {
+        total = marrow.WorldRead.port_slots_query(p.dim, p.x, p.y, p.z, face, marrow.PORT_DOMAIN_ITEM, start, mut page)
+        for j in 0u32..64u32 {
+            if start + j >= total { break }
+            let v: marrow.PortSlotView = page[j.to_u64()]
+            if v.resource_hash == 0u64 || v.amount <= 0i64 { continue }
+            let max: i32 = item_max_stack(v.resource_hash, v.meta_id)
+            let count: i32 = if v.amount > max.to_i64() { max } else { v.amount.to_i32() }
+            out.push(storage.SlotStack { item_hash: v.resource_hash, count: count, max_stack: max, meta_id: v.meta_id })
+        }
+        start += 64u32
+    }
+    out
+}
+
+/// Inserts `n` items of `a`, or takes them when `n` is negative. Returns how many moved.
+priv fn outer_move(p: BlockAt, face: u8, vanilla: bool, a: storage.SlotStack, n: i32) -> i32 needs { marrow.WorldWrite } {
+    if vanilla {
+        let r: marrow.TransferResult = marrow.WorldWrite.storage_transfer_ex(p.dim, p.x, p.y, p.z, face, marrow.STORAGE_SLOT_ANY, a.item_hash, a.meta_id, n.to_i64(), 0u16, false)
+        return if r.moved < 0i64 { (0i64 - r.moved).to_i32() } else { r.moved.to_i32() }
+    }
+    if n < 0i32 { return marrow.WorldWrite.port_extract(p.dim, p.x, p.y, p.z, face, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, (0i32 - n).to_i64(), false).to_i32() }
+    marrow.WorldWrite.port_insert(p.dim, p.x, p.y, p.z, face, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, n.to_i64(), false).to_i32()
 }
 
 /// Pushes products into the inventory below. Hoppers pull at their own pace.
@@ -194,6 +234,7 @@ priv fn oven_push(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marr
     if !any { return false }
     let own: Option<u64> = machine_find(st.machines, p)
     if own.is_none() && (marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z) == 0u32 || is_hopper(p)) { return false }
+    let vanilla: bool = own.is_none() && is_container(p)
     let changed: bool = false
     for q in 0u64..n {
         let s: u64 = 2u64 * n - q
@@ -203,7 +244,7 @@ priv fn oven_push(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marr
         if own is .Some(j) {
             sent = machine_port(mut st.machines.list[j], st.emc, st.smelt, oven_request(p, marrow.PORT_IO_OP_INSERT, 1u8, a, a.count))
         } else {
-            sent = marrow.WorldWrite.port_insert(p.dim, p.x, p.y, p.z, 1u8, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, a.count.to_i64(), false)
+            sent = outer_move(p, 1u8, vanilla, a, a.count).to_i64()
         }
         if sent <= 0i64 { continue }
         st.machines.list[i].slots[s] = st_with_count(a, a.count - sent.to_i32())

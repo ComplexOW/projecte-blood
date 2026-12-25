@@ -1421,8 +1421,29 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/data get block -4 63 2 Items"
+    "text": "/tellraw @a {\"nbt\":\"Items\",\"block\":\"-4 63 2\"}"
    }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "10_dm_furnace_chest_below.png"
   },
   {
    "method": "POST",
@@ -1458,7 +1479,7 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 20
+    "ticks": 40
    }
   },
   {
@@ -1466,7 +1487,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/data get block -4 63 2 Items"
+    "text": "/tellraw @a {\"nbt\":\"Items\",\"block\":\"-4 63 2\"}"
    }
   },
   {
@@ -1488,7 +1509,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "10_dm_furnace_hoppers.png"
+   "save": "11_dm_furnace_hoppers.png"
   }
  ],
  "assertions": [
@@ -1619,7 +1640,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "11_restarted_rm_furnace.png"
+   "save": "12_restarted_rm_furnace.png"
   },
   {
    "method": "POST",

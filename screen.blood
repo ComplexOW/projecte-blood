@@ -133,7 +133,7 @@ pub fn slot_shown(c: ClientState, i: u64) -> WireStack {
 }
 
 /// EMC lines for an item tooltip.
-pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.WorldRead } {
+pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
     let out: Vec<str> = Vec.new<str>()
     let v: u64 = emc_value(c.emc, item, meta_id)
     if v > 0u64 {
@@ -147,6 +147,9 @@ pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str
     if star_capacity(item) > 0u64 {
         let have: str = emc_format(prim.U128.from_u64(star_stored(meta_id)))
         out.push("§e${tr1("emc.projecte.stored", "Stored EMC: %s", "§f$have")}")
+    }
+    if item == gem_item() {
+        for line in gem_tips(meta_id) { out.push(line.clone()) }
     }
     if item == pe_hash("tome") { out.push("§7${tr("tooltip.projecte.tome", "Unlocks all transmutation knowledge when learned")}") }
     out

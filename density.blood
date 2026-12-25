@@ -391,3 +391,17 @@ priv fn gem_draw(mut c: ClientState, x: f32, y: f32) needs { marrow.Ui, marrow.A
         c.out.push(.Button { sid: c.sid, id: if white { 0u16 } else { 1u16 } })
     }
 }
+
+/// Help lines for the gem's tooltip.
+pub fn gem_tips(meta: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+    let target: str = tr(gear_mode_key(gem_item(), item_mode(meta)), "")
+    let click: str = key_label("key.use", "Right Button")
+    let last: str = tr1("tooltip.projecte.gem_density.5", "Hold %1$$s and interact (%2$$s) with the air to toggle", key_label("key.sneak", "Left Shift"))
+    [
+        tr("tooltip.projecte.gem_density.1", "Condenses items on the go"),
+        tr1("tooltip.projecte.gem_density.2", "Current target: %1$$s", target),
+        tr1("tooltip.projecte.gem_density.3", "Press %1$$s to change target", key_label("key.projecte.mode", "G")),
+        tr1("tooltip.projecte.gem_density.4", "Interact (%1$$s) to set up blacklist/whitelist", click),
+        last.replace("%2$$s", click),
+    ]
+}

@@ -117,6 +117,26 @@ pub fn tr1(key: str, fallback: str, arg: str) -> str needs { marrow.Assets } {
     tr(key, fallback).replace("%1$$s", arg).replace("%s", arg)
 }
 
+/// Label of the key bound to a mapping such as `key.sneak`, or `fallback` while it is unknown.
+pub fn key_label(name: str, fallback: str) -> str needs { marrow.Input } {
+    let want: u64 = prim.id_hash_full(name)
+    let page: [marrow.KeybindInfo; 64] = [marrow.keybind_info_empty(); 64]
+    let start: u32 = 0u32
+    loop {
+        let n: u32 = marrow.Input.keybinds(start, mut page)
+        for i in 0u32..n {
+            if page[i.to_u64()].id_hash != want { continue }
+            let buf: [u8; 64] = [0u8; 64]
+            let len: u64 = marrow.Input.keybind_text(start + i, marrow.KEYBIND_TEXT_KEY_LABEL, mut buf).to_u64()
+            if len == 0u64 || len > 64u64 { return fallback.clone() }
+            let .Ok { value } = (try std.text.from_utf8_slice(buf[0u64..len])) else { return fallback.clone() }
+            return value
+        }
+        start += n
+        if n < 64u32 || start >= 1024u32 { return fallback.clone() }
+    }
+}
+
 /// ID of an item, or an empty string.
 pub fn item_id(c: ClientState, item: u64) -> str {
     if c.names.get_view(item) is .Some(n) { return n.id.clone() }

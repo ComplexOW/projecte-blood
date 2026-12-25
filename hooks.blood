@@ -171,7 +171,7 @@ pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, 
 }
 
 /// Adds EMC lines to item tooltips.
-pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.WorldRead, marrow.Assets } {
+pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.WorldRead, marrow.Assets } {
     let .Some(ctx) = marrow.Ui.tooltip_context() else { return }
     if ctx.kind != marrow.TOOLTIP_KIND_LINES || (ctx.flags & marrow.TOOLTIP_FLAG_HIDE_TOOLTIP) != 0u32 { return }
     let .Some(lease) = claim_client() else { return }

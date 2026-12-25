@@ -722,7 +722,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/projecte showbag red @s"
+    "text": "/execute as @p run projecte showbag red @s"
    }
   },
   {
@@ -943,6 +943,37 @@
    "method": "POST",
    "path": "/act",
    "body": {
+    "type": "mouse_move",
+    "x": 282,
+    "y": 249,
+    "space": "gui"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "05_gem_tooltip.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
     "type": "click",
     "x": 318,
     "y": 104,
@@ -995,7 +1026,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "05_gem_whitelist.png"
+   "save": "06_gem_whitelist.png"
   },
   {
    "method": "POST",
@@ -1125,7 +1156,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "06_gem_ate_cobblestone.png"
+   "save": "07_gem_ate_cobblestone.png"
   },
   {
    "method": "POST",
@@ -1162,7 +1193,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "07_gem_mode.png"
+   "save": "08_gem_mode.png"
   },
   {
    "method": "POST",
@@ -1242,7 +1273,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "08_gem_off_drops.png"
+   "save": "09_gem_off_drops.png"
   }
  ],
  "assertions": [
@@ -1388,7 +1419,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "09_restarted_bag_red.png"
+   "save": "10_restarted_bag_red.png"
   },
   {
    "method": "POST",

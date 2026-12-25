@@ -129,3 +129,15 @@ test "gem_works_in_bags_and_chests" {
     }
     marrow.sim_close(move sim)
 }
+
+test "gem_tooltip_names_the_target_and_keys" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    provide { marrow.SimHost(sim) } {
+        let tips: Vec<str> = gem_tips(gem_of(2u8, 0u64, false))
+        assert tips.len() == 5u64
+        assert tips[2u64].contains("G") && tips[4u64].contains("Left Shift") && tips[4u64].contains("Right Button")
+        for t in tips { assert !t.contains("%") }
+    }
+    marrow.sim_close(move sim)
+}
