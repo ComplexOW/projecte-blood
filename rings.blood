@@ -1,0 +1,595 @@
+namespace projecte_blood
+
+/// Left click in the world while a ring is in the main hand.
+pub const KEY_SWING: u16 = 7u16
+
+priv const R_EVERTIDE: u8 = 1u8
+priv const R_VOLCANITE: u8 = 2u8
+priv const R_ARCHANGEL: u8 = 3u8
+priv const R_HARVEST: u8 = 4u8
+priv const R_IGNITION: u8 = 5u8
+priv const R_ZERO: u8 = 6u8
+priv const R_SWRG: u8 = 7u8
+priv const R_ARCANA: u8 = 8u8
+priv const R_HOLE: u8 = 9u8
+priv const R_GEM: u8 = 10u8
+priv const R_VOID: u8 = 11u8
+priv const R_BODY: u8 = 12u8
+priv const R_SOUL: u8 = 13u8
+priv const R_LIFE: u8 = 14u8
+priv const R_MIND: u8 = 15u8
+priv const R_WATCH: u8 = 16u8
+priv const R_TALISMAN: u8 = 17u8
+
+// Swiftwolf ring modes.
+priv const WIND_OFF: u8 = 0u8
+priv const WIND_FLY: u8 = 1u8
+priv const WIND_SHIELD: u8 = 2u8
+priv const WIND_BOTH: u8 = 3u8
+
+priv const XP_COMPONENT: str = "projecte:stored_exp"
+priv const DRAIN: f64 = 0.32f64
+priv const DRAIN_STEP: f64 = 8.0f64
+
+/// Ring state that is not kept on items.
+pub struct RingState {
+    /// Ring kinds by item ID hash.
+    pub kinds: Map<u64, u8>
+    /// EMC used but not yet taken, by player and item.
+    pub drains: Vec<(u32, u64, f64)>
+    /// Players who fly because of a ring.
+    pub flyers: Vec<u32>
+    /// Tick of each player's last arrow volley.
+    pub volleys: Vec<(u32, u64)>
+}
+
+/// New ring state.
+pub fn rings_new() -> RingState {
+    let kinds: Map<u64, u8> = Map.new<u64, u8>()
+    let names = [
+        "evertide_amulet", "volcanite_amulet", "archangel_smite", "harvest_goddess_band", "ignition_ring", "zero_ring", "swiftwolf_rending_gale",
+        "arcana_ring", "black_hole_band", "gem_of_eternal_density", "void_ring", "body_stone", "soul_stone", "life_stone", "mind_stone",
+        "watch_of_flowing_time", "repair_talisman",
+    ]
+    for i in 0u64..names.len() { let _ = kinds.insert(pe_hash(names[i]), (i + 1u64).to_u8()) }
+    RingState { kinds: move kinds, drains: Vec.new<(u32, u64, f64)>(), flyers: Vec.new<u32>(), volleys: Vec.new<(u32, u64)>() }
+}
+
+/// Ring kind of an item, or zero.
+pub fn ring_kind(r: RingState, item: u64) -> u8 { if item == 0u64 { 0u8 } else { r.kinds.lookup(item) ?? 0u8 } }
+
+/// Forgets a player who left.
+pub fn rings_left(mut r: RingState, player: u32) {
+    let keep = Vec.new<(u32, u64, f64)>()
+    for d in r.drains {
+        let (p, _, _) = d
+        if p != player { keep.push(d) }
+    }
+    r.drains = move keep
+    for i in 0u64..r.flyers.len() {
+        if r.flyers[i] == player {
+            let _ = try r.flyers.remove(i)
+            break
+        }
+    }
+    for i in 0u64..r.volleys.len() {
+        let (p, _) = r.volleys[i]
+        if p == player {
+            let _ = try r.volleys.remove(i)
+            break
+        }
+    }
+}
+
+// Whether the mode key turns an item on and off.
+@budget(max_heap_allocs: 0)
+priv fn ring_toggles(k: u8) -> bool { (k >= R_ARCHANGEL && k <= R_ZERO) || k == R_HOLE || (k >= R_BODY && k <= R_WATCH) }
+
+priv fn ring_set(mut h: Held, on: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(id) = item_with_active(h.stack.meta_id, on) else { return false }
+    h.stack.meta_id = id
+    held_write(h)
+}
+
+/// Turns a ring on or off with the mode key.
+pub fn ring_toggle(r: RingState, mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !ring_toggles(ring_kind(r, h.stack.item_hash)) { return false }
+    let on = !item_active(h.stack.meta_id)
+    if !ring_set(mut h, on) { return false }
+    sound_at(h.player, if on { pe_hash("heal") } else { pe_hash("uncharge") }, 1.0f32, 1.0f32)
+    true
+}
+
+// Uses a fraction of EMC. Whole amounts leave the item in steps, so it is not rewritten every tick.
+priv fn ring_drain(mut st: ServerState, mut h: Held, amount: f64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if h.creative { return }
+    let at = st.rings.drains.len()
+    for i in 0u64..st.rings.drains.len() {
+        let (p, item, _) = st.rings.drains[i]
+        if p == h.player && item == h.stack.item_hash { at = i }
+    }
+    if at == st.rings.drains.len() { st.rings.drains.push((h.player, h.stack.item_hash, 0.0f64)) }
+    let (_, _, owed) = st.rings.drains[at]
+    owed += amount
+    while owed >= DRAIN_STEP {
+        if !held_pay(st.emc, mut h, DRAIN_STEP.to_u64(), true) { break }
+        owed -= DRAIN_STEP
+    }
+    st.rings.drains[at] = (h.player, h.stack.item_hash, owed)
+}
+
+priv fn ring_flight(mut st: ServerState, player: u32, fly: bool, mode: u8) needs { marrow.Core, marrow.WorldWrite } {
+    let at: Option<u64> = .None
+    for i in 0u64..st.rings.flyers.len() { if st.rings.flyers[i] == player { at = .Some(i) } }
+    if fly {
+        if at is .None { st.rings.flyers.push(player) }
+        // The game clears flight on a mode change, so it is granted again now and then.
+        if at is .None || marrow.Core.tick() % 20u64 == 0u64 {
+            let _ = marrow.WorldWrite.player_set_move(player, marrow.MOVE_ALLOW_FLIGHT, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+        }
+        return
+    }
+    let .Some(i) = at else { return }
+    let _ = try st.rings.flyers.remove(i)
+    if mode == marrow.GAME_MODE_CREATIVE || mode == marrow.GAME_MODE_SPECTATOR { return }
+    let _ = marrow.WorldWrite.player_set_move(player, marrow.MOVE_UPDATE_FLIGHT, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+}
+
+/// Runs carried rings for every player.
+pub fn rings_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n = marrow.WorldRead.player_list(mut ids).to_u64()
+    for i in 0u64..(if n > 256u64 { 256u64 } else { n }) {
+        if ids[i] != 0u32 { ring_player(mut st, ids[i]) }
+    }
+}
+
+// Where a ring's owner is this tick.
+@derive(Copy)
+priv struct Bearer {
+    priv dim: i32
+    priv pos: marrow.Vec3d
+    priv lo: marrow.Vec3d
+    priv hi: marrow.Vec3d
+    priv vit: marrow.PlayerVitals
+}
+
+priv fn grown(b: Bearer, x: f64, y: f64, z: f64) -> (marrow.Vec3d, marrow.Vec3d) {
+    (marrow.Vec3d { x: b.lo.x - x, y: b.lo.y - y, z: b.lo.z - z }, marrow.Vec3d { x: b.hi.x + x, y: b.hi.y + y, z: b.hi.z + z })
+}
+
+priv fn bearer(player: u32, vit: marrow.PlayerVitals) -> Bearer needs { marrow.WorldRead } {
+    let p = marrow.WorldRead.player_pos(player)
+    Bearer {
+        dim: marrow.WorldRead.player_dim(player), pos: p, vit: vit,
+        lo: marrow.Vec3d { x: p.x - 0.3f64, y: p.y, z: p.z - 0.3f64 }, hi: marrow.Vec3d { x: p.x + 0.3f64, y: p.y + 1.8f64, z: p.z + 0.3f64 },
+    }
+}
+
+priv fn ring_player(mut st: ServerState, player: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    let .Some(vit) = marrow.WorldRead.player_vitals(player) else { return }
+    let (ok, creative) = player_can_act(player)
+    if !ok {
+        ring_flight(mut st, player, false, vit.game_mode)
+        return
+    }
+    let b = bearer(player, vit)
+    let fly = false
+    let pull = false
+    let mend = false
+    for slot in 0u16..41u16 {
+        let raw = marrow.WorldRead.player_slot_get(player, slot)
+        if raw.amount != 1i64 { continue }
+        let k = ring_kind(st.rings, raw.key.bits)
+        if k == 0u8 { continue }
+        ensure_emc(mut st)
+        let h = Held { player: player, slot: slot, stack: st_from_handle(raw), creative: creative }
+        if h.stack.meta_id == marrow.META_ID_INVALID { continue }
+        let on = item_active(h.stack.meta_id)
+        if k == R_TALISMAN {
+            mend = true
+            continue
+        }
+        if k == R_HOLE || k == R_VOID { pull = pull || on }
+        if k == R_ARCHANGEL && on { let _ = angel_shot(mut st, mut h, 1.0f64) }
+        if slot > 8u16 && slot != 40u16 { continue }
+        if k == R_ARCANA { fly = true }
+        if k == R_SWRG { fly = wind_tick(mut st, mut h, b) || fly }
+        ring_near(mut st, mut h, k, on, b)
+    }
+    if pull { ring_pull(player, b) }
+    if mend && marrow.Core.tick() % 20u64 == 0u64 { let _ = repair_items(player) }
+    ring_flight(mut st, player, fly, vit.game_mode)
+}
+
+// Effects of items that must be in the hotbar or offhand.
+priv fn ring_near(mut st: ServerState, mut h: Held, k: u8, on: bool, b: Bearer) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    let p = h.player
+    if k == R_EVERTIDE {
+        if (b.vit.flags & marrow.PLAYER_FLAG_IN_WATER) != 0u32 && (b.vit.air < b.vit.max_air || marrow.Core.tick() % 20u64 == 0u64) {
+            let _ = marrow.WorldWrite.player_effect(p.to_u64(), mc_hash("water_breathing"), 40i32, 0u8, true, false)
+        }
+        return
+    }
+    if k == R_IGNITION && !on {
+        let (lo, hi) = grown(b, 1.0f64, 1.0f64, 1.0f64)
+        douse_box(p, b.dim, lo, hi)
+        return
+    }
+    if k == R_HARVEST && !on {
+        let (lo, hi) = grown(b, 5.0f64, 3.0f64, 5.0f64)
+        grow_box(mut st.rng, p, b.dim, lo, hi, false)
+        return
+    }
+    if !on { return }
+    if k == R_IGNITION || k == R_HARVEST {
+        if !held_pay(st.emc, mut h, 64u64, false) {
+            let _ = ring_set(mut h, false)
+            return
+        }
+        if k == R_IGNITION {
+            let (lo, hi) = grown(b, 8.0f64, 5.0f64, 8.0f64)
+            ignite_box(mut st.rng, p, b.dim, lo, hi, 128u64)
+        } else {
+            let (lo, hi) = grown(b, 5.0f64, 3.0f64, 5.0f64)
+            grow_box(mut st.rng, p, b.dim, lo, hi, true)
+        }
+        ring_drain(mut st, mut h, DRAIN)
+        return
+    }
+    if k == R_ZERO {
+        let (lo, hi) = grown(b, 3.0f64, 3.0f64, 3.0f64)
+        let _ = freeze_box(mut st.rng, p, b.dim, lo, hi, true)
+    } else if k == R_ARCANA {
+        let mode = item_mode(h.stack.meta_id)
+        let (lo, hi) = grown(b, 5.0f64, 5.0f64, 5.0f64)
+        if mode == 0u8 { let _ = freeze_box(mut st.rng, p, b.dim, lo, hi, true) }
+        if mode == 1u8 {
+            let (a, z) = grown(b, 8.0f64, 5.0f64, 8.0f64)
+            ignite_box(mut st.rng, p, b.dim, a, z, 128u64)
+        }
+        if mode == 2u8 {
+            let (a, z) = grown(b, 5.0f64, 3.0f64, 5.0f64)
+            grow_box(mut st.rng, p, b.dim, a, z, true)
+        }
+        if mode == 3u8 { wind_shield(st, p, b.dim, b.pos, lo, hi) }
+    } else if k == R_BODY || k == R_SOUL || k == R_LIFE {
+        stone_tick(mut st, mut h, k, b)
+    } else if k == R_MIND {
+        mind_store(mut h)
+    } else if k == R_WATCH {
+        let c = item_charge(h.stack.meta_id)
+        if c > 2u8 { return }
+        // Charges cost 1, 1.5 and 2 EMC per tick.
+        if !held_pay(st.emc, mut h, 2u64, false) { return }
+        ring_drain(mut st, mut h, (c.to_f64() + 2.0f64) / 2.0f64)
+        let (lo, hi) = grown(b, 8.0f64, 8.0f64, 8.0f64)
+        machine_bonus(mut st, b.dim, lo, hi, 8u32 + 4u32 * c.to_u32())
+        slow_mobs(b.dim, lo, hi, if c == 0u8 { 0.25f64 } else if c == 1u8 { 0.16f64 } else { 0.12f64 })
+    }
+}
+
+// Returns whether the ring lets its owner fly.
+priv fn wind_tick(mut st: ServerState, mut h: Held, b: Bearer) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let mode = item_mode(h.stack.meta_id)
+    if mode > WIND_BOTH { mode = WIND_OFF }
+    if mode >= WIND_SHIELD {
+        let (lo, hi) = grown(b, 5.0f64, 5.0f64, 5.0f64)
+        wind_shield(st, h.player, b.dim, b.pos, lo, hi)
+    }
+    if !held_pay(st.emc, mut h, 64u64, false) {
+        let _ = wind_set(mut h, mode, WIND_OFF)
+        return false
+    }
+    let flying = (b.vit.flags & marrow.PLAYER_FLAG_FLYING) != 0u32
+    if flying != (mode == WIND_FLY || mode == WIND_BOTH) {
+        let next = if flying { mode + 1u8 } else { mode - 1u8 }
+        if wind_set(mut h, mode, next) { mode = next }
+    }
+    let use_emc = (if mode >= WIND_SHIELD { DRAIN } else { 0.0f64 }) + (if flying { DRAIN } else { 0.0f64 })
+    if use_emc > 0.0f64 { ring_drain(mut st, mut h, use_emc) }
+    true
+}
+
+priv fn wind_set(mut h: Held, old: u8, new: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if old == new { return false }
+    let .Some(id) = item_with_mode(h.stack.meta_id, new) else { return false }
+    h.stack.meta_id = id
+    if !held_write(h) { return false }
+    if new == WIND_OFF || old == WIND_BOTH { sound_at(h.player, pe_hash("uncharge"), 0.8f32, 1.0f32) }
+    else if old == WIND_OFF || new == WIND_BOTH { sound_at(h.player, pe_hash("heal"), 0.8f32, 1.0f32) }
+    true
+}
+
+// Body feeds, soul heals and life does both. All share the gem armor's cooldowns.
+priv fn stone_tick(mut st: ServerState, mut h: Held, k: u8, b: Bearer) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if !held_pay(st.emc, mut h, if k == R_LIFE { 128u64 } else { 64u64 }, false) {
+        let _ = ring_set(mut h, false)
+        return
+    }
+    let gi = gear_index(mut st.gear, h.player)
+    if k != R_SOUL && st.gear.recs[gi].feed_wait == 0u8 && b.vit.food < 20u32 && marrow.player_add_food(h.player, 2i32, 10.0f32) {
+        st.gear.recs[gi].feed_wait = 20u8
+        let _ = held_pay(st.emc, mut h, 64u64, true)
+        sound_at(h.player, pe_hash("heal"), 1.0f32, 1.0f32)
+    }
+    if k != R_BODY && st.gear.recs[gi].heal_wait == 0u8 && b.vit.health < b.vit.max_health && marrow.WorldWrite.player_heal(h.player, 2.0f32) {
+        st.gear.recs[gi].heal_wait = 20u8
+        let _ = held_pay(st.emc, mut h, 64u64, true)
+        sound_at(h.player, pe_hash("heal"), 1.0f32, 1.0f32)
+    }
+}
+
+/// Experience points up to the start of a level.
+@budget(max_heap_allocs: 0)
+pub fn xp_for_level(level: i32) -> i64 {
+    let l = level.to_i64()
+    if l <= 0i64 { return 0i64 }
+    if l <= 16i64 { return l * l + 6i64 * l }
+    if l <= 31i64 { return (5i64 * l * l - 81i64 * l + 720i64) / 2i64 }
+    (9i64 * l * l - 325i64 * l + 4440i64) / 2i64
+}
+
+/// Experience stored in a mind stone.
+pub fn stored_xp(meta: u32) -> i64 needs { marrow.WorldRead } {
+    let raw: [u8; 4] = [0u8; 4]
+    if marrow.WorldRead.component_read(meta, prim.id_hash_full(XP_COMPONENT), mut raw) != 4i64 { return 0i64 }
+    let v = wire.get_u32_le(raw, 0u64).to_i64()
+    if v > 0x7FFF_FFFFi64 { 0i64 } else { v }
+}
+
+/// Component ID with another stored amount.
+pub fn with_stored_xp(meta: u32, xp: i64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if xp < 0i64 || xp > 0x7FFF_FFFFi64 { return .None }
+    let raw: [u8; 4] = [0u8; 4]
+    wire.put_u32_le(mut raw, 0u64, xp.to_u32())
+    let overlay = component.ComponentPatch.new()
+    overlay.set_key(XP_COMPONENT, raw)
+    let .Some(patch) = component.encode_patch_checked(overlay) else { return .None }
+    let id = marrow.WorldWrite.component_merge(meta, patch.view_of())
+    if id == 0u32 || id == marrow.META_ID_INVALID { return .None }
+    .Some(id)
+}
+
+priv fn mind_move(mut h: Held, points: i64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let old = h.stack.meta_id
+    let .Some(id) = with_stored_xp(old, stored_xp(old) + points) else { return false }
+    h.stack.meta_id = id
+    if !held_write(h) { return false }
+    if marrow.WorldWrite.player_add_xp(h.player, (0i64 - points).to_i32()) >= 0i32 { return true }
+    h.stack.meta_id = old
+    let _ = held_write(h)
+    false
+}
+
+priv fn mind_store(mut h: Held) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (level, part, _) = marrow.WorldRead.player_xp(h.player)
+    let base = xp_for_level(level)
+    let have = base + (part.to_f64() * (xp_for_level(level + 1i32) - base).to_f64() + 0.001f64).to_i64()
+    let n = if have > 50i64 { 50i64 } else { have }
+    let room = 0x7FFF_FFFFi64 - stored_xp(h.stack.meta_id)
+    if n > room { n = room }
+    if n > 0i64 { let _ = mind_move(mut h, n) }
+}
+
+// Free space for one item in the main inventory.
+priv fn room_for(inv: [storage.SlotStack], s: storage.SlotStack) -> bool {
+    for a in inv {
+        if st_is_empty(a) || (st_same(a, s) && a.count < a.max_stack) { return true }
+    }
+    false
+}
+
+priv fn ring_pull(player: u32, b: Bearer) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (lo, hi) = grown(b, 7.0f64, 7.0f64, 7.0f64)
+    let inv = Vec.new<storage.SlotStack>()
+    for pair in near_entities(b.dim, lo, hi) {
+        let (id, e) = pair
+        if e.type_hash != mc_hash("item") { continue }
+        if inv.is_empty() { for i in 0u16..36u16 { inv.push(st_from_handle(marrow.WorldRead.player_slot_get(player, i))) } }
+        let s = st_from_handle(marrow.WorldRead.entity_item(id, 0u8))
+        if !st_is_empty(s) && room_for(inv.view_of(), s) { pull_to(id, e, b.pos) }
+    }
+}
+
+// Shoots one homing arrow for an arrow's worth of EMC.
+priv fn angel_shot(mut st: ServerState, mut h: Held, spread: f64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let cost = emc_base(st.emc, mc_hash("arrow"))
+    if !held_pay(st.emc, mut h, cost, true) { return false }
+    sound_at(h.player, mc_hash("entity.arrow.shoot"), 1.0f32, (1.0f64 / (rnd_unit(mut st.rng) * 0.4f64 + 1.2f64)).to_f32())
+    shot_fire(mut st, h.player, SHOT_ARROW, 0u8, 3.0f64, spread)
+}
+
+/// Left click with an item in the main hand. The archangel's ring shoots ten arrows, once per tick at most.
+pub fn ring_swing(mut st: ServerState, player: u32) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let slot = marrow.WorldRead.player_selected_slot(player.to_u64())
+    if slot > 8u32 { return false }
+    let .Some(h) = held_slot(player, slot.to_u16()) else { return false }
+    if ring_kind(st.rings, h.stack.item_hash) != R_ARCHANGEL { return false }
+    let tick = marrow.Core.tick() + 1u64
+    let at = st.rings.volleys.len()
+    for i in 0u64..st.rings.volleys.len() {
+        let (p, last) = st.rings.volleys[i]
+        if p == player {
+            if last == tick { return false }
+            at = i
+        }
+    }
+    if at == st.rings.volleys.len() { st.rings.volleys.push((player, tick)) } else { st.rings.volleys[at] = (player, tick) }
+    ensure_emc(mut st)
+    for _i in 0u32..10u32 { if !angel_shot(mut st, mut h, 4.0f64) { break } }
+    true
+}
+
+/// Uses a held ring. Returns whether the click was handled.
+pub fn ring_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let k = ring_kind(st.rings, h.stack.item_hash)
+    let p = h.player
+    let block = ev.face <= 5u8
+    let sneak = (ev.flags & 1u32) != 0u32
+    ensure_emc(mut st)
+    if block && (k <= R_VOLCANITE || k == R_HARVEST || k == R_IGNITION) && !may_edit(p, ev.dim, ev.x, ev.y, ev.z) { return false }
+    if k == R_EVERTIDE {
+        if !block || !place_fluid(p, ev.dim, ev.x, ev.y, ev.z, ev.face, true) { return false }
+        sound_at(p, pe_hash("water_magic"), 1.0f32, 1.0f32)
+        return true
+    }
+    if k == R_VOLCANITE {
+        if !block || !held_pay(st.emc, mut h, 32u64, false) || !place_fluid(p, ev.dim, ev.x, ev.y, ev.z, ev.face, false) { return false }
+        let _ = held_pay(st.emc, mut h, 32u64, true)
+        sound_at(p, pe_hash("transmute"), 1.0f32, 1.0f32)
+        return true
+    }
+    if k == R_ARCHANGEL { return angel_shot(mut st, mut h, 1.0f64) }
+    if k == R_HARVEST {
+        if !block { return false }
+        return if sneak { bone_field(p, ev.dim, ev.x, ev.y, ev.z) > 0u64 } else { plant_seeds(p, ev.dim, ev.x, ev.y, ev.z) > 0u64 }
+    }
+    if k == R_IGNITION || (k == R_ARCANA && block && item_mode(h.stack.meta_id) == 1u8) {
+        if block && ignite_block(p, ev.dim, ev.x, ev.y, ev.z, ev.face) {
+            sound_at(p, pe_hash("power"), 1.0f32, 1.0f32)
+            return true
+        }
+        if k == R_IGNITION { return false }
+    }
+    if k == R_ZERO {
+        let c = item_charge(h.stack.meta_id)
+        if c > 4u8 { return false }
+        let .Some(v) = marrow.WorldRead.player_vitals(p) else { return false }
+        let r = 3.0f64 + c.to_f64()
+        let (lo, hi) = grown(bearer(p, v), r, r, r)
+        sound_at(p, pe_hash("power"), 1.0f32, 1.0f32)
+        let _ = freeze_box(mut st.rng, p, ev.dim, lo, hi, false)
+        return true
+    }
+    if k == R_SWRG {
+        let mode = item_mode(h.stack.meta_id)
+        return mode <= WIND_BOTH && wind_set(mut h, mode, mode ^ 2u8)
+    }
+    if k == R_ARCANA { return ring_set(mut h, !item_active(h.stack.meta_id)) }
+    if k == R_HOLE { return ring_scoop(h) || ring_toggle(st.rings, mut h) }
+    if k == R_GEM || k == R_VOID { return gem_use(mut st, ev) }
+    if k == R_MIND && !item_active(h.stack.meta_id) {
+        let n = stored_xp(h.stack.meta_id)
+        return n > 0i64 && mind_move(mut h, 0i64 - (if n > 50i64 { 50i64 } else { n }))
+    }
+    false
+}
+
+// Removes the fluid source the player looks at.
+priv fn ring_scoop(h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some((_, yaw, pitch)) = marrow.WorldRead.player_pose(h.player) else { return false }
+    let dim = marrow.WorldRead.player_dim(h.player)
+    let flags = marrow.RAYCAST_OUTLINE | marrow.RAYCAST_HIT_FLUIDS | marrow.RAYCAST_FLUID_SOURCE_ONLY
+    let .Some(b) = marrow.WorldRead.raycast_shapes(dim, eye_of(h.player), look_dir(yaw, pitch), if h.creative { 5.0f32 } else { 4.5f32 }, flags) else { return false }
+    let id = marrow.WorldRead.get_block(dim, b.x, b.y, b.z)
+    let f = facts_of(id).flags
+    if (f & marrow.BLOCK_FLUID_SOURCE) == 0u32 || !may_edit(h.player, dim, b.x, b.y, b.z) { return false }
+    let .Some(dst) = drained(id) else { return false }
+    if !marrow.WorldWrite.set_block_flags(dim, b.x, b.y, b.z, dst, 3u32) { return false }
+    sound_at(h.player, if (f & marrow.BLOCK_FLUID_LAVA) != 0u32 { mc_hash("item.bucket.fill_lava") } else { mc_hash("item.bucket.fill") }, 1.0f32, 1.0f32)
+    true
+}
+
+/// Fires the projectile of a held ring.
+pub fn ring_fire(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let k = ring_kind(st.rings, h.stack.item_hash)
+    let p = h.player
+    if k == R_EVERTIDE {
+        if marrow.WorldRead.player_dim(p) == -1i32 || !shot_fire(mut st, p, SHOT_WATER, 0u8, 1.5f64, 1.0f64) { return false }
+        sound_at(p, pe_hash("water_magic"), 1.0f32, 1.0f32)
+        return true
+    }
+    if k == R_VOLCANITE {
+        if !shot_fire(mut st, p, SHOT_LAVA, 0u8, 1.5f64, 1.0f64) { return false }
+        sound_at(p, pe_hash("transmute"), 1.0f32, 1.0f32)
+        return true
+    }
+    if k == R_IGNITION { return shot_fire(mut st, p, SHOT_FIRE, 0u8, 1.5f64, 1.0f64) }
+    if k == R_SWRG { return shot_fire(mut st, p, SHOT_WIND, 0u8, 1.5f64, 1.0f64) }
+    if k != R_ARCANA { return false }
+    let mode = item_mode(h.stack.meta_id)
+    let pitch = (0.4f64 / (rnd_unit(mut st.rng) * 0.4f64 + 0.8f64)).to_f32()
+    if mode == 0u8 {
+        if !shot_fire(mut st, p, SHOT_SNOWBALL, 0u8, 1.5f64, 1.0f64) { return false }
+        sound_at(p, mc_hash("entity.snowball.throw"), 0.5f32, pitch)
+        return true
+    }
+    if mode == 1u8 {
+        if !shot_fire(mut st, p, SHOT_FIRE, 1u8, 1.5f64, 1.0f64) { return false }
+        sound_at(p, pe_hash("power"), 0.5f32, pitch)
+        return true
+    }
+    mode == 3u8 && shot_fire(mut st, p, SHOT_WIND, 1u8, 1.5f64, 1.0f64)
+}
+
+/// Runs the extra function of a held ring.
+pub fn ring_extra(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let k = ring_kind(st.rings, h.stack.item_hash)
+    let p = h.player
+    if k == R_ARCANA && item_mode(h.stack.meta_id) == 1u8 {
+        let .Some((_, yaw, _)) = marrow.WorldRead.player_pose(p) else { return false }
+        let .Some(v) = marrow.WorldRead.player_vitals(p) else { return false }
+        let d = look_dir(yaw, 0.0f32)
+        let b = bearer(p, v)
+        let (lo, hi) = if std.f64.abs(d.z) >= std.f64.abs(d.x) { grown(b, 30.0f64, 5.0f64, 3.0f64) } else { grown(b, 3.0f64, 5.0f64, 30.0f64) }
+        ignite_box(mut st.rng, p, b.dim, lo, hi, 1u64)
+        sound_at(p, pe_hash("power"), 1.0f32, 1.0f32)
+        return true
+    }
+    if k == R_VOID { return void_jump(h) }
+    false
+}
+
+// Teleports next to the block in view, or 32 blocks ahead.
+priv fn void_jump(h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let p = h.player
+    if marrow.WorldRead.player_item_cooldown(p, h.stack.item_hash) > 0.0f32 { return false }
+    let .Some((_, yaw, pitch)) = marrow.WorldRead.player_pose(p) else { return false }
+    let dim = marrow.WorldRead.player_dim(p)
+    let eye = eye_of(p)
+    let dir = look_dir(yaw, pitch)
+    let to = vec_add(eye, dir, 32.0f64)
+    let x = block_of(to.x)
+    let y = block_of(to.y)
+    let z = block_of(to.z)
+    if marrow.WorldRead.raycast_shapes(dim, eye, dir, 64.0f32, marrow.RAYCAST_OUTLINE) is .Some(b) {
+        let (sx, sy, sz) = face_step(b.face)
+        x = b.x + sx
+        y = b.y + (if sy < 0i32 { -2i32 } else { sy })
+        z = b.z + sz
+    }
+    let .Some(w) = marrow.WorldRead.world_info(dim) else { return false }
+    if !marrow.WorldRead.is_loaded(dim, x >> 4i32, z >> 4i32) || y < w.min_y || y > w.min_y + w.height + 64i32 { return false }
+    let at = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64(), z: z.to_f64() + 0.5f64 }
+    if !marrow.WorldWrite.player_teleport(p, dim, at, yaw, pitch) { return false }
+    let _ = marrow.WorldWrite.player_set_move(p, marrow.MOVE_NO_FALL_DAMAGE, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let _ = marrow.WorldWrite.player_set_item_cooldown(p, h.stack.item_hash, 10i32)
+    marrow.WorldWrite.play_sound(mc_hash("entity.enderman.teleport"), 0u64, dim, at, 1.0f32, 1.0f32, 0u16)
+    true
+}
+
+/// Whether carried fire rings stop this damage.
+pub fn ring_fireproof(r: RingState, info: marrow.CombatEventInfo) -> bool needs { marrow.WorldRead } {
+    if !hurt_is_fire(info.weapon_hash) { return false }
+    let .Some(p) = marrow.entity_player_id(ai.EntityId { bits: info.target_id }) else { return false }
+    for slot in 0u16..41u16 {
+        if slot > 8u16 && slot != 40u16 { continue }
+        let raw = marrow.WorldRead.player_slot_get(p, slot)
+        if raw.amount <= 0i64 { continue }
+        let k = ring_kind(r, raw.key.bits)
+        if k == R_VOLCANITE || k == R_IGNITION || k == R_ARCANA { return true }
+    }
+    false
+}
+
+/// Tells the server about a left click with the archangel's ring.
+pub fn ring_swing_key() needs { marrow.Ui, marrow.Input, marrow.Net, marrow.WorldRead } {
+    if marrow.Ui.gui_screen_open() || !marrow.Input.action_just_pressed(marrow.ACTION_ATTACK) { return }
+    let p = marrow.LOCAL_PLAYER_ID
+    let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
+    if slot > 8u32 || marrow.WorldRead.player_slot_get(p, slot.to_u16()).key.bits != pe_hash("archangel_smite") { return }
+    send_c2s(.Key { id: KEY_SWING })
+}

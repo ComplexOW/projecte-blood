@@ -14,6 +14,8 @@ pub const SHOT_FIRE: u8 = 5u8
 pub const SHOT_WIND: u8 = 6u8
 /// Vanilla arrow steered toward the nearest mob.
 pub const SHOT_ARROW: u8 = 7u8
+/// Vanilla snowball. The game moves it and handles its hits.
+pub const SHOT_SNOWBALL: u8 = 8u8
 priv const SHOT_LIFE: u32 = 400u32
 priv const SHOT_MAX: u64 = 1024u64
 
@@ -96,6 +98,7 @@ priv fn shot_entity(kind: u8) -> u64 {
     if kind == SHOT_LAVA { return pe_hash("lava_projectile") }
     if kind == SHOT_FIRE { return pe_hash("fire_projectile") }
     if kind == SHOT_WIND { return pe_hash("swrg_projectile") }
+    if kind == SHOT_SNOWBALL { return mc_hash("snowball") }
     mc_hash("arrow")
 }
 
@@ -129,9 +132,10 @@ pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, v
             nbt.push(snbt_uuid(u))
         }
     }
-    nbt.push(if kind == SHOT_ARROW { ",damage:2.0d,pickup:0b}" } else { ",NoGravity:1b}" })
+    nbt.push(if kind == SHOT_ARROW { ",damage:2.0d,pickup:0b}" } else if kind == SHOT_SNOWBALL { "}" } else { ",NoGravity:1b}" })
     let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, shot_entity(kind), nbt)
     if ai.EntityId.is_null(id) { return false }
+    if kind == SHOT_SNOWBALL { return true }
     st.shots.push(Shot {
         id: id, kind: kind, charge: charge, owner: owner, dim: dim, pos: at, vel: vel, age: 0u32,
         target: ai.EntityId.null(), wait: 0u8,

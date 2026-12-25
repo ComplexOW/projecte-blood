@@ -28,6 +28,7 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     s[0u64].rates.clear()
     machine_load(mut s[0u64])
     s[0u64].shots.clear()
+    s[0u64].rings = rings_new()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
     s[0u64].gear = gear_new()
@@ -110,18 +111,18 @@ pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
         return
     }
     if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 { return }
-    let gear: bool = is_gear(ev.item_hash)
-    let hand: bool = ev.item_hash == gem_item() || bag_color(ev.item_hash).is_some()
-    if !gear && (ev.face <= 5u8 || (!hand && ev.item_hash != pe_hash("transmutation_tablet"))) { return }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let gear: bool = is_gear(s[0u64].rings, ev.item_hash)
+    let hand: bool = bag_color(ev.item_hash).is_some()
+    if !gear && (ev.face <= 5u8 || (!hand && ev.item_hash != pe_hash("transmutation_tablet"))) { return }
     if gear {
         if gear_use(mut s[0u64], ev) { marrow.Core.cancel_event() }
         return
     }
     if hand {
-        if gem_use(mut s[0u64], ev) || bag_use(mut s[0u64], ev) { marrow.Core.cancel_event() }
+        if bag_use(mut s[0u64], ev) { marrow.Core.cancel_event() }
         return
     }
     if open_menu(mut s[0u64], ev.player_id, KIND_TRANSMUTE, 1u8, 0u64, 0i32, 0i32, 0i32, 0i32) { marrow.Core.cancel_event() }
@@ -141,11 +142,12 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
 }
 
 /// Client tick.
-pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
+pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net, marrow.WorldRead } {
     let .Some(lease) = claim_client() else { return }
     defer marrow.state_release<ClientAnchor>(move lease)
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     client_tick(mut c[0u64])
+    ring_swing_key()
 }
 
 /// Close keys.
@@ -247,6 +249,10 @@ pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWri
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if ring_fireproof(s[0u64].rings, info) {
+        marrow.Core.cancel_event()
+        return
+    }
     let own = gear_own_hit(mut s[0u64].gear, info.attacker_id, info.target_id)
     armor_hurt(mut s[0u64].gear, info, own)
     if own.is_none() { tool_hit(mut s[0u64].gear, info) }

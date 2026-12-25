@@ -22,6 +22,10 @@ pub struct GemData {
 @budget(max_heap_allocs: 0)
 pub fn gem_item() -> u64 { prim.id_hash_full("projecte:gem_of_eternal_density") }
 
+/// Whether an item condenses matter: the gem, or the void ring that contains one.
+@budget(max_heap_allocs: 0)
+pub fn is_gem(item: u64) -> bool { item == gem_item() || item == prim.id_hash_full("projecte:void_ring") }
+
 /// Product of a mode.
 pub fn gem_target(mode: u8) -> u64 {
     match mode {
@@ -119,7 +123,7 @@ priv fn inv_fill(mut inv: Vec<storage.SlotStack>, item: storage.SlotStack, n: u6
 /// One tick of an active gem: eats half of the first cheaper stack, then makes what its EMC pays for.
 /// `own` is the gem's own slot in `inv`. Returns whether anything changed.
 pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>, own: Option<u64>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
-    if gem.item_hash != gem_item() || gem.count != 1i32 || !item_active(gem.meta_id) { return false }
+    if !is_gem(gem.item_hash) || gem.count != 1i32 || !item_active(gem.meta_id) { return false }
     let target: u64 = gem_target(item_mode(gem.meta_id))
     let cost: u64 = emc_base(emc, target)
     if cost == 0u64 { return false }
@@ -166,7 +170,7 @@ pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>,
 pub fn gems_tick(mut slots: Vec<storage.SlotStack>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let changed: bool = false
     for i in 0u64..slots.len() {
-        if slots[i].item_hash != gem_item() { continue }
+        if !is_gem(slots[i].item_hash) { continue }
         let gem: storage.SlotStack = slots[i]
         if gem_condense(mut gem, mut slots, .Some(i), emc) {
             st_pin(gem)
@@ -225,7 +229,7 @@ pub fn gem_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.Wo
             let slot: u64 = if i == 36u64 { 40u64 } else { i }
             let item: u64 = marrow.WorldRead.player_slot_get(player, slot.to_u16()).key.bits
             if item == 0u64 { continue }
-            if item == gem_item() {
+            if is_gem(item) {
                 ensure_emc(mut st)
                 density_player(player, slot, st.emc)
             } else if bag_color(item) is .Some(c) { colors = colors | (1u32 << c.to_u32()) }
@@ -245,7 +249,7 @@ pub fn gem_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
     marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
 } {
     let .Some(h) = held_event(ev) else { return false }
-    if h.stack.item_hash != gem_item() { return false }
+    if !is_gem(h.stack.item_hash) { return false }
     if (ev.flags & FLAG_SNEAK) != 0u32 { return gem_toggle(mut st, mut h) }
     open_menu(mut st, h.player, KIND_GEM, 0u8, 0u64, 0i32, h.slot.to_i32(), 0i32, 0i32)
 }
@@ -313,7 +317,7 @@ priv fn gem_push(mut s: Session, before: [storage.SlotStack]) needs { marrow.Wor
         if !st_eq(before[i], s.cs.slots[i]) { changed = true }
     }
     let at: u64 = hand_index(s)
-    if !changed || s.cs.slots[at].item_hash != gem_item() { return }
+    if !changed || !is_gem(s.cs.slots[at].item_hash) { return }
     let .Some(d) = gem_read(s.cs.slots[at].meta_id) else { return }
     d.filter.clear()
     for i in 0u64..GEM_SLOTS {

@@ -85,6 +85,27 @@ priv fn machine_live(m: Machine) -> bool needs { marrow.WorldRead } {
     id != 0u32 && marrow.WorldRead.block_to_item(id) == m.block
 }
 
+priv fn machine_step(mut st: ServerState, i: u64) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let k: u8 = st.machines.list[i].kind
+    let changed: bool = false
+    if k == M_CHEST { changed = gems_tick(mut st.machines.list[i].slots, st.emc) }
+    if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
+    if machine_is_collector(k) { changed = collector_tick(mut st, i) }
+    if machine_is_relay(k) { changed = relay_tick(mut st, i) }
+    if machine_is_furnace(k) { changed = furnace_tick(mut st, i) }
+    if changed { machine_changed(mut st) }
+}
+
+/// Gives the machines in a box extra ticks.
+pub fn machine_bonus(mut st: ServerState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    for i in 0u64..st.machines.list.len() {
+        let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
+        if d != dim || x < block_of(lo.x) || y < block_of(lo.y) || z < block_of(lo.z) || x > block_of(hi.x) || y > block_of(hi.y) || z > block_of(hi.z) { continue }
+        if !machine_live(st.machines.list[i]) { continue }
+        for _t in 0u32..ticks { machine_step(mut st, i) }
+    }
+}
+
 /// Runs every machine in a loaded chunk.
 pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
     if st.machines.list.is_empty() { return }
@@ -96,14 +117,7 @@ pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marr
             continue
         }
         if machine_live(st.machines.list[i]) {
-            let k: u8 = st.machines.list[i].kind
-            let changed: bool = false
-            if k == M_CHEST { changed = gems_tick(mut st.machines.list[i].slots, st.emc) }
-            if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
-            if machine_is_collector(k) { changed = collector_tick(mut st, i) }
-            if machine_is_relay(k) { changed = relay_tick(mut st, i) }
-            if machine_is_furnace(k) { changed = furnace_tick(mut st, i) }
-            if changed { machine_changed(mut st) }
+            machine_step(mut st, i)
             let level: u8 = machine_signal(st.machines.list[i], st.emc)
             if level != st.machines.list[i].signal {
                 let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos

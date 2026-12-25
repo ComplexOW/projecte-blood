@@ -14,7 +14,8 @@ priv fn catalyst(h: u64) -> bool {
         || h == prim.id_hash_full("projecte:arcana_ring")
 }
 
-priv fn craft_damage(meta: u32, damage: u32) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+/// Component ID with another damage value.
+pub fn craft_damage(meta: u32, damage: u32) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
     let overlay = component.ComponentPatch.new()
     let raw: [u8; 4] = [0u8; 4]
     wire.put_u32_le(mut raw, 0u64, damage)

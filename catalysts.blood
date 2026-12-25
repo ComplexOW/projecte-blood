@@ -144,7 +144,7 @@ pub fn gear_modes(item: u64) -> u8 {
     if item == pe_hash("divining_rod_1") { return 1u8 }
     if item == pe_hash("mercurial_eye") { return 6u8 }
     if item == pe_hash("arcana_ring") { return 4u8 }
-    if item == pe_hash("void_ring") || item == gem_item() { return 5u8 }
+    if is_gem(item) { return 5u8 }
     0u8
 }
 
@@ -154,7 +154,7 @@ pub fn gear_mode_key(item: u64, mode: u8) -> str {
     if item == pe_hash("philosophers_stone") { return "mode.projecte.philosopher.$n" }
     if item == pe_hash("mercurial_eye") { return "mode.projecte.mercurial_eye.$n" }
     if item == pe_hash("arcana_ring") { return "mode.projecte.arcana.$n" }
-    if item == pe_hash("void_ring") || item == gem_item() {
+    if is_gem(item) {
         let names = ["item.minecraft.iron_ingot", "item.minecraft.gold_ingot", "item.minecraft.diamond", "item.projecte.dark_matter", "item.projecte.red_matter"]
         return if n <= 5u64 { names[n - 1u64].clone() } else { "" }
     }
@@ -188,7 +188,7 @@ pub fn gear_mode(mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrit
     h.stack.meta_id = id
     if !held_write(h) { return false }
     let key = gear_mode_key(h.stack.item_hash, next)
-    let text = if h.stack.item_hash == gem_item() || h.stack.item_hash == pe_hash("void_ring") { "misc.projecte.mode_switch" } else { "mode.projecte.switch" }
+    let text = if is_gem(h.stack.item_hash) { "misc.projecte.mode_switch" } else { "mode.projecte.switch" }
     say_json(h.player, "{\"translate\":\"$text\",\"with\":[{\"translate\":\"$key\"}]}")
     true
 }
@@ -207,10 +207,11 @@ pub fn gear_key(mut st: ServerState, player: u32, key: u16) -> bool needs {
         let slot = if i == 0u32 { main } else { 40u32 }
         if slot > 8u32 && slot != 40u32 { continue }
         let .Some(h) = held_slot(player, slot.to_u16()) else { continue }
+        if key == KEY_SWING { return ring_swing(mut st, player) }
         if key == KEY_CHARGE {
             if gear_charge(mut h) { return true }
         } else if key == KEY_MODE {
-            if gear_mode(mut h) { return true }
+            if gear_mode(mut h) || ring_toggle(st.rings, mut h) { return true }
         } else if key == KEY_FIRE {
             if gear_fire(mut st, mut h) { return true }
         } else if key == KEY_EXTRA {
@@ -223,7 +224,7 @@ pub fn gear_key(mut st: ServerState, player: u32, key: u16) -> bool needs {
 /// Runs the extra function key of a held item.
 pub fn gear_extra(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     if h.stack.item_hash == pe_hash("mercurial_eye") { return eye_open(mut st, h) }
-    false
+    ring_extra(mut st, h)
 }
 
 /// Uses a held item from this module. Returns whether the click was handled.
@@ -239,15 +240,15 @@ pub fn gear_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
     if item == pe_hash("hyperkinetic_lens") { return ev.face > 5u8 && gear_fire(mut st, mut h) }
     if item == pe_hash("divining_rod_1") || item == pe_hash("divining_rod_2") || item == pe_hash("divining_rod_3") { return divining_use(mut st, h, ev) }
     if item == pe_hash("mercurial_eye") { return eye_use(mut st, mut h, ev) }
-    false
+    ring_use(mut st, mut h, ev)
 }
 
 /// Whether `gear_use` handles an item.
-pub fn is_gear(item: u64) -> bool {
+pub fn is_gear(rings: RingState, item: u64) -> bool {
     for name in ["destruction_catalyst", "catalytic_lens", "hyperkinetic_lens", "divining_rod_1", "divining_rod_2", "divining_rod_3", "mercurial_eye"] {
         if item == pe_hash(name) { return true }
     }
-    false
+    ring_kind(rings, item) != 0u8
 }
 
 /// Blocks a catalyst digs behind the clicked face.
@@ -356,5 +357,5 @@ pub fn gear_fire(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, 
         sound_at(h.player, pe_hash("transmute"), 1.0f32, 1.0f32)
         return shot_fire(mut st, h.player, SHOT_RANDOMIZER, 0u8, 1.5f64, 1.0f64)
     }
-    false
+    ring_fire(mut st, h)
 }

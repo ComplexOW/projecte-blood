@@ -1,0 +1,464 @@
+namespace projecte_blood
+
+priv fn moves(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u32 {
+    std.sync.Shared.with_mutex<marrow.SimState, u32>(s, |mut st: marrow.SimState| -> u32 { st.players[0u64].move_flags })
+}
+
+priv fn step(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.frame += 1u64 })
+}
+
+priv fn tune(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, food: u32, health: f32, flags: u32) needs { marrow.WorldRead } {
+    let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+    v.food = food
+    v.health = health
+    v.flags = flags
+    marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+}
+
+priv fn still(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, id: ai.EntityId) -> bool {
+    let (x, _, _) = marrow.sim_entity_velocity(s, id) ?? (0.0f32, 0.0f32, 0.0f32)
+    x == 0.0f32
+}
+
+priv fn turn_on(slot: u16) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let st = st_from_handle(marrow.WorldRead.player_slot_get(1u32, slot))
+    st.meta_id = item_with_active(st.meta_id, true) ?? 0u32
+    assert marrow.WorldWrite.set_player_slot(1u32, slot, st_to_handle(st))
+}
+
+priv fn meta_at(slot: u16) -> u32 needs { marrow.WorldRead } { marrow.WorldRead.player_slot_get(1u32, slot).aux_val.to_u32() }
+
+priv fn count_blocks(state: u32, y0: i32, y1: i32) -> u64 needs { marrow.WorldRead } {
+    let c = cells_in(0i32, marrow.Vec3d { x: -16.0f64, y: y0.to_f64(), z: -16.0f64 }, marrow.Vec3d { x: 20.0f64, y: y1.to_f64(), z: 20.0f64 })
+    let n = 0u64
+    for id in c.ids { if id == state { n += 1u64 } }
+    n
+}
+
+test "mode key toggles rings, and rings without EMC turn off" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        for name in ["harvest_goddess_band", "ignition_ring", "body_stone", "soul_stone", "life_stone"] {
+            let _ = give_gear(0u16, "projecte:$name", 10u64, 0u8, 0u8)
+            assert gear_key(mut b[0u64], 1u32, KEY_MODE)
+            assert item_active(meta_at(0u16))
+            rings_tick(mut b[0u64])
+            assert !item_active(meta_at(0u16)) && slot_emc(0u16) == 10u64
+        }
+        let _ = give_gear(0u16, "projecte:evertide_amulet", 0u64, 0u8, 0u8)
+        assert !gear_key(mut b[0u64], 1u32, KEY_MODE)
+    }
+}
+
+test "body, soul and life stones pay once per bite or heal and share cooldowns" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let _ = give_gear(0u16, "projecte:life_stone", 1000u64, 0u8, 0u8)
+        turn_on(0u16)
+        for _i in 0u32..3u32 { rings_tick(mut b[0u64]) }
+        assert slot_emc(0u16) == 872u64
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        assert v.food == 12u32 && v.health == 12.0f32
+        // Full bars cost nothing.
+        tune(s, 20u32, 20.0f32, 0u32)
+        b[0u64].gear.recs[0u64].feed_wait = 0u8
+        b[0u64].gear.recs[0u64].heal_wait = 0u8
+        rings_tick(mut b[0u64])
+        assert slot_emc(0u16) == 872u64
+        // Outside the hotbar the stone rests.
+        tune(s, 5u32, 5.0f32, 0u32)
+        assert marrow.WorldWrite.set_player_slot(1u32, 12u16, marrow.WorldRead.player_slot_get(1u32, 0u16))
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.stack_handle_empty())
+        rings_tick(mut b[0u64])
+        assert slot_emc(12u16) == 872u64
+    }
+}
+
+test "mind stone moves experience without gain or loss" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    assert xp_for_level(16i32) == 352i64 && xp_for_level(17i32) == 394i64 && xp_for_level(31i32) == 1507i64 && xp_for_level(32i32) == 1628i64
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        assert marrow.WorldWrite.player_add_xp(1u32, 120i32) == 120i32
+        let ev = give_gear(0u16, "projecte:mind_stone", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        assert !gear_use(mut b[0u64], ev)
+        turn_on(0u16)
+        for _i in 0u32..4u32 { rings_tick(mut b[0u64]) }
+        let (_, _, left) = marrow.WorldRead.player_xp(1u32)
+        assert left == 0i32 && stored_xp(meta_at(0u16)) == 120i64
+        assert !gear_use(mut b[0u64], ev)
+        assert gear_key(mut b[0u64], 1u32, KEY_MODE)
+        for _i in 0u32..5u32 { let _ = gear_use(mut b[0u64], ev) }
+        let (_, _, back) = marrow.WorldRead.player_xp(1u32)
+        assert back == 120i32 && stored_xp(meta_at(0u16)) == 0i64
+        assert with_stored_xp(0u32, -1i64) is .None && with_stored_xp(0u32, 0x8000_0000i64) is .None
+    }
+}
+
+test "wind ring grants flight while paid for, and takes only its own flight away" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let zombie = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, marrow.Vec3d { x: 4.5f64, y: 64.0f64, z: 2.5f64 }, 0.3f32, 1.9f32, 20.0f32)
+    marrow.sim_set_entity_flags(s, zombie, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let ev = give_gear(0u16, "projecte:swiftwolf_rending_gale", 72u64, 0u8, 0u8)
+        ev.face = 255u8
+        rings_tick(mut b[0u64])
+        assert moves(s) == marrow.MOVE_ALLOW_FLIGHT && slot_emc(0u16) == 72u64
+        tune(s, 20u32, 20.0f32, marrow.PLAYER_FLAG_FLYING)
+        rings_tick(mut b[0u64])
+        assert item_mode(meta_at(0u16)) == 1u8
+        assert gear_use(mut b[0u64], ev)
+        assert item_mode(meta_at(0u16)) == 3u8
+        rings_tick(mut b[0u64])
+        let e = marrow.WorldRead.entity_get(zombie)
+        assert e is .Some(_)
+        if e is .Some(z) { assert z.vel.x > 0.5f64 && std.f64.abs(z.vel.z) < 0.001f64 }
+        // Flying with the shield uses 0.64 EMC a tick, so 8 EMC leave after 13 ticks and flight ends below 64.
+        for _i in 0u32..30u32 { rings_tick(mut b[0u64]) }
+        assert slot_emc(0u16) == 56u64 && item_mode(meta_at(0u16)) == 0u8
+        assert moves(s) == marrow.MOVE_UPDATE_FLIGHT && b[0u64].rings.flyers.is_empty()
+        // A forged mode is not used.
+        let _ = give_gear(0u16, "projecte:swiftwolf_rending_gale", 500u64, 0u8, 77u8)
+        assert !gear_use(mut b[0u64], ev)
+    }
+}
+
+test "arcana ring flies, cycles modes and shoots what its mode allows" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let ev = give_gear(40u16, "projecte:arcana_ring", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        rings_tick(mut b[0u64])
+        assert moves(s) == marrow.MOVE_ALLOW_FLIGHT
+        assert gear_use(mut b[0u64], ev) && item_active(meta_at(40u16))
+        assert gear_key(mut b[0u64], 1u32, KEY_FIRE)
+        assert b[0u64].shots.is_empty()
+        assert gear_key(mut b[0u64], 1u32, KEY_MODE) && gear_key(mut b[0u64], 1u32, KEY_FIRE)
+        assert gear_key(mut b[0u64], 1u32, KEY_MODE) && !gear_key(mut b[0u64], 1u32, KEY_FIRE)
+        assert gear_key(mut b[0u64], 1u32, KEY_MODE) && gear_key(mut b[0u64], 1u32, KEY_FIRE)
+        let made = spawned(s)
+        let (one, _) = made[0u64]
+        let (two, _) = made[1u64]
+        let (three, _) = made[2u64]
+        assert made.len() == 3u64 && one == mc_hash("snowball") && two == pe_hash("fire_projectile") && three == pe_hash("swrg_projectile")
+    }
+}
+
+test "zero ring freezes its box and skips protected water" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_deny_interact(s, 0i32, 1i32, 63i32, 1i32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.fill_box(0i32, -8i32, 63i32, -8i32, 12i32, 63i32, 12i32, T_WATER)
+        marrow.WorldWrite.fill_box(0i32, 4i32, 63i32, -8i32, 12i32, 63i32, 12i32, T_STONE)
+        let ev = give_gear(0u16, "projecte:zero_ring", 0u64, 1u8, 0u8)
+        ev.face = 255u8
+        assert gear_use(mut b[0u64], ev)
+        // Reach is 4.3 around the player: x from -2 to 6. Water fills x up to 3.
+        assert count_blocks(37u32, 63i32, 63i32) == 53u64
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 1i32) == T_WATER
+        assert count_blocks(38u32, 64i32, 64i32) == 27u64
+        let bad = give_gear(0u16, "projecte:zero_ring", 0u64, 9u8, 0u8)
+        bad.face = 255u8
+        assert !gear_use(mut b[0u64], bad)
+    }
+}
+
+test "ignition ring lights and puts out fire, and primes explosives" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_register_block_state(s, 70u32, "minecraft:tnt", true, 0u32, 0.0f32, [])
+    marrow.sim_register_block_state(s, 71u32, "minecraft:campfire[facing=north,lit=false,signal_fire=false,waterlogged=false]", true, 0u32, 2.0f32, [])
+    marrow.sim_register_block_state(s, 72u32, "minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]", false, 0u32, 2.0f32, [])
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.fill_box(0i32, -8i32, 63i32, -8i32, 12i32, 63i32, 12i32, T_STONE)
+        let ev = give_gear(0u16, "projecte:ignition_ring", 200u64, 0u8, 0u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 29u32
+        rings_tick(mut b[0u64])
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 0u32
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 71u32)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 72u32
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 70u32)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 0u32
+        turn_on(0u16)
+        for _i in 0u32..30u32 { rings_tick(mut b[0u64]) }
+        assert count_blocks(29u32, 64i32, 64i32) > 20u64
+        // 30 ticks at 0.32 EMC.
+        assert slot_emc(0u16) == 192u64
+    }
+}
+
+test "fire damage is stopped only for carriers of fire rings" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let r = rings_new()
+        let info = marrow.Core.combat_info()
+        info.target_id = marrow.player_entity(1u32).bits
+        info.weapon_hash = mc_hash("lava")
+        assert !ring_fireproof(r, info)
+        let _ = give_gear(9u16, "projecte:volcanite_amulet", 0u64, 0u8, 0u8)
+        assert !ring_fireproof(r, info)
+        let _ = give_gear(3u16, "projecte:volcanite_amulet", 0u64, 0u8, 0u8)
+        assert ring_fireproof(r, info)
+        info.weapon_hash = mc_hash("fall")
+        assert !ring_fireproof(r, info)
+    }
+}
+
+test "amulets place fluids, and lava needs EMC first" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, T_STONE)
+        let ev = give_gear(0u16, "projecte:evertide_amulet", 0u64, 0u8, 0u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == T_WATER
+        let lava = give_gear(0u16, "projecte:volcanite_amulet", 31u64, 0u8, 0u8)
+        lava.face = 3u8
+        assert !gear_use(mut b[0u64], lava) && slot_emc(0u16) == 31u64
+        lava = give_gear(0u16, "projecte:volcanite_amulet", 40u64, 0u8, 0u8)
+        lava.face = 3u8
+        assert gear_use(mut b[0u64], lava) && slot_emc(0u16) == 8u64
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 3i32) == T_LAVA
+        // A blocked spot costs nothing.
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 1i32, T_STONE)
+        lava = give_gear(0u16, "projecte:volcanite_amulet", 40u64, 0u8, 0u8)
+        lava.face = 2u8
+        assert !gear_use(mut b[0u64], lava) && slot_emc(0u16) == 40u64
+        assert gear_key(mut b[0u64], 1u32, KEY_FIRE) && b[0u64].shots.len() == 1u64
+    }
+}
+
+test "archangel volley pays per arrow and runs once per tick" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let _ = give_gear(0u16, "projecte:archangel_smite", 500u64, 0u8, 0u8)
+        ensure_emc(mut b[0u64])
+        let cost = emc_base(b[0u64].emc, mc_hash("arrow"))
+        assert cost > 0u64
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_SWING })
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_SWING })
+        assert b[0u64].shots.len() == 10u64 && slot_emc(0u16) == 500u64 - 10u64 * cost
+        step(s)
+        let _ = give_gear(0u16, "projecte:archangel_smite", cost * 3u64, 0u8, 0u8)
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_SWING })
+        assert b[0u64].shots.len() == 13u64 && slot_emc(0u16) == 0u64
+        step(s)
+        let _ = give_gear(0u16, "projecte:zero_ring", 0u64, 0u8, 0u8)
+        assert !ring_swing(mut b[0u64], 1u32)
+    }
+}
+
+test "black hole pulls only items that fit, and scoops fluid" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let near = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 6.5f64, y: 64.0f64, z: 2.5f64 }, 0.125f32, 0.25f32, 5.0f32)
+    let far = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 30.5f64, y: 64.0f64, z: 2.5f64 }, 0.125f32, 0.25f32, 5.0f32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.sim_set_entity_item(s, near, 0u8, st_to_handle(st_plain(mc_hash("stone"), 3i32)))
+        marrow.sim_set_entity_item(s, far, 0u8, st_to_handle(st_plain(mc_hash("stone"), 3i32)))
+        let _ = give_gear(20u16, "projecte:black_hole_band", 0u64, 0u8, 0u8)
+        turn_on(20u16)
+        for i in 0u16..36u16 { if i != 20u16 { assert marrow.WorldWrite.set_player_slot(1u32, i, st_to_handle(st_plain(mc_hash("dirt"), 64i32))) } }
+        rings_tick(mut b[0u64])
+        assert still(s, near)
+        assert marrow.WorldWrite.set_player_slot(1u32, 5u16, st_to_handle(st_plain(mc_hash("stone"), 63i32)))
+        rings_tick(mut b[0u64])
+        assert !still(s, near)
+        let after = marrow.WorldRead.entity_get(near)
+        if after is .Some(e) { assert e.vel.x < 0.0f64 }
+        assert still(s, far)
+        // With no fluid in view, use switches the ring.
+        let ev = give_gear(0u16, "projecte:black_hole_band", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        assert gear_use(mut b[0u64], ev) && item_active(meta_at(0u16))
+    }
+}
+
+test "void ring condenses for its exact value and gives leftovers back" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        ensure_emc(mut b[0u64])
+        let ev = give_gear(0u16, "projecte:void_ring", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        ev.flags = 1u32
+        let iron = emc_base(b[0u64].emc, mc_hash("iron_ingot"))
+        let stone = emc_base(b[0u64].emc, mc_hash("stone"))
+        assert iron == 256u64 && stone == 1u64
+        for i in 9u16..14u16 { assert marrow.WorldWrite.set_player_slot(1u32, i, st_to_handle(st_plain(mc_hash("stone"), 60i32))) }
+        assert marrow.WorldWrite.set_player_slot(1u32, 14u16, st_to_handle(st_plain(mc_hash("gold_ingot"), 9i32)))
+        assert gear_use(mut b[0u64], ev)
+        let total = 300u64
+        for _i in 0u32..60u32 {
+            gem_tick(mut b[0u64])
+            let sum = slot_emc(0u16)
+            for i in 1u16..36u16 {
+                let h = marrow.WorldRead.player_slot_get(1u32, i)
+                if h.key.bits == mc_hash("stone") { sum += h.amount.to_u64() }
+                if h.key.bits == mc_hash("iron_ingot") { sum += h.amount.to_u64() * iron }
+            }
+            assert sum == total
+        }
+        assert marrow.WorldRead.player_slot_get(1u32, 14u16).amount == 9i64
+        assert slot_emc(0u16) == 44u64
+        // Off returns what was taken since the last ingot, and the EMC is gone.
+        assert gear_use(mut b[0u64], ev)
+        assert slot_emc(0u16) == 0u64 && !item_active(meta_at(0u16))
+        let back = 0i64
+        for d in marrow.sim_dropped_items_ex(s) { back += d.stack.amount }
+        assert back > 0i64 && back <= 44i64
+    }
+}
+
+test "void ring filter menu keeps ghosts, switches mode and never moves the gem" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let ev = give_gear(0u16, "projecte:void_ring", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        assert marrow.WorldWrite.set_player_slot(1u32, 1u16, st_to_handle(st_plain(mc_hash("stone"), 5i32)))
+        assert marrow.WorldWrite.set_player_slot(1u32, 2u16, st_to_handle(st_plain(mc_hash("bedrock"), 5i32)))
+        assert gear_use(mut b[0u64], ev)
+        let sid = b[0u64].sessions[0u64].sid
+        for slot in [37i32, 37i32, 38i32, 36i32] { handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: slot, action: 2u8, param: 0i32, item: 0u64 }) }
+        for act in [0u8, 1u8, 3u8, 6u8] { handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 36i32, action: act, param: 0i32, item: 0u64 }) }
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).key.bits == pe_hash("void_ring")
+        handle_c2s(mut b[0u64], 1u32, .Button { sid: sid, id: 9u16 })
+        handle_c2s(mut b[0u64], 1u32, .Button { sid: sid + 1u32, id: 0u16 })
+        let g = gem_read(meta_at(0u16))
+        assert g is .Some(_)
+        if g is .Some(d) { assert !d.whitelist && d.filter.len() == 2u64 && d.filter[0u64].item_hash == mc_hash("stone") }
+        handle_c2s(mut b[0u64], 1u32, .Button { sid: sid, id: 1u16 })
+        let w = gem_read(meta_at(0u16))
+        if w is .Some(d) { assert d.whitelist && d.filter.len() == 2u64 }
+        assert marrow.WorldRead.player_slot_get(1u32, 1u16).amount == 5i64
+        // A click on the ghost clears it.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 0i32, action: 0u8, param: 0i32, item: 0u64 })
+        let e = gem_read(meta_at(0u16))
+        if e is .Some(d) { assert d.whitelist && d.filter.len() == 1u64 }
+    }
+}
+
+test "void ring jumps in front of the wall it sees, once per cooldown" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let w = marrow.world_info_empty()
+    w.min_y = -64i32
+    w.height = 384i32
+    marrow.sim_set_world_info(s, 0i32, w)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 12i32, 6i32, 70i32, 12i32, T_STONE)
+        let _ = give_gear(0u16, "projecte:void_ring", 0u64, 0u8, 0u8)
+        assert gear_key(mut b[0u64], 1u32, KEY_EXTRA)
+        let p = marrow.WorldRead.player_pos(1u32)
+        assert p.z == 11.5f64 && p.x == 2.5f64
+        assert !gear_key(mut b[0u64], 1u32, KEY_EXTRA)
+    }
+}
+
+test "harvest band cuts ripe crops, leaves young and protected ones, and plants seeds" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_register_block_state(s, 80u32, "minecraft:wheat[age=7]", false, marrow.BLOCK_BONEMEALABLE, 0.0f32, [])
+    marrow.sim_register_block_state(s, 81u32, "minecraft:wheat[age=0]", true, marrow.BLOCK_BONEMEALABLE, 0.0f32, [])
+    let wheat = marrow.BlockPlantInfo {
+        kind: marrow.PLANT_CROP, is_mature: true, bonemealable: true, age: 7u16, max_age: 7u16, replant_state_id: 81u32,
+        block_hash: mc_hash("wheat"), block_item_hash: 0u64, clone_item_hash: 0u64,
+    }
+    marrow.sim_set_block_plant_info(s, 80u32, .Some(wheat))
+    wheat.is_mature = false
+    wheat.age = 0u16
+    marrow.sim_set_block_plant_info(s, 81u32, .Some(wheat))
+    marrow.sim_set_item_to_block(s, mc_hash("wheat_seeds"), 81u32)
+    marrow.sim_add_tag(s, prim.id_hash_full("projecte:plantable_seeds"), resource.key_from_bits(mc_hash("wheat_seeds")))
+    marrow.sim_deny_interact(s, 0i32, 4i32, 64i32, 4i32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.fill_box(0i32, 0i32, 63i32, 0i32, 4i32, 63i32, 4i32, T_STONE)
+        marrow.WorldWrite.fill_box(0i32, 0i32, 64i32, 0i32, 4i32, 64i32, 4i32, 80u32)
+        marrow.WorldWrite.set_block(0i32, 1i32, 64i32, 1i32, 81u32)
+        let ev = give_gear(0u16, "projecte:harvest_goddess_band", 100u64, 0u8, 0u8)
+        rings_tick(mut b[0u64])
+        assert count_blocks(80u32, 64i32, 64i32) == 24u64
+        turn_on(0u16)
+        rings_tick(mut b[0u64])
+        assert count_blocks(80u32, 64i32, 64i32) == 1u64 && count_blocks(81u32, 64i32, 64i32) == 1u64
+        assert !gear_use(mut b[0u64], ev)
+        assert marrow.WorldWrite.set_player_slot(1u32, 9u16, st_to_handle(st_plain(mc_hash("wheat_seeds"), 10i32)))
+        assert gear_use(mut b[0u64], ev)
+        assert count_blocks(81u32, 64i32, 64i32) == 11u64 && marrow.WorldRead.player_slot_get(1u32, 9u16).amount == 0i64
+    }
+}
+
+test "watch slows mobs while paid for" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let zombie = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, marrow.Vec3d { x: 4.5f64, y: 64.0f64, z: 2.5f64 }, 0.3f32, 1.9f32, 20.0f32)
+    marrow.sim_set_entity_flags(s, zombie, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        assert marrow.WorldWrite.entity_set_velocity(zombie, 1.0f32, 0.5f32, 0.0f32)
+        let _ = give_gear(0u16, "projecte:watch_of_flowing_time", 20u64, 0u8, 0u8)
+        turn_on(0u16)
+        rings_tick(mut b[0u64])
+        let e = marrow.WorldRead.entity_get(zombie)
+        if e is .Some(z) { assert z.vel.x == 0.25f64 && z.vel.y == 0.5f64 }
+        for _i in 0u32..40u32 { rings_tick(mut b[0u64]) }
+        assert slot_emc(0u16) == 0u64 || slot_emc(0u16) == 4u64
+    }
+}
+
+test "talisman mends damaged items but not the main hand" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let meta = craft_damage(0u32, 7u32) ?? 0u32
+        assert meta != 0u32
+        marrow.sim_set_item_details_for(s, mc_hash("iron_pickaxe"), meta, marrow.sim_item_details_new(1u32, 7u32, 250u32, 0u64, 0u32, "", "", [], [], "", "", []))
+        let pick = storage.SlotStack { item_hash: mc_hash("iron_pickaxe"), count: 1i32, max_stack: 1i32, meta_id: meta }
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(pick))
+        assert marrow.WorldWrite.set_player_slot(1u32, 7u16, st_to_handle(pick))
+        assert repair_items(1u32) == 1u64
+        assert meta_at(0u16) == meta && meta_at(7u16) != meta && meta_at(7u16) == (craft_damage(0u32, 6u32) ?? 0u32)
+    }
+}

@@ -39,7 +39,7 @@ pub fn hand_ok(s: Session) -> bool needs { marrow.WorldRead } {
     if !hand_menu(s) { return true }
     if s.x != 40i32 && marrow.WorldRead.player_selected_slot(s.player_id.to_u64()).to_i32() != s.x { return false }
     let item: u64 = marrow.WorldRead.player_slot_get(s.player_id, s.x.to_u16()).key.bits
-    if s.kind == KIND_GEM { return item == gem_item() }
+    if s.kind == KIND_GEM { return is_gem(item) }
     bag_color(item) == .Some(s.extra)
 }
 

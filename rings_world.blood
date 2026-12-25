@@ -1,0 +1,354 @@
+namespace projecte_blood
+
+/// Block states of a box, read once.
+pub struct Cells {
+    /// Lowest X, Y and Z.
+    pub at: (i32, i32, i32)
+    /// Size along X, Y and Z.
+    pub size: (i32, i32, i32)
+    /// States with X fastest, then Z, then Y.
+    pub ids: Vec<u32>
+}
+
+/// Reads every block touching a box.
+pub fn cells_in(dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d) -> Cells needs { marrow.WorldRead } {
+    let x = block_of(lo.x)
+    let y = block_of(lo.y)
+    let z = block_of(lo.z)
+    let w = block_of(hi.x) - x + 1i32
+    let h = block_of(hi.y) - y + 1i32
+    let d = block_of(hi.z) - z + 1i32
+    let none = Cells { at: (x, y, z), size: (0i32, 0i32, 0i32), ids: Vec.new<u32>() }
+    if w <= 0i32 || h <= 0i32 || d <= 0i32 || w > 128i32 || h > 64i32 || d > 128i32 { return none }
+    let n = w.to_u64() * h.to_u64() * d.to_u64()
+    let ids: Vec<u32> = Vec.filled<u32>(n, marrow.BLOCK_UNLOADED)
+    if marrow.WorldRead.get_blocks(dim, x, y, z, w.to_u32(), h.to_u32(), d.to_u32(), mut ids.view_of_mut()).to_u64() != n { return none }
+    Cells { at: (x, y, z), size: (w, h, d), ids: move ids }
+}
+
+/// Position of the cell at an index.
+pub fn cell_at(c: Cells, i: u64) -> (i32, i32, i32) {
+    let (x, y, z) = c.at
+    let (w, _, d) = c.size
+    let k = i.to_i32()
+    (x + k % w, y + k / (w * d), z + (k / w) % d)
+}
+
+/// Whether a block may change. Player 0 is a pedestal, which only needs a loaded chunk.
+pub fn ring_edit(player: u32, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    if player == 0u32 { return marrow.WorldRead.is_loaded(dim, x >> 4i32, z >> 4i32) }
+    may_edit(player, dim, x, y, z)
+}
+
+// Water, a snow layer that can grow, and a full top face.
+priv const FZ_WATER: u8 = 1u8
+priv const FZ_SNOW: u8 = 2u8
+priv const FZ_TOP: u8 = 4u8
+
+priv fn freeze_class(mut seen: Vec<(u32, u8)>, id: u32) -> u8 needs { marrow.WorldRead } {
+    if id == 0u32 || id == marrow.BLOCK_UNLOADED { return 0u8 }
+    for e in seen {
+        let (k, v) = e
+        if k == id { return v }
+    }
+    let name = philo_name(id)
+    let (base, _) = philo_split(name)
+    let v = 0u8
+    if base == "minecraft:water" { v = FZ_WATER } else {
+        if base == "minecraft:snow" && !name.contains("layers=8") { v = FZ_SNOW }
+        if (facts_of(id).flags & marrow.BLOCK_STURDY_UP) != 0u32 { v = v | FZ_TOP }
+    }
+    seen.push((id, v))
+    v
+}
+
+/// Turns water to ice and lays snow. With `slow` each block has a 1 in 128 chance. Returns the changed blocks.
+pub fn freeze_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, slow: bool) -> u64 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let c = cells_in(dim, lo, hi)
+    let .Some(ice) = marrow.WorldRead.block_state_id("minecraft:ice") else { return 0u64 }
+    let .Some(snow) = marrow.WorldRead.block_state_id("minecraft:snow[layers=1]") else { return 0u64 }
+    let seen = Vec.new<(u32, u8)>()
+    let n = 0u64
+    for i in 0u64..c.ids.len() {
+        let k = freeze_class(mut seen, c.ids[i])
+        if k == 0u8 { continue }
+        if (k & FZ_WATER) != 0u8 {
+            if slow && rnd_below(mut r, 128u64) != 0u64 { continue }
+            let (x, y, z) = cell_at(c, i)
+            if ring_edit(player, dim, x, y, z) && marrow.WorldWrite.set_block_flags(dim, x, y, z, ice, 3u32) { n += 1u64 }
+            continue
+        }
+        if (k & FZ_TOP) == 0u8 { continue }
+        let (x, y, z) = cell_at(c, i)
+        let up = marrow.WorldRead.get_block(dim, x, y + 1i32, z)
+        let to = 0u32
+        if up == 0u32 {
+            if !slow || rnd_below(mut r, 128u64) == 0u64 { to = snow }
+        } else if (freeze_class(mut seen, up) & FZ_SNOW) != 0u8 && rnd_below(mut r, 3u64) == 0u64 {
+            let name = philo_name(up)
+            for l in 1u32..8u32 {
+                let next = l + 1u32
+                if name.contains("layers=$l") { to = marrow.WorldRead.block_state_id("minecraft:snow[layers=$next]") ?? 0u32 }
+            }
+        }
+        if to != 0u32 && ring_edit(player, dim, x, y + 1i32, z) && marrow.WorldWrite.place_block_as(player, dim, x, y + 1i32, z, to, 0u64) { n += 1u64 }
+    }
+    n
+}
+
+/// Lights air blocks. Each has a 1 in `chance` chance.
+pub fn ignite_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, chance: u64) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let c = cells_in(dim, lo, hi)
+    for i in 0u64..c.ids.len() {
+        if c.ids[i] != 0u32 || (chance > 1u64 && rnd_below(mut r, chance) != 0u64) { continue }
+        let (x, y, z) = cell_at(c, i)
+        // Fire needs something below or beside it, so the host is only asked where it can burn.
+        if marrow.WorldRead.get_block(dim, x, y - 1i32, z) == 0u32 && !fire_side(dim, x, y, z) { continue }
+        let _ = place_fire(player, dim, x, y, z)
+    }
+}
+
+priv fn fire_side(dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    for f in 1u8..6u8 {
+        let (dx, dy, dz) = face_step(f)
+        if marrow.WorldRead.get_block(dim, x + dx, y + dy, z + dz) != 0u32 { return true }
+    }
+    false
+}
+
+/// Removes plain fire next to a player.
+pub fn douse_box(player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let c = cells_in(dim, lo, hi)
+    for i in 0u64..c.ids.len() {
+        let id = c.ids[i]
+        if id == 0u32 || id == marrow.BLOCK_UNLOADED || block_hash_of(id) != mc_hash("fire") { continue }
+        let (x, y, z) = cell_at(c, i)
+        if ring_edit(player, dim, x, y, z) { let _ = marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) }
+    }
+}
+
+/// Uses a fire starter on a block: lights campfires and candles, primes explosives, or sets fire in front of it.
+pub fn ignite_block(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if face > 5u8 || !may_edit(player, dim, x, y, z) { return false }
+    let id = marrow.WorldRead.get_block(dim, x, y, z)
+    let name = philo_name(id)
+    let (base, _) = philo_split(name)
+    if (base.ends_with("campfire") || base.ends_with("candle") || base.ends_with("candle_cake")) && name.contains("lit=false") && !name.contains("waterlogged=true") {
+        let .Some(on) = marrow.WorldRead.block_state_id(name.replace("lit=false", "lit=true")) else { return false }
+        return marrow.WorldWrite.set_block_flags(dim, x, y, z, on, 3u32)
+    }
+    if base == "minecraft:tnt" {
+        if !marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) { return false }
+        let nbt = "{fuse:80s"
+        if marrow.WorldRead.player_uuid(player) is .Some(u) {
+            nbt.push(",owner:")
+            nbt.push(snbt_uuid(u))
+        }
+        nbt.push("}")
+        let at = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64(), z: z.to_f64() + 0.5f64 }
+        return !ai.EntityId.is_null(marrow.WorldWrite.spawn_entity_nbt(dim, at, mc_hash("tnt"), nbt))
+    }
+    if nova_prime(dim, x, y, z, player) { return true }
+    let (sx, sy, sz) = face_step(face)
+    place_fire(player, dim, x + sx, y + sy, z + sz)
+}
+
+/// How a plant grows and when it may be cut.
+@derive(Copy)
+priv struct Plant {
+    priv id: u32
+    priv bone: bool
+    priv ripe: bool
+    // Nether wart, sugar cane and cactus grow by age, since they take no bone meal.
+    priv ages: bool
+    // 0 never, 1 always, 2 keeps the lowest block, 3 cactus, 4 keeps the highest block.
+    priv cut: u8
+}
+
+priv fn plant_of(mut seen: Vec<Plant>, id: u32) -> Plant needs { marrow.WorldRead, marrow.Data } {
+    for e in seen { if e.id == id { return e } }
+    let p = Plant { id: id, bone: false, ripe: false, ages: false, cut: 0u8 }
+    let (base, _) = philo_split(philo_name(id))
+    let h = block_hash_of(id)
+    let self_only = base != "minecraft:grass_block" && !base.ends_with("_nylium") && !base.ends_with("moss_block")
+    p.bone = self_only && (facts_of(id).flags & marrow.BLOCK_BONEMEALABLE) != 0u32
+    if marrow.WorldRead.block_plant_info(id) is .Some(i) {
+        p.ripe = i.is_mature
+        p.bone = self_only && i.bonemealable
+    }
+    if base == "minecraft:sugar_cane" || base == "minecraft:bamboo" { p.cut = 2u8 }
+    else if base == "minecraft:cactus" { p.cut = 3u8 }
+    else if base == "minecraft:vine" { p.cut = 4u8 }
+    else if p.ripe && !base.ends_with("_stem") { p.cut = 1u8 }
+    else if !p.bone && (base == "minecraft:dead_bush" || in_tag("minecraft:small_flowers", h)) { p.cut = 1u8 }
+    p.ages = !p.bone && (base == "minecraft:nether_wart" || base == "minecraft:sugar_cane" || base == "minecraft:cactus")
+    if in_tag("projecte:blacklist/harvest", h) { p.cut = 0u8 }
+    seen.push(p)
+    p
+}
+
+priv fn cut_ok(p: Plant, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    if p.cut <= 1u8 { return p.cut == 1u8 }
+    let h = block_hash_of(p.id)
+    let up = block_hash_of(marrow.WorldRead.get_block(dim, x, y + 1i32, z)) == h
+    let down = block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)) == h
+    if p.cut == 2u8 { return down }
+    if p.cut == 3u8 { return !down && up }
+    up
+}
+
+// Ages wart, cane and cactus by `steps` random ticks. Cane and cactus add a block at full age, up to three high.
+priv fn age_plant(id: u32, dim: i32, x: i32, y: i32, z: i32, steps: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let name = philo_name(id)
+    let (base, _) = philo_split(name)
+    let .Some(i) = marrow.WorldRead.block_plant_info(id) else { return }
+    let age = i.age.to_u32()
+    let tall = base != "minecraft:nether_wart"
+    let top = i.max_age.to_u32()
+    let next = age + (if tall { steps } else { 1u32 })
+    if next > top { next = if tall { 0u32 } else { top } }
+    if next == age { return }
+    if tall && next == 0u32 {
+        if marrow.WorldRead.get_block(dim, x, y + 1i32, z) != 0u32 { return }
+        let h = block_hash_of(id)
+        if block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)) == h && block_hash_of(marrow.WorldRead.get_block(dim, x, y - 2i32, z)) == h { return }
+        let .Some(fresh) = marrow.WorldRead.block_state_id("$base[age=0]") else { return }
+        if !marrow.WorldWrite.place_block_as(0u32, dim, x, y + 1i32, z, fresh, 0u64) { return }
+    }
+    let .Some(to) = marrow.WorldRead.block_state_id(name.replace("age=$age", "age=$next")) else { return }
+    let _ = marrow.WorldWrite.set_block_flags(dim, x, y, z, to, 3u32)
+}
+
+/// Grows plants at random. With `harvest` they grow faster and ripe ones are cut.
+pub fn grow_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, harvest: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let c = cells_in(dim, lo, hi)
+    let seen = Vec.new<Plant>()
+    let chance = if harvest { 16u64 } else { 32u64 }
+    for i in 0u64..c.ids.len() {
+        let id = c.ids[i]
+        if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
+        let p = plant_of(mut seen, id)
+        if !p.bone && !p.ages && p.cut == 0u8 { continue }
+        let (x, y, z) = cell_at(c, i)
+        if p.bone && !p.ripe {
+            if rnd_below(mut r, chance) == 0u64 && ring_edit(player, dim, x, y, z) && marrow.WorldWrite.apply_bonemeal(dim, x, y, z) {
+                let _ = marrow.WorldWrite.spawn_particle(dim, mc_hash("happy_villager"), center_of(x, y, z), marrow.Vec3d { x: 0.3f64, y: 0.3f64, z: 0.3f64 }, 0.0f32, 5u32, 0u64, 0u32)
+            }
+            if p.cut != 2u8 { continue }
+        } else if p.ages && !p.ripe && rnd_below(mut r, chance / 4u64) == 0u64 && ring_edit(player, dim, x, y, z) {
+            age_plant(id, dim, x, y, z, if harvest { 8u32 } else { 4u32 })
+        }
+        if !harvest || !cut_ok(p, dim, x, y, z) || !ring_edit(player, dim, x, y, z) { continue }
+        let now = marrow.WorldRead.get_block(dim, x, y, z)
+        if now == 0u32 || block_hash_of(now) != block_hash_of(id) { continue }
+        let _ = break_block(player, marrow.TOOL_SLOT_NONE, dim, x, y, z, now, facts_of(now))
+    }
+}
+
+/// Plants seeds from the inventory on every block around a point.
+pub fn plant_seeds(player: u32, dim: i32, x: i32, y: i32, z: i32) -> u64 needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let (_, creative) = player_can_act(player)
+    let seeds = Vec.new<Held>()
+    for slot in 0u16..36u16 {
+        let s = st_from_handle(marrow.WorldRead.player_slot_get(player, slot))
+        if !st_is_empty(s) && in_tag("projecte:plantable_seeds", s.item_hash) && marrow.WorldRead.item_to_block(s.item_hash) is .Some(_) {
+            seeds.push(Held { player: player, slot: slot, stack: s, creative: creative })
+        }
+    }
+    let n = 0u64
+    if seeds.is_empty() { return n }
+    for bx in (x - 8i32)..(x + 9i32) {
+        for bz in (z - 8i32)..(z + 9i32) {
+            let id = marrow.WorldRead.get_block(dim, bx, y, bz)
+            if id == 0u32 || id == marrow.BLOCK_UNLOADED || !may_edit(player, dim, bx, y + 1i32, bz) { continue }
+            for i in 0u64..seeds.len() {
+                let h = seeds[i]
+                if st_is_empty(h.stack) { continue }
+                let .Some(to) = marrow.WorldRead.block_placement_state(player, dim, bx, y + 1i32, bz, 1u8, 0.5f32, 0.0f32, 0.5f32, h.stack.item_hash) else { continue }
+                if !marrow.WorldWrite.place_block_as(player, dim, bx, y + 1i32, bz, to, h.stack.item_hash) { continue }
+                h.stack = st_with_count(h.stack, h.stack.count - 1i32)
+                seeds[i] = h
+                let _ = held_write(h)
+                n += 1u64
+                break
+            }
+        }
+    }
+    n
+}
+
+/// Uses up to four bone meal on every plant in a 31 by 31 layer. Needs a stack of at least four.
+pub fn bone_field(player: u32, dim: i32, x: i32, y: i32, z: i32) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let bag: Option<Held> = .None
+    for slot in 0u16..36u16 {
+        let s = st_from_handle(marrow.WorldRead.player_slot_get(player, slot))
+        if bag is .None && s.item_hash == mc_hash("bone_meal") && s.count >= 4i32 { bag = .Some(Held { player: player, slot: slot, stack: s, creative: false }) }
+    }
+    let .Some(h) = bag else { return 0u64 }
+    let n = 0u64
+    let seen = Vec.new<(u32, u32)>()
+    for bx in (x - 15i32)..(x + 16i32) {
+        for bz in (z - 15i32)..(z + 16i32) {
+            let id = marrow.WorldRead.get_block(dim, bx, y, bz)
+            if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
+            if (cached_flags(mut seen, id) & marrow.BLOCK_BONEMEALABLE) == 0u32 || !may_edit(player, dim, bx, y, bz) { continue }
+            if marrow.WorldWrite.apply_bonemeal(dim, bx, y, bz) { n += 1u64 }
+        }
+    }
+    if n > 0u64 {
+        h.stack = st_with_count(h.stack, h.stack.count - (if n > 4u64 { 4i32 } else { n.to_i32() }))
+        let _ = held_write(h)
+    }
+    n
+}
+
+/// Pulls an entity toward a point.
+pub fn pull_to(id: ai.EntityId, e: marrow.EntityInfo, to: marrow.Vec3d) needs { marrow.WorldWrite } {
+    let d = vec_add(to, e.pos, -1.0f64)
+    let len = vec_len(d)
+    let k = 1.0f64 - len / 15.0f64
+    if k <= 0.0f64 || len < 0.0001f64 { return }
+    push_entity(id, e, marrow.Vec3d { x: d.x / len * 0.1f64, y: d.y / len * 0.2f64, z: d.z / len * 0.1f64 }, k * k)
+}
+
+/// Pushes mobs and flying projectiles away, except the player's own shots.
+pub fn wind_shield(st: ServerState, player: u32, dim: i32, from: marrow.Vec3d, lo: marrow.Vec3d, hi: marrow.Vec3d) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let uuid = marrow.WorldRead.player_uuid(player) ?? (0u64, 0u64)
+    for pair in near_entities(dim, lo, hi) {
+        let (id, e) = pair
+        if !can_repel(e) || in_tag("projecte:blacklist/swrg", e.type_hash) { continue }
+        let own = false
+        for s in st.shots { if s.id.bits == id.bits && s.owner == player { own = true } }
+        if (e.flags & marrow.ENTITY_FLAG_MOB) == 0u32 && marrow.WorldRead.entity_details(id) is .Some(d) {
+            if (d.flags & marrow.ED_FLAG_HAS_OWNER) != 0u32 && (d.owner_uuid_hi, d.owner_uuid_lo) == uuid { own = true }
+        }
+        if !own { repel_from(id, e, from) }
+    }
+}
+
+/// Slows mobs in a box.
+pub fn slow_mobs(dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, k: f64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    for pair in near_entities(dim, lo, hi) {
+        let (id, e) = pair
+        if (e.flags & marrow.ENTITY_FLAG_MOB) == 0u32 || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        let _ = marrow.WorldWrite.entity_set_velocity(id, (e.vel.x * k).to_f32(), e.vel.y.to_f32(), (e.vel.z * k).to_f32())
+    }
+}
+
+/// Repairs one point on every damaged item of a player. The main hand item waits, since a change would restart mining.
+pub fn repair_items(player: u32) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let main = marrow.WorldRead.player_selected_slot(player.to_u64())
+    let n = 0u64
+    for slot in 0u16..41u16 {
+        if slot.to_u32() == main { continue }
+        let raw = marrow.WorldRead.player_slot_get(player, slot)
+        if raw.amount != 1i64 { continue }
+        let s = st_from_handle(raw)
+        let .Some(d) = marrow.WorldRead.item_details_for(s.item_hash, s.meta_id) else { continue }
+        if d.max_damage == 0u32 || d.damage == 0u32 || gear_modes(s.item_hash) > 0u8 { continue }
+        let .Some(id) = craft_damage(s.meta_id, d.damage - 1u32) else { continue }
+        s.meta_id = id
+        if marrow.WorldWrite.set_player_slot(player, slot, st_to_handle(s)) { n += 1u64 }
+    }
+    n
+}

@@ -182,6 +182,7 @@ pub fn server_tick(mut st: ServerState) needs {
     machines_tick(mut st)
     gem_tick(mut st)
     shots_tick(mut st)
+    rings_tick(mut st)
     let gone: Vec<u32> = Vec.new<u32>()
     let i: u64 = 0u64
     while i < st.sessions.len() {
@@ -219,6 +220,7 @@ pub fn player_left(mut st: ServerState, player_id: u32) needs {
 } {
     close_menu(mut st, player_id, false)
     gear_left(mut st.gear, player_id)
+    rings_left(mut st.rings, player_id)
     let i: u64 = 0u64
     while i < st.players.len() {
         if st.players[i].player_id == player_id {

@@ -32,6 +32,8 @@ pub struct ServerState {
     pub rng: u64
     /// Projectiles in flight.
     pub shots: Vec<Shot>
+    /// Carried rings.
+    pub rings: RingState
 }
 
 /// Boxed server state.
@@ -58,6 +60,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         buf: Vec.filled<u8>(MAX_C2S, 0u8)
         rng: 0u64
         shots: Vec.new<Shot>()
+        rings: rings_new()
     }) }
 }
 
