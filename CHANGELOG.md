@@ -15,6 +15,11 @@ First version of the port, for Minecraft 26.4.1.
 - Number keys, drop, offhand swap, middle click and dragging work in every ProjectE screen and follow your key bindings.
 - Charge bars on the stone, lenses, catalyst, eye, zero ring and watch, and an EMC bar on Klein Stars.
 - Tooltips show modes, item state, collector and relay numbers, keys and, with shift, whether you learned the item.
+- The watch and the pedestal speed up furnaces, spawners and plants. Amulets and gem armor walk on water and lava.
+- Rings and the Repair Talisman also work inside alchemical chests and bags.
+- Matter shears work on animals, explosions drop everything in one place, and the matter furnaces accept fuels of other mods.
+- Chest lids open and close, shots have their own look, and F3 + B shows how far a pedestal reaches.
+- The recipe book shows the philosopher's stone, Klein Star, gem armor and ring recipes.
 - Aiming the philosopher's stone at a block shows what it would become.
 
 [PARITY.md](PARITY.md) lists what is missing or different.

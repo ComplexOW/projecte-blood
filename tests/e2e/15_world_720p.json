@@ -1,0 +1,1052 @@
+{
+ "allow_log_patterns": [
+  "Failed to fetch user properties",
+  "Failed to fetch Realms feature flags",
+  "loader_get_json: Failed to open JSON file",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]",
+  "Command failed (result=0):"
+ ],
+ "assertions": [
+  {
+   "field": "mc_version",
+   "type": "state_eq",
+   "value": "26.4.1"
+  },
+  {
+   "field": "trap_count",
+   "type": "state_eq",
+   "value": 0
+  },
+  {
+   "field": "quarantined_count",
+   "type": "state_eq",
+   "value": 0
+  }
+ ],
+ "description": "Speeds up a furnace, shears a sheep, walks on water, falls slowly and gathers the drops of an explosion.",
+ "env": {
+  "ALSOFT_DRIVERS": "null"
+ },
+ "gui_scale": 2,
+ "id": "15_world_720p",
+ "max_unloaded_server_data": 0,
+ "mc_versions": [
+  "26.4.1"
+ ],
+ "mods": [
+  "projecte-blood"
+ ],
+ "options": {
+  "bobView": false,
+  "fov": 70,
+  "gamma": 0.5,
+  "graphicsMode": 1,
+  "guiScale": 2,
+  "narrator": 0,
+  "overrideHeight": 720,
+  "overrideWidth": 1280,
+  "pauseOnLostFocus": false,
+  "renderClouds": "false",
+  "soundCategory_master": 0,
+  "soundCategory_music": 0,
+  "tutorialStep": "none"
+ },
+ "preamble": [
+  {
+   "body": {
+    "text": "/gamerule send_command_feedback false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule command_block_output false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule show_advancement_messages false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule advance_time false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule advance_weather false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule spawn_mobs false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule immediate_respawn true",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule keep_inventory false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/time set 6000",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/weather clear 1000000",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/difficulty peaceful",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/fill -10 63 -10 10 63 10 minecraft:oak_planks",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/fill -10 64 -10 10 72 10 minecraft:air",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/spawnpoint @p 0 64 0",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamemode survival @p",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/clear @p",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "ticks": 4
+   },
+   "method": "POST",
+   "path": "/wait"
+  }
+ ],
+ "seed": "0x6D6172726F77",
+ "seed_u64": 120265299357559,
+ "steps": [
+  {
+   "type": "wait_state",
+   "field": "client.ready",
+   "value": true,
+   "timeout_ms": 30000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -10 64 -10 10 74 14 minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -10 60 -10 10 63 14 minecraft:oak_planks"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 40,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/clear @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=item]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p inventory.26 with minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p inventory.0 with projecte:aeternalis_fuel 64"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.0 with projecte:dm_shears"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.1 with projecte:watch_of_flowing_time"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 2 64 3 minecraft:furnace"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace block 2 64 3 container.0 with minecraft:raw_iron 8"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace block 2 64 3 container.1 with minecraft:coal 8"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 20,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute unless items block 2 64 3 container.2 minecraft:iron_ingot run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 2,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "G",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 60
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if items block 2 64 3 container.2 minecraft:iron_ingot[count~{min:2}] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 3,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "01_furnace.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "G",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 2 64 3 minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=item]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon minecraft:sheep 0.5 64 2.5 {NoAI:1b}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if entity @e[type=minecraft:sheep,nbt={Sheared:1b}] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 4,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "02_sheep.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=sheep]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if items entity @p container.* minecraft:white_wool run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 5,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -4 61 2 4 63 12 minecraft:water"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64.2,
+     6.5
+    ],
+    "yaw": 0,
+    "pitch": 30,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 30
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute positioned 0.5 61 6.5 if entity @p[distance=..1.5] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 6,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.2 with projecte:evertide_amulet"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64.2,
+     6.5
+    ],
+    "yaw": 0,
+    "pitch": 30,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 30
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "03_on_water.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute positioned 0.5 64 6.5 if entity @p[distance=..0.4] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 7,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "W",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "W",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute positioned 0.5 64 6.5 if entity @p[distance=2..8] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 8,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -4 60 2 4 63 12 minecraft:oak_planks"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p armor.feet with projecte:gem_boots"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     94,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 0,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 16
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute positioned 0 80 0 if entity @p[dx=1,dy=13,dz=1] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 9,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 60
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/clear @p minecraft:oak_planks"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamemode creative @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.3 with projecte:destruction_catalyst"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.4 with projecte:catalytic_lens"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p inventory.1 with projecte:aeternalis_fuel 64"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     -8.5
+    ],
+    "yaw": 0,
+    "pitch": 12,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "R",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamemode survival @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "04_blast.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if items entity @p container.* minecraft:oak_planks run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 10,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute at @p unless entity @e[type=minecraft:item,distance=5..] run give @p minecraft:barrier 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:barrier",
+   "expected": 11,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  }
+ ],
+ "strict_input": true,
+ "strict_logs": true,
+ "title": "Rings and tools in the world",
+ "version": 1,
+ "viewport": [
+  1280,
+  720
+ ],
+ "world": {
+  "cheats": true,
+  "mode": "survival",
+  "name": "projecte_e2e",
+  "preset": "superflat",
+  "time": 6000,
+  "weather": "clear"
+ }
+}

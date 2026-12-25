@@ -1,6 +1,7 @@
 namespace projecte_blood
 
 priv const BLASTS_MAX: u64 = 4096u64
+priv const LIVE_SPAWN_BYTES: u64 = 16384u64
 
 /// Items of one explosion, waiting to drop together.
 pub struct Pile {
@@ -43,15 +44,30 @@ pub fn blasts_clear() needs { marrow.Core } {
     b[0u64].piles.clear()
 }
 
+/// Spawns an entity and returns the ID that events report for it. `nbt` is its data without braces.
+///
+/// The host queues short data and hands out a temporary handle that events never carry. Data longer than
+/// `SNBT_MAX_BYTES` spawns at once and returns the real ID, so this pads with spaces.
+pub fn spawn_live(dim: i32, at: marrow.Vec3d, type_hash: u64, nbt: str) -> ai.EntityId needs { marrow.WorldWrite } {
+    marrow.WorldWrite.spawn_entity_nbt(dim, at, type_hash, live_data(nbt))
+}
+
+/// `nbt` in braces, padded past the length that the host queues.
+pub fn live_data(nbt: str) -> str {
+    let text = "{$nbt"
+    while text.len() <= LIVE_SPAWN_BYTES { text.push("                                                                ") }
+    text.push("}")
+    text
+}
+
 /// Spawns vanilla primed TNT whose drops are gathered. `nbt` is the inside of its data without an owner.
 pub fn blast_spawn(player: u32, dim: i32, at: marrow.Vec3d, nbt: str) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
-    let text = "{$nbt"
+    let text = "$nbt"
     if player != 0u32 && marrow.WorldRead.player_uuid(player) is .Some(u) {
         text.push(",owner:")
         text.push(snbt_uuid(u))
     }
-    text.push("}")
-    let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, prim.id_hash_full("minecraft:tnt"), text)
+    let id = spawn_live(dim, at, prim.id_hash_full("minecraft:tnt"), text)
     if ai.EntityId.is_null(id) { return false }
     let .Some(lease) = claim_blasts() else { return true }
     defer marrow.state_release<BlastAnchor>(move lease)

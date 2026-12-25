@@ -6,7 +6,7 @@ Status covers each named surface. Registration and data can be done while live b
 
 ## Blocks
 
-All 22 block definitions and models are registered. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.
+All 22 block definitions and models are registered, plus three hidden ones that only draw open chests. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.
 Pickaxe required except torches and explosives. Tier 0 accepts any pickaxe. Horizontal facing opposes the player.
 Full cubes use the same outline and collision. Chests occupy (1,0,1) to (15,14,15). The table projects four pixels from the clicked face.
 The pedestal has three boxes for base, column and cap. Torches have outlines only, cutout rendering and random ticks.
@@ -39,7 +39,7 @@ Only the Nova pair ignites from lava. Comparator values and block entity logic s
 
 ## Items and creative tab
 
-The 107 rows give the upstream order of unique IDs, including 21 block items. The wall torch shares the standing item.
+Six more hidden items only give projectiles their look. The 107 rows give the upstream order of unique IDs, including 21 block items. The wall torch shares the standing item.
 Tab `projecte:projecte` uses `misc.projecte.mod_name` and the philosopher's stone icon.
 All have zero durability, enchantability, food and compost values. USE_FLAGS means ITEM_USE_ON_HOOK and ITEM_CONSUME_USE_CLIENT.
 Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter.
@@ -164,7 +164,7 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 |Klein star upgrades add up stored EMC and cap it at the new star, as upstream|done|
 |Covalence repair keeps enchantments and names|done|
 |Philosopher's stone smelting of seven items, vanilla and pack furnace recipes|done|
-|Recipe book entry, ghost placement and recipe viewer data for the 29 catalyst and star recipes that upstream lists there|todo:Marrow 0.3.10 allows it, `pattern`, `key` and `result` on `marrow:custom_crafting`|
+|Recipe book entry and ghost placement for the 29 catalyst and star recipes that upstream lists there. The book shows shapeless ones as a fixed pattern, but any order still works|done|
 |Six full_star alternatives for gem armor and tome. Off by default upstream, needs the fullKleinStars option|todo|
 |craftableTome option. The tome recipes are always on, upstream they are off by default|todo|
 |Phantom conversions from pe_custom_conversions defaults and metals, built into the generated EMC table|done|
@@ -185,12 +185,12 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |---|---|
 |Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|done|
 |Alchemical chest: contents, viewers, quick moves, hoppers, comparator, save and drops|done|
-|Alchemical chest and carried bags run an active Gem of Eternal Density inside them|done|
+|Alchemical chest and carried bags run active gems, Black Hole Bands and Void Rings and the Repair Talisman inside them. Bags with an active band take picked up items first|done|
 |16 bag colors, stored per player and color, opened from either hand|done|
 |Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
 |Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
 |Two matter furnaces: fuel, stars, grids, progress, ore doubling, experience, sided hoppers, inventories above and below, comparator, save and drops|done|
-|Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|todo:Marrow 0.3.10 allows it, `item_fuel_info`|
+|Fuels of other mods in matter furnaces|done|
 |Eternal Density: filter, whitelist and blacklist, five targets, switch, drops and tooltip|done|
 |Mercurial Eye: target and Klein slot, four modes, charge, undo of cost on refused blocks|done, gaps below|
 |Dark matter pedestal: 16 item effects, hand and redstone switching, comparator, hoppers, drops, save, floating item and tooltips|done, gaps below|
@@ -206,7 +206,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Exact EMC when pointing at a shortened number in the table and condensers|done|
 |Number keys, drop, offhand swap, middle click and drags in ProjectE screens. They follow the player's key bindings. Marrow's slot widget only reports clicks, so the mod reads the keys itself|done|
 |Icon of what the philosopher's stone would make, in the corner of the screen|done|
-|Holding the drop key does not repeat in ProjectE screens|todo|
+|Holding the drop key keeps throwing in ProjectE screens, at the rate the system repeats keys|done|
 |Looking-at display|todo|
 |Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
 |Vanilla tab placements and additional Arcana mode stacks|todo|
@@ -252,7 +252,7 @@ All 15 upstream Ogg files are included. Eight have events. Default volume and pi
 
 Marrow 0.3.7 crashed on a second plain entity type. 0.3.10 gives each type its own renderer provider, so own shot entities are possible.
 A lit Nova uses the vanilla primed TNT entity with its own fuse, power and block. It saves and reloads with the world.
-Seven projectiles use the thrown item base. Their default item sprites differ from upstream entity textures.
+Seven projectiles use the thrown item base. Six of them carry a hidden item with the upstream texture.
 Homing arrows are done with vanilla arrows that the mod steers. Exact lighting is todo.
 
 ## Commands and networking
@@ -348,23 +348,23 @@ Boolean entries show only a default. Settings marked done always use the default
 |---|---|
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
 |Pedestal item, name and particles. Charge bars, stone and eye outlines|done|
-|Upstream projectile textures. Shots use a thrown item sprite|todo|
+|Upstream projectile textures, drawn at full brightness through six hidden items|done|
 |Active and mode predicates and tints|todo|
-|Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids are not drawn yet. Instanced meshes may be able to draw them|todo|
+|Alchemical chest and condensers: model, moving lid and sounds. Three hidden blocks hold the body and the lid. A client only shows lids within 64 blocks|done|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
 |Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|
 |Note block instruments, bass drum under stone blocks and pling under collectors|blocked:BlockExtras only offers bass|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
-|Matter shears on entities: area shearing, double drops and cloning|todo:Marrow 0.3.10 allows it, `entity_shear` and `entity_save_nbt`|
-|Stones, rings and Klein Stars staying still in the hand when only their charge or stored EMC changes. The game dips a held item when its components change, and the SDK has no switch for it|todo:Marrow 0.3.10 allows it, `MITX_FLAG_NO_REEQUIP_ANIM`. It is per item, so switching on or changing mode would not dip either|
+|Matter shears on entities: area shearing, double drops and cloning|done|
+|Stones, rings and Klein Stars stay still in the hand when their charge or stored EMC changes. Marrow sets this per item, so switching one on or changing its mode does not dip it either. Upstream dips then|done, differs|
 |Gem boots without the wider view their speed gives. Upstream takes 0.5 times the FOV Effects option off the view, and the SDK can scale the view but not read that option|blocked|
-|Gem boots air control, gem helmet and chestplate walking on water and lava|todo:Marrow 0.3.10 allows it, `TRAIT_WALK_ON_WATER` and `TRAIT_WALK_ON_LAVA`. Air control has `local_player_set_velocity`, which needs the `.InputWrite` capability|
-|Gem helmet air refill under water|todo:Marrow 0.3.10 allows it, `entity_set_air_supply`|
+|Gem boots air control, gem helmet and chestplate walking on water and lava|done|
+|Gem helmet air refill under water|done|
 |Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|
-|Nova drops gathered at one place|todo:Marrow 0.3.10 allows it, `explosion_targets`, `explosion_remove` and `roll_block_loot`|
-|Morning star charge speed on blocks where its base speed is 1|todo:Marrow 0.3.10 allows it, `player_set_break_speed_mult`|
+|Drops of nova and lens explosions gathered at one place|done|
+|Morning star charge speed on blocks where its base speed is 1|done|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
 
 ### Gaps of rings, catalysts, the eye and the pedestal
@@ -373,23 +373,21 @@ Boolean entries show only a default. Settings marked done always use the default
 |---|---|
 |Weather from the evertide and volcanite amulets, their shots and pedestals. The SDK only sets weather with the `.Host` capability|blocked|
 |Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability too|blocked|
-|Watch and pedestal speeding up vanilla block entities and random ticks. The SDK has no extra tick for them. ProjectE machines do run faster|todo:Marrow 0.3.10 allows it, `tick_block_entity` and `random_tick_block`|
-|Walking on water and lava with the amulets and the arcana ring. There is no fluid collision hook. Evertide gives water breathing instead|todo:Marrow 0.3.10 allows it, the fluid walking traits|
-|Filling tanks of other mods with the amulets. Vanilla cauldrons work|todo:fluid ports of other Marrow mods take `port_insert`|
+|Watch and pedestal speed up vanilla block entities and random ticks. Marrow allows 512 extra random ticks per server tick, so a box with more blocks than that takes turns and grows more slowly than upstream|done, differs|
+|Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|
+|Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, and vanilla cauldrons|done|
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
 |Shots in flight are lost when the world closes|todo|
-|Clearing a target's hurt invulnerability before an archangel arrow hits|todo:Marrow 0.3.10 allows it, `entity_set_invulnerable_time`|
+|Clearing a target's hurt invulnerability after an archangel arrow hits|done|
 |The mob randomizer never makes a hostile killer bunny|todo|
 |Catalysts drop items at each broken block instead of one place|todo|
-|Divining rods read loot without block entity or modded loot context|todo:Marrow 0.3.10 allows it, `roll_block_loot`|
+|Divining rods roll the real loot of each block, with loot changes of other mods|done|
 |The harvest band grows plants by its own rules and skips water plants|todo|
 |The repair talisman never repairs the item selected in the main hand, so a swing is not reset|todo|
 |The void ring lands in front of the clicked face|todo|
-|Rings other than the gem and the void ring do nothing inside an alchemical chest or bag|todo|
-|The outline of a pedestal is the block shape, without upstream's extra item box|todo|
+|Entity hitboxes (F3 + B) also show the reach of pedestals. Marrow cannot read that setting, only the key press, so it counts from off at every start. If hitboxes were left on when the game closed, the two are swapped until the next start|done, differs|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
-For custom recipes, expose optional ingredients, result and category in `marrow:custom_crafting` so the recipe book can show and place them.
 
 See LICENSE-UPSTREAM and THIRD_PARTY_NOTICES.md. The pinned MIT tree credits x3n0ph0b3 for EE2 assets, Magic Banana for texture work and MidnightLightning for GUI art.
 No separate asset license was found. GUI sheets are outside this asset audit. Check for vanilla container elements before distributing them.

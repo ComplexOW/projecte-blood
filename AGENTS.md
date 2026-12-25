@@ -39,6 +39,17 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 `defs.blood`
 - `register_content(mut pack: content.ContentPackBuilder)`: every block, item, sound, tab and keybind.
 
+`blasts.blood`
+- `blast_spawn(player, dim, at, nbt) -> bool`: primed TNT whose drops are gathered. Use it for every ProjectE explosion.
+- `spawn_live(dim, at, type_hash, nbt) -> EntityId`: use it when a later event must match the entity. Plain `spawn_entity_nbt` returns a temporary ID that events never carry, and the test host hides that.
+- Its state is a third box in `STATE_DOMAIN_SHARED`, because loot hooks run while the server state may be claimed.
+
+`flow.blood`
+- `flow_box(mut st, dim, lo, hi, ticks)`: extra ticks for machines, vanilla block entities and random blocks, at most 512 random ticks per server tick.
+
+`suction.blood`, `lids.blood`
+- Rings inside chests and bags, and open chests. `slots_insert` in `stacks.blood` fills any list of slots.
+
 `hooks.blood`, `state.blood`, `session.blood`, `protocol.blood`, `transmute*.blood`: live state, menus, networking and the transmutation table.
 
 ## Live framework

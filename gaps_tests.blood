@@ -183,3 +183,9 @@ test "fuels of other mods burn and leave their remainder" {
         assert fuel_left(t, st_plain(mc_hash("lava_bucket"), 1i32)).item_hash == mc_hash("bucket")
     }
 }
+
+test "entities that events must recognise spawn at once" {
+    let text = live_data("fuse:0s")
+    assert text.starts_with("{fuse:0s ") && text.ends_with(" }")
+    assert text.len() > 16384u64 && text.len() <= 65536u64
+}

@@ -127,15 +127,15 @@ pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, v
     marrow.WorldRead, marrow.WorldWrite
 } {
     if st.shots.len() >= SHOT_MAX { return false }
-    let nbt = "{Motion:[${fixed6(vel.x)}d,${fixed6(vel.y)}d,${fixed6(vel.z)}d]"
+    let nbt = "Motion:[${fixed6(vel.x)}d,${fixed6(vel.y)}d,${fixed6(vel.z)}d]"
     if owner != 0u32 {
         if marrow.WorldRead.player_uuid(owner) is .Some(u) {
             nbt.push(",Owner:")
             nbt.push(snbt_uuid(u))
         }
     }
-    nbt.push(if kind == SHOT_ARROW { ",damage:2.0d,pickup:0b}" } else if kind == SHOT_SNOWBALL { "}" } else { ",NoGravity:1b}" })
-    let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, shot_entity(kind), nbt)
+    nbt.push(if kind == SHOT_ARROW { ",damage:2.0d,pickup:0b" } else if kind == SHOT_SNOWBALL { "" } else { ",NoGravity:1b" })
+    let id = spawn_live(dim, at, shot_entity(kind), nbt)
     if ai.EntityId.is_null(id) { return false }
     if kind == SHOT_SNOWBALL { return true }
     st.shots.push(Shot {
