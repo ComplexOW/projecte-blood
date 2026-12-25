@@ -39,6 +39,10 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 `craft_gates.blood`
 - `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `gate_values` runs after `emc_table_load`, and the server sends the new table when the bits change.
 
+`old_player.blood`, `old_items.blood`
+- `old_import(mut st, pi)` reads the server's copy of the original player file with `.Files`. Check its UUID and the destination slots before writing the world marker. Never grant inventory stacks from the file.
+- `old_stack` converts legacy NBT. Keep imported values bounded and preserve live components on carried items.
+
 `star.blood`
 - `star_capacity(item_hash) -> u64`: 0 when the item stores no EMC.
 - `star_stored(meta_id) -> u64 needs { marrow.WorldRead }`.

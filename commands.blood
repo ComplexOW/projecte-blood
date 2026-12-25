@@ -34,17 +34,23 @@ priv fn find_player(name: str, sender: u32) -> Option<u32> needs { marrow.Core, 
 
 /// Runs a `/projecte` command and returns its answer. `text` has no leading slash.
 pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str needs {
-    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+    marrow.Core, marrow.Files, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
 } {
     if perm < 2u8 { return "§cYou do not have permission to use this command." }
     let w: Vec<str> = Vec.new<str>()
     for part in text.split(" ") {
         if !part.is_empty() { w.push(part.clone()) }
     }
+    if w.len() == 3u64 && w[1u64] == "importold" {
+        let .Some(old) = find_player(w[2u64], sender) else { return "§cNo player was found." }
+        ensure_emc(mut st)
+        let .Some(at) = player_index(mut st, old) else { return "§c${w[2u64]} is not ready yet." }
+        return old_import(mut st, at)
+    }
     let verb: str = if w.len() > 1u64 { w[1u64].clone() } else { "" }
     if verb == "setemc" || verb == "removeemc" || verb == "resetemc" { return custom_command(mut st, sender, w.view_of()) }
     if verb == "dumpmissingemc" { return "§cType this command in chat. The list goes to the log of your own game." }
-    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item], showbag <color> <player>, setemc <value> [item|#tag], or removeemc|resetemc [item|#tag]" }
+    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item], showbag <color> <player>, importold <player>, setemc <value> [item|#tag], or removeemc|resetemc [item|#tag]" }
     if w[1u64] == "showbag" {
         if w.len() != 4u64 { return "?cUsage: /projecte showbag <color> <player|uuid>" }
         return bag_command(mut st, sender, w[2u64], w[3u64])

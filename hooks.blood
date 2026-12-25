@@ -227,7 +227,7 @@ pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Wo
 priv const WHITE_TEXT: u32 = 0xFFFF_FFFFu32
 
 /// Runs `/projecte` commands.
-pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+pub fn on_command_exec() needs { marrow.Core, marrow.Files, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     let ev: marrow.CommandEvent = marrow.current_command_event()
     let text: str = if ev.text.starts_with("/") { ev.text[1u64..ev.text.len()].clone() } else { ev.text.clone() }
     if text != "projecte" && !text.starts_with("projecte ") { return }

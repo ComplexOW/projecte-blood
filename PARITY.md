@@ -4,6 +4,17 @@ Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.1
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
 `tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 
+## Original ProjectE saves
+
+Only generated 1.21.1 fixtures were tested. No real old world was tested. See [the upgrade check](tests/oldworld/README.md).
+
+|Surface|Status|Evidence|
+|---|---|---|
+|Player attachments|done|Level 2 import of a matching player file. The game imported two known items, 987,654,321 EMC and two bag stacks. A second import was refused. Unit tests cover table slots, occupied bags, wrong accounts, overflow and malformed files.|
+|Carried items|partial|The game kept 17 dark matter and Efficiency V but dropped ProjectE state. The import restored state on nine matching stacks. Ender chests are outside its scope. Tests cover charge, modes, toggles, stored XP and EMC, eye slots, gem filters and consumed items. Cooldowns, fractional EMC and knowledge with components are skipped.|
+|Vanilla chest and shulker contents|blocked|The game kept IDs, Efficiency V and a custom name. It discarded original ProjectE components before a mod could read them. The player file cannot restore containers in chunks.|
+|Alchemical chest, MK1 condenser, collector and relay, dark matter furnace and pedestal|blocked|The blocks remained. Minecraft logged unknown block entity types and skipped all six records. Marrow 0.3.10 gives the mod no old records to convert.|
+
 ## Blocks
 
 All 22 block definitions and models are registered, plus three hidden ones that only draw open chests. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.

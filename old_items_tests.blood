@@ -1,0 +1,216 @@
+namespace projecte_blood
+
+priv fn cx_new() -> OldCtx { OldCtx { emc: emc_table_new(), items: Set.new<u64>(), lost: 0u64 } }
+
+priv fn read_one(mut cx: OldCtx, snbt: str) -> storage.SlotStack needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let doc: nbt.NbtDoc = nbt.parse_snbt(snbt) catch { _ => nbt.NbtDoc.new() }
+    old_stack(mut cx, doc, doc.root, 0u32) ?? st_empty()
+}
+
+test "stacks of the original mod keep their state" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let cx = cx_new()
+        let star = read_one(mut cx, "{id:\"projecte:klein_star_omega\",count:1,components:{\"projecte:stored_emc\":12345678L}}")
+        assert star.item_hash == pe_hash("klein_star_omega") && star.count == 1i32 && star_stored(star.meta_id) == 12345678u64
+        let pick = read_one(mut cx, "{id:\"projecte:dm_pick\",count:1,components:{\"projecte:charge\":1,\"projecte:pickaxe_mode\":\"tallshot\",\"minecraft:enchantments\":{levels:{\"minecraft:efficiency\":5}}}}")
+        assert item_charge(pick.meta_id) == 1u8 && item_mode(pick.meta_id) == 1u8
+        let enchanted = marrow.WorldWrite.component_intern_snbt(0u32, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:enchantments\":{\"minecraft:efficiency\":5}}")
+        assert enchanted != marrow.META_ID_INVALID && pick.meta_id == item_with_look(pick.item_hash, item_with_mode(item_with_charge(enchanted, 1u8) ?? 0u32, 1u8) ?? 0u32)
+        let mind = read_one(mut cx, "{id:\"projecte:mind_stone\",count:1,components:{\"projecte:active\":1b,\"projecte:stored_exp\":1395}}")
+        assert item_active(mind.meta_id) && stored_xp(mind.meta_id) == 1395i64 && shown_model(mind.meta_id) == "projecte:mind_stone_on"
+        let wind = read_one(mut cx, "{id:\"projecte:swiftwolf_rending_gale\",count:1,components:{\"projecte:swrg_mode\":\"shielded_flight\",\"projecte:stored_emc\":64L,\"projecte:unprocessed_emc\":0.5d}}")
+        assert item_mode(wind.meta_id) == 3u8 && item_emc(wind.meta_id) == 64u64
+        let helmet = read_one(mut cx, "{id:\"projecte:gem_helmet\",count:1,components:{\"projecte:night_vision\":1b}}")
+        assert item_byte(helmet.meta_id, pe_hash("night_vision")) == 1u8
+        let stone = read_one(mut cx, "{id:\"minecraft:stone\",count:64}")
+        assert stone.count == 64i32 && stone.meta_id == 0u32
+        assert cx.lost == 0u64
+    }
+}
+
+test "every saved mode name maps to the same place" {
+    for (item, key, names) in [
+        ("rm_pick", "pickaxe_mode", "standard tallshot wideshot longshot"), ("rm_morning_star", "pickaxe_mode", "standard tallshot wideshot longshot"),
+        ("rm_katar", "katar_mode", "slay_hostile slay_all"), ("rm_sword", "katar_mode", "slay_hostile slay_all"),
+        ("philosophers_stone", "philosophers_mode", "cube panel line"), ("arcana_ring", "arcana_mode", "zero ignition harvest swrg"),
+        ("mercurial_eye", "eye_mode", "creation extension extension_classic transmutation transmutation_classic pillar"),
+        ("void_ring", "gem_mode", "iron gold diamond dark_matter red_matter"), ("divining_rod_3", "divining_mode", "low medium high"),
+        ("divining_rod_2", "divining_mode", "low medium"), ("swiftwolf_rending_gale", "swrg_mode", "off flight shield shielded_flight"),
+    ] {
+        let i: u8 = 0u8
+        for name in names.split(" ") {
+            assert old_mode(pe_hash(item), key, name) == .Some(i)
+            i += 1u8
+        }
+        assert old_mode(pe_hash(item), key, "other").is_none()
+    }
+    assert old_mode(pe_hash("divining_rod_1"), "divining_mode", "medium").is_none()
+    assert old_mode(pe_hash("dm_sword"), "katar_mode", "slay_all").is_none()
+}
+
+test "damaged and oversized values are left out and make no EMC" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let cx = cx_new()
+        for bad in ["9000000000000000000L", "50001L", "0L", "-5L", "\"many\"", "[1,2]", "1.5d", "{}"] {
+            let before: u64 = cx.lost
+            let star = read_one(mut cx, "{id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":$bad}}")
+            assert star.item_hash == pe_hash("klein_star_ein") && star.meta_id == 0u32 && cx.lost == before + 1u64
+        }
+        let full = read_one(mut cx, "{id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":50000L}}")
+        assert star_stored(full.meta_id) == 50000u64
+        for bad in [
+            "{id:\"projecte:dm_pick\",count:1,components:{\"projecte:charge\":200}}", "{id:\"projecte:dm_pick\",count:1,components:{\"projecte:pickaxe_mode\":\"huge\"}}",
+            "{id:\"projecte:dm_pick\",count:1,components:{\"projecte:stored_emc\":5L}}", "{id:\"projecte:ignition_ring\",count:1,components:{\"projecte:stored_emc\":73729L}}",
+            "{id:\"projecte:mind_stone\",count:1,components:{\"projecte:stored_exp\":-1}}", "{id:\"projecte:gem_boots\",count:1,components:{\"projecte:night_vision\":1b}}",
+            "{id:\"projecte:ignition_ring\",count:1,components:{\"projecte:active\":2b}}", "{id:\"minecraft:dirt\",count:1,components:{\"projecte:stored_emc\":5L}}",
+        ] {
+            let before: u64 = cx.lost
+            let a = read_one(mut cx, bad)
+            assert !st_is_empty(a) && !item_has_state(a.meta_id) && cx.lost > before
+        }
+        for bad in ["{id:\"minecraft:dirt\",count:0}", "{id:\"minecraft:dirt\",count:100}", "{id:\"minecraft:dirt\",count:-1}", "{count:1}", "{id:\"projecte:klein_star_ein\",count:2}", "{id:5,count:1}"] {
+            assert st_is_empty(read_one(mut cx, bad))
+        }
+        let before: u64 = cx.lost
+        assert st_is_empty(read_one(mut cx, "{}")) && cx.lost == before
+        assert item_has_state(full.meta_id)
+    }
+}
+
+test "the eye and the gem keep what is inside" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let cx = cx_new()
+        let eye = read_one(mut cx, "{id:\"projecte:mercurial_eye\",count:1,components:{\"projecte:eye_mode\":\"pillar\",\"projecte:eye_inventory\":[{slot:0,item:{id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":4000L}}}]}}")
+        let (star, _) = eye_load(eye.meta_id)
+        assert star.item_hash == pe_hash("klein_star_ein") && star_stored(star.meta_id) == 4000u64 && item_mode(eye.meta_id) == 5u8
+        assert cx.lost == 0u64
+        // A diamond is no star, so it may not enter the star slot.
+        let odd = read_one(mut cx, "{id:\"projecte:mercurial_eye\",count:1,components:{\"projecte:eye_inventory\":[{slot:0,item:{id:\"minecraft:diamond\",count:1}}]}}")
+        let (none, _) = eye_load(odd.meta_id)
+        assert st_is_empty(none) && cx.lost == 1u64
+        cx.lost = 0u64
+        let data = "\"projecte:gem_data\":{isWhitelist:1b,whitelist:[{id:\"minecraft:dirt\"},{id:\"minecraft:dirt\"}],consumed:[{id:\"minecraft:dirt\",count:7},{id:\"minecraft:dirt\",count:64}]}"
+        let gem = read_one(mut cx, "{id:\"projecte:gem_of_eternal_density\",count:1,components:{\"projecte:active\":1b,\"projecte:gem_mode\":\"diamond\",\"projecte:stored_emc\":71L,$data}}")
+        let .Some(d) = gem_read(gem.meta_id) else {
+            assert false
+            return
+        }
+        assert d.whitelist && d.filter.len() == 1u64 && d.eaten.len() == 1u64 && d.eaten[0u64].count == 71i32
+        assert item_emc(gem.meta_id) == 71u64 && item_mode(gem.meta_id) == 2u8 && item_active(gem.meta_id) && cx.lost == 0u64
+        // More than the eaten items and one red matter are worth.
+        let rich = read_one(mut cx, "{id:\"projecte:gem_of_eternal_density\",count:1,components:{\"projecte:stored_emc\":9000000000L,$data}}")
+        assert item_emc(rich.meta_id) == 0u64 && cx.lost == 1u64
+    }
+}
+
+test "names, dyes and boxes are rewritten for this version" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let cx = cx_new()
+        let named = read_one(mut cx, "{id:\"minecraft:stick\",count:1,components:{\"minecraft:custom_name\":'{\"text\":\"Old\"}',\"minecraft:lore\":['\"a\"','{\"text\":\"b\"}'],\"minecraft:dyed_color\":{rgb:255,show_in_tooltip:0b}}}")
+        let expected = marrow.WorldWrite.component_intern_snbt(0u32, marrow.SNBT_ITEM_COMPONENTS, "{\"minecraft:custom_name\":{\"text\":\"Old\"},\"minecraft:lore\":[\"a\",{\"text\":\"b\"}],\"minecraft:dyed_color\":255}")
+        assert expected != marrow.META_ID_INVALID && named.meta_id == expected
+        let box = read_one(mut cx, "{id:\"minecraft:shulker_box\",count:1,components:{\"minecraft:container\":[{slot:3,item:{id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":9L}}}]}}")
+        let slots: [marrow.ContainerSlot; 27] = [marrow.container_slot_empty(); 27]
+        assert marrow.WorldRead.item_container_slots(box.meta_id, 0u32, mut slots) >= 1u32
+        assert slots[0u64].slot == 3u16 && slots[0u64].item_hash == pe_hash("klein_star_ein") && star_stored(slots[0u64].meta_id) == 9u64
+        assert cx.lost == 0u64
+        // Components of mods that are not here.
+        assert !st_is_empty(read_one(mut cx, "{id:\"minecraft:stick\",count:1,components:{\"othermod:thing\":1}}")) && cx.lost == 1u64
+    }
+}
+
+priv fn player_file() -> str {
+    let empty: str = ",{}".repeat(8u64)
+    "{Inventory:[{Slot:0b,id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":123L}},{Slot:1b,id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":5L}}],\"neoforge:attachments\":{\"projecte:knowledge\":{knowledge:[{item:\"minecraft:diamond\"},{item:\"projecte:dark_matter\"},{item:\"othermod:gone\"},{item:\"minecraft:potion\",data:{\"minecraft:damage\":1}}],input_locks:[{id:\"projecte:klein_star_ein\",count:1,components:{\"projecte:stored_emc\":77L}}$empty],emc:\"98765432109876543210\"},\"projecte:alchemical_bags\":{white:[{},{id:\"minecraft:diamond\",count:9}],light_blue:[{id:\"minecraft:dirt\",count:3}]}}}"
+}
+
+test "a copied player file is imported once" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    marrow.sim_set_player_name(s, 1u32, "Alex")
+    provide { marrow.SimHost(s) } {
+        let anchor: ServerAnchor = server_anchor_new()
+        let st: [ServerState] = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        let run = "projecte importold Alex"
+        assert run_command(mut st[0u64], 1u32, 0u8, run).contains("permission")
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("There is no")
+        let path: str = old_file(st[0u64].players[0u64].uuid)
+        assert marrow.sim_put_file(s, path, "garbage", 0u64)
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("not a player file")
+        let oversized = Vec.filled<u8>(1048577u64, 0u8)
+        assert marrow.sim_put_file(s, path, oversized.view_of(), 0u64)
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("could not be read")
+        let wrong = nbt.parse_snbt("{UUID:[I;1,2,3,4]}")?
+        assert marrow.sim_put_file(s, path, nbt.encode_nbt(wrong).view_of(), 0u64)
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("another player")
+        let doc: nbt.NbtDoc = nbt.parse_snbt(player_file())?
+        let (hi, lo) = st[0u64].players[0u64].uuid
+        let root = doc.root
+        let _ = nbt.NbtDoc.put_int_array(mut doc, root, "UUID", [(hi >> 32u64).to_i32(), hi.to_i32(), (lo >> 32u64).to_i32(), lo.to_i32()])
+        assert marrow.sim_put_file(s, path, nbt.encode_nbt(doc).view_of(), 0u64)
+        st[0u64].players[0u64].emc = prim.U128.new(std.u64.MAX, std.u64.MAX)
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("overflow")
+        assert st[0u64].players[0u64].bags.is_empty() && st[0u64].players[0u64].known.is_empty()
+        // Slot 0 lost its state in the upgrade. Slot 1 has been filled since, so it stays as it is.
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash("klein_star_ein"), 1i32)))
+        let kept = st_plain(pe_hash("klein_star_ein"), 1i32)
+        kept.meta_id = star_with_stored(0u32, 40u64) ?? 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 1u16, st_to_handle(kept))
+        st[0u64].players[0u64].emc = prim.U128.from_u64(10u64)
+        let said: str = run_command(mut st[0u64], 0u32, 4u8, run)
+        assert said.starts_with("§aImported 2 known items, 98,765,432,109,876,543,210 EMC, 2 stacks") && said.ends_with("Left out: 2.")
+        assert emc_format(st[0u64].players[0u64].emc) == "98,765,432,109,876,543,220"
+        assert rec_knows(st[0u64].players[0u64], mc_hash("diamond")) && rec_knows(st[0u64].players[0u64], pe_hash("dark_matter"))
+        assert star_stored(st[0u64].players[0u64].locks[0u64].meta_id) == 77u64
+        let white = bag_at(st[0u64].players[0u64], 0u8) ?? 9u64
+        assert st[0u64].players[0u64].bags[white].slots[1u64].item_hash == mc_hash("diamond") && st[0u64].players[0u64].bags[white].slots[1u64].count == 9i32
+        assert bag_at(st[0u64].players[0u64], 3u8).is_some()
+        assert star_stored((held_stack(1u32, 0u16) ?? st_empty()).meta_id) == 123u64
+        assert star_stored((held_stack(1u32, 1u16) ?? st_empty()).meta_id) == 40u64
+        assert run_command(mut st[0u64], 0u32, 4u8, run).contains("already")
+        let .Some(again) = rec_load(1u32) else {
+            assert false
+            return
+        }
+        assert emc_format(again.emc) == "98,765,432,109,876,543,220" && again.bags.len() == 2u64
+    }
+}
+
+test "an import never overwrites a filled table or bag" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    marrow.sim_set_player_name(s, 1u32, "Alex")
+    provide { marrow.SimHost(s) } {
+        let anchor: ServerAnchor = server_anchor_new()
+        let st: [ServerState] = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        let _ = run_command(mut st[0u64], 0u32, 4u8, "projecte importold Alex")
+        let doc: nbt.NbtDoc = nbt.parse_snbt(player_file())?
+        let (hi, lo) = st[0u64].players[0u64].uuid
+        let root = doc.root
+        let _ = nbt.NbtDoc.put_int_array(mut doc, root, "UUID", [(hi >> 32u64).to_i32(), hi.to_i32(), (lo >> 32u64).to_i32(), lo.to_i32()])
+        assert marrow.sim_put_file(s, old_file(st[0u64].players[0u64].uuid), nbt.encode_nbt(doc).view_of(), 0u64)
+        st[0u64].players[0u64].locks[8u64] = st_plain(mc_hash("stick"), 1i32)
+        assert run_command(mut st[0u64], 0u32, 4u8, "projecte importold Alex").contains("transmutation table")
+        st[0u64].players[0u64].locks[8u64] = st_empty()
+        let b: u64 = bag_make(mut st[0u64].players[0u64], 0u8)
+        st[0u64].players[0u64].bags[b].slots[0u64] = st_plain(mc_hash("stick"), 1i32)
+        assert run_command(mut st[0u64], 0u32, 4u8, "projecte importold Alex").contains("bags first")
+        assert st[0u64].players[0u64].emc.is_zero() && st[0u64].players[0u64].known.is_empty()
+        st[0u64].players[0u64].bags[b].slots[0u64] = st_empty()
+        assert run_command(mut st[0u64], 0u32, 4u8, "projecte importold Alex").starts_with("§a")
+    }
+}
+
+test "player files are named by account" {
+    assert uuid_text((0x0123_4567_89ab_cdefu64, 0xfedc_ba98_7654_3210u64)) == "01234567-89ab-cdef-fedc-ba9876543210"
+}

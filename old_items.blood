@@ -1,0 +1,259 @@
+namespace projecte_blood
+
+// Items in the form the original ProjectE saves them in Minecraft 1.21.1. The game drops these components when
+// it loads a world, so the only place this mod sees them is a player file that was copied for the import.
+
+/// Components of the original mod that hold state.
+priv const OLD_KEYS: str = "stored_emc charge active night_vision step_assist stored_exp eye_inventory gem_data pickaxe_mode katar_mode philosophers_mode eye_mode arcana_mode gem_mode divining_mode swrg_mode"
+
+/// What the import needs to judge an item, and a count of the values it left out.
+pub struct OldCtx {
+    /// Item values.
+    pub emc: EmcTable
+    /// Items of this pack.
+    pub items: Set<u64>
+    /// Items and components that were damaged, unknown or out of range.
+    pub lost: u64
+}
+
+/// Position of a saved mode name, when the item has that mode.
+pub fn old_mode(item: u64, key: str, name: str) -> Option<u8> {
+    let names: Vec<str> = Vec.new<str>()
+    if key == "pickaxe_mode" && tool_modes(item) == 4u8 { names = ["standard", "tallshot", "wideshot", "longshot"] }
+    if key == "katar_mode" && tool_modes(item) == 2u8 { names = ["slay_hostile", "slay_all"] }
+    if key == "philosophers_mode" && item == pe_hash("philosophers_stone") { names = ["cube", "panel", "line"] }
+    if key == "eye_mode" && item == pe_hash("mercurial_eye") {
+        names = ["creation", "extension", "extension_classic", "transmutation", "transmutation_classic", "pillar"]
+    }
+    if key == "arcana_mode" && item == pe_hash("arcana_ring") { names = ["zero", "ignition", "harvest", "swrg"] }
+    if key == "gem_mode" && is_gem(item) { names = ["iron", "gold", "diamond", "dark_matter", "red_matter"] }
+    if key == "swrg_mode" && item == pe_hash("swiftwolf_rending_gale") { names = ["off", "flight", "shield", "shielded_flight"] }
+    if key == "divining_mode" && (item == pe_hash("divining_rod_1") || item == pe_hash("divining_rod_2") || item == pe_hash("divining_rod_3")) {
+        names = ["low", "medium", "high"]
+        while names.len() > gear_modes(item).to_u64() { let _ = try names.pop() }
+    }
+    for i in 0u64..names.len() {
+        if names[i] == name { return .Some(i.to_u8()) }
+    }
+    .None
+}
+
+priv fn old_toggles(item: u64) -> bool { item == pe_hash("archangel_smite") || item_look(item, 0u8, true) != item_look(item, 0u8, false) }
+
+priv fn old_int(doc: nbt.NbtDoc, node: u32, lo: i64, hi: i64) -> Option<u64> {
+    let .Some(v) = nbt.NbtDoc.as_i64(doc, node) else { return .None }
+    if v < lo || v > hi { return .None }
+    .Some(v.to_u64())
+}
+
+priv fn old_field_int(doc: nbt.NbtDoc, node: u32, name: str, lo: i64, hi: i64) -> Option<u64> {
+    let .Some(f) = nbt.NbtDoc.get_field(doc, node, name) else { return .None }
+    old_int(doc, f, lo, hi)
+}
+
+/// Whether an item already has state of this mod.
+pub fn item_has_state(meta: u32) -> bool needs { marrow.WorldRead } {
+    if meta == 0u32 { return false }
+    let probe: [u8; 0] = []
+    if marrow.WorldRead.component_read(meta, pe_hash("mode"), mut probe) != -1i64 { return true }
+    for key in OLD_KEYS.split(" ") {
+        if marrow.WorldRead.component_read(meta, pe_hash(key), mut probe) != -1i64 { return true }
+    }
+    false
+}
+
+/// Adds the state in the saved components `node` to `meta`. Values that are damaged or out of range are left out.
+pub fn old_state(mut cx: OldCtx, item: u64, meta: u32, doc: nbt.NbtDoc, node: u32, depth: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let out: u32 = meta
+    let emc: u64 = 0u64
+    let gem: Option<u32> = .None
+    for i in 0u32..nbt.NbtDoc.compound_len(doc, node) {
+        let .Some((full, v)) = nbt.NbtDoc.compound_entry_at(doc, node, i) else { break }
+        if !full.starts_with("projecte:") { continue }
+        let key: str = full[9u64..full.len()].clone()
+        // Both only matter within a tick or two.
+        if key == "cooldown" || key == "unprocessed_emc" { continue }
+        let next: Option<u32> = .None
+        if key == "stored_emc" {
+            emc = old_int(doc, v, 1i64, std.i64.MAX) ?? 0u64
+            next = .Some(out)
+            if emc == 0u64 { next = .None }
+        } else if key == "gem_data" && is_gem(item) {
+            gem = .Some(v)
+            next = .Some(out)
+        } else if key == "charge" {
+            let limit: u8 = std.num.max(tool_limit(item), gear_charges(item))
+            if old_int(doc, v, 1i64, limit.to_i64()) is .Some(n) { next = item_with_charge(out, n.to_u8()) }
+        } else if key == "active" && old_toggles(item) {
+            if old_int(doc, v, 0i64, 1i64) is .Some(n) { next = item_with_active(out, n == 1u64) }
+        } else if (key == "night_vision" && item == pe_hash("gem_helmet")) || (key == "step_assist" && item == pe_hash("gem_boots")) {
+            if old_int(doc, v, 0i64, 1i64) is .Some(n) { next = item_patch(out, full, n.to_u8()) }
+        } else if key == "stored_exp" && item == pe_hash("mind_stone") {
+            if old_int(doc, v, 1i64, 2147483647i64) is .Some(n) { next = with_stored_xp(out, n.to_i64()) }
+        } else if key == "eye_inventory" && item == pe_hash("mercurial_eye") {
+            next = old_eye(mut cx, out, doc, v, depth)
+        } else if nbt.NbtDoc.as_str(doc, v) is .Some(name) {
+            if old_mode(item, key, name) is .Some(n) { next = item_with_mode(out, n) }
+        }
+        if next is .Some(id) { out = id } else { cx.lost += 1u64 }
+    }
+    if is_gem(item) {
+        if gem.is_some() || emc > 0u64 { out = old_gem(mut cx, out, doc, gem, emc, depth) }
+    } else if emc > 0u64 {
+        // Rings and lenses only keep the change of the last fuel they burned.
+        let cap: u64 = star_capacity(item)
+        let most: u64 = if cap > 0u64 { cap } else if old_toggles(item) || gear_charges(item) > 0u8 || item == pe_hash("swiftwolf_rending_gale")
+            || item == pe_hash("evertide_amulet") || item == pe_hash("volcanite_amulet") { emc_base(cx.emc, pe_hash("aeternalis_fuel_block")) } else { 0u64 }
+        let done: Option<u32> = if emc <= most { star_with_stored(out, emc) } else { .None }
+        if done is .Some(id) { out = id } else { cx.lost += 1u64 }
+    }
+    item_with_look(item, out)
+}
+
+/// Reads the star and the target block of an eye.
+priv fn old_eye(mut cx: OldCtx, meta: u32, doc: nbt.NbtDoc, list: u32, depth: u32) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let star: storage.SlotStack = st_empty()
+    let target: storage.SlotStack = st_empty()
+    if nbt.NbtDoc.tag_of(doc, list) != nbt.TAG_LIST { return .None }
+    for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+        let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+        let .Some(slot) = old_field_int(doc, e, "slot", 0i64, 1i64) else { return .None }
+        let .Some(n) = nbt.NbtDoc.get_field(doc, e, "item") else { return .None }
+        let .Some(a) = old_stack(mut cx, doc, n, depth + 1u32) else { continue }
+        if slot == 0u64 && star_capacity(a.item_hash) > 0u64 && a.count == 1i32 { star = a }
+        else if slot == 1u64 && eye_target_ok(cx.emc, a) { target = st_with_count(a, 1i32) }
+        else { cx.lost += 1u64 }
+    }
+    eye_store(meta, star, target)
+}
+
+/// Reads a gem's filter and eaten items. The gem may hold no more EMC than those items and one product are worth.
+priv fn old_gem(mut cx: OldCtx, meta: u32, doc: nbt.NbtDoc, data: Option<u32>, emc: u64, depth: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let d: GemData = GemData { whitelist: false, filter: Vec.new<storage.SlotStack>(), eaten: Vec.new<storage.SlotStack>() }
+    let most: u64 = emc_base(cx.emc, pe_hash("red_matter"))
+    if data is .Some(node) {
+        d.whitelist = old_field_int(doc, node, "isWhitelist", 1i64, 1i64).is_some()
+        if nbt.NbtDoc.get_field(doc, node, "whitelist") is .Some(list) {
+            for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+                let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+                let .Some(a) = old_stack(mut cx, doc, e, depth + 1u32) else { continue }
+                if d.filter.len() >= GEM_SLOTS { cx.lost += 1u64 } else if !gem_lists(d, a) { d.filter.push(st_with_count(a, 1i32)) }
+            }
+        }
+        if nbt.NbtDoc.get_field(doc, node, "consumed") is .Some(list) {
+            for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+                let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+                let .Some(a) = old_stack(mut cx, doc, e, depth + 1u32) else { continue }
+                let v: u64 = emc_value(cx.emc, a.item_hash, a.meta_id)
+                if v == 0u64 || !gem_note(mut d, a) {
+                    cx.lost += 1u64
+                    continue
+                }
+                most = most.saturating_add(v.saturating_mul(a.count.to_u64()))
+            }
+        }
+    }
+    let held: u64 = emc
+    if held > most {
+        cx.lost += 1u64
+        held = 0u64
+    }
+    let done: Option<u32> = gem_write(meta, d, held)
+    if done is .Some(id) { return id }
+    cx.lost += 1u64
+    meta
+}
+
+/// Reads one saved stack. An empty slot and a damaged stack give `.None`.
+pub fn old_stack(mut cx: OldCtx, doc: nbt.NbtDoc, node: u32, depth: u32) -> Option<storage.SlotStack> needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if nbt.NbtDoc.compound_len(doc, node) == 0u32 && nbt.NbtDoc.tag_of(doc, node) == nbt.TAG_COMPOUND { return .None }
+    cx.lost += 1u64
+    if depth > 4u32 { return .None }
+    let .Some(id_at) = nbt.NbtDoc.get_field(doc, node, "id") else { return .None }
+    let .Some(id) = nbt.NbtDoc.as_str(doc, id_at) else { return .None }
+    let item: u64 = prim.id_hash_full(id)
+    if !id.contains(":") || id == "minecraft:air" || !item_exists(cx.items, item) { return .None }
+    let count: i32 = 1i32
+    if nbt.NbtDoc.get_field(doc, node, "count") is .Some(c) {
+        let .Some(n) = old_int(doc, c, 1i64, 99i64) else { return .None }
+        count = n.to_i32()
+    }
+    let meta: u32 = 0u32
+    if nbt.NbtDoc.get_field(doc, node, "components") is .Some(parts) {
+        for i in 0u32..nbt.NbtDoc.compound_len(doc, parts) {
+            let .Some((key, v)) = nbt.NbtDoc.compound_entry_at(doc, parts, i) else { break }
+            if key.starts_with("projecte:") { continue }
+            let next: Option<u32> = if key == "minecraft:container" { old_box(mut cx, meta, doc, v, depth) } else { old_vanilla(meta, doc, key, v) }
+            if next is .Some(m) { meta = m } else { cx.lost += 1u64 }
+        }
+        meta = old_state(mut cx, item, meta, doc, parts, depth)
+    }
+    let most: i32 = item_max_stack(item, meta)
+    if count > most { return .None }
+    cx.lost -= 1u64
+    .Some(storage.SlotStack { item_hash: item, count: count, max_stack: most, meta_id: meta })
+}
+
+/// Reads the contents of a shulker box or another container item.
+priv fn old_box(mut cx: OldCtx, meta: u32, doc: nbt.NbtDoc, list: u32, depth: u32) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let slots: Vec<marrow.ContainerSlot> = Vec.new<marrow.ContainerSlot>()
+    let used: Set<u64> = Set.new<u64>()
+    for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+        let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+        let .Some(slot) = old_field_int(doc, e, "slot", 0i64, 255i64) else { return .None }
+        let .Some(n) = nbt.NbtDoc.get_field(doc, e, "item") else { return .None }
+        if !used.insert(slot) { return .None }
+        let .Some(a) = old_stack(mut cx, doc, n, depth + 1u32) else { continue }
+        slots.push(marrow.ContainerSlot {
+            slot: slot.to_u16(), flags: 0u16, count: a.count.to_u32(), item_hash: a.item_hash, meta_id: a.meta_id, damage: 0u32, max_damage: 0u32, pad0: 0u32,
+        })
+    }
+    if slots.is_empty() { return .Some(meta) }
+    let id: u32 = marrow.WorldWrite.component_set_container(meta, slots.view_of())
+    if id == marrow.META_ID_INVALID { .None } else { .Some(id) }
+}
+
+/// Text that 1.21.1 saves as JSON inside a string. JSON objects and strings are valid SNBT.
+priv fn old_text(doc: nbt.NbtDoc, node: u32) -> str {
+    let raw: str = nbt.NbtDoc.as_str(doc, node) ?? ""
+    if raw.len() > 8192u64 { return "" }
+    if raw.starts_with("{") || raw.starts_with("[") || raw.starts_with("\"") {
+        return try {
+            let _ = nbt.parse_snbt_limited(raw, 16u32, 1024u32)?
+            raw
+        } catch { _ => "" }
+    }
+    nbt.to_snbt(doc, node)
+}
+
+/// Adds one vanilla component. The host checks it, and four forms that changed since 1.21.1 are rewritten first.
+priv fn old_vanilla(meta: u32, doc: nbt.NbtDoc, key: str, node: u32) -> Option<u32> needs { marrow.WorldWrite } {
+    let name: str = if key.starts_with("!") { key[1u64..key.len()].clone() } else { key.clone() }
+    if !name.starts_with("minecraft:") { return .None }
+    let i: u64 = 10u64
+    while i < name.len() {
+        let c: u8 = name.byte(i)
+        if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' && c != '/' && c != '.' && c != '-' { return .None }
+        i += 1u64
+    }
+    let at: u32 = node
+    let text: str = ""
+    if key == "minecraft:enchantments" || key == "minecraft:stored_enchantments" { at = nbt.NbtDoc.get_field(doc, node, "levels") ?? node }
+    if key == "minecraft:dyed_color" { at = nbt.NbtDoc.get_field(doc, node, "rgb") ?? node }
+    if key == "minecraft:custom_name" || key == "minecraft:item_name" {
+        text = old_text(doc, node)
+        if text.is_empty() { return .None }
+    }
+    if key == "minecraft:lore" {
+        if nbt.NbtDoc.list_len(doc, node) > 256u32 { return .None }
+        for j in 0u32..nbt.NbtDoc.list_len(doc, node) {
+            let line: str = old_text(doc, nbt.NbtDoc.list_at(doc, node, j) ?? node)
+            if line.is_empty() || line.len() + text.len() > 32768u64 { return .None }
+            text = if j == 0u32 { line } else { "$text,$line" }
+        }
+        text = "[$text]"
+    }
+    if text.is_empty() { text = nbt.to_snbt(doc, at) }
+    let id: u32 = marrow.WorldWrite.component_intern_snbt(meta, marrow.SNBT_ITEM_COMPONENTS, "{\"$key\":$text}")
+    if id == marrow.META_ID_INVALID { .None } else { .Some(id) }
+}

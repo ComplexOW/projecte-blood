@@ -42,6 +42,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 
 ### Not possible in Marrow 0.3.10
 
+- On upgrade, Minecraft skips the old ProjectE block entities. Their blocks remain. Their contents, energy and progress are lost. Vanilla chests and shulker boxes keep item IDs, names and enchantments but lose ProjectE components. Empty machines and move valuable charged items to your inventory before upgrading.
 - For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
 - Gem boots do not widen the view.
 - Lightning from shots and pedestals is not credited to the player who caused it.
@@ -58,7 +59,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 ### Not done yet
 
 - The harvest band skips some water plants and does not grow plants in open water.
-- Items from a world made with the original ProjectE have not been tested.
 
 ### Works differently
 
@@ -70,6 +70,18 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 - `setemc`, `removeemc` and `resetemc` count at once, without `/reload`, and are saved with the world instead of in a config file. They change the plain item, not one variant of it.
 - `setemc` refuses a value above what an item costs to make, because crafting would then create EMC. A lower value also lowers other items that could be made from it for less than they sell.
 - F3 + B also shows the reach of pedestals. If hitboxes were on when the game closed, the reach display is inverted until the next start.
+
+## Import a player from ProjectE 1.1.0
+
+Use a **copy** of the world. Keep an untouched backup of both the world and the original player files. This was tested with generated 1.21.1 data only. No real ProjectE world was tested.
+
+1. Before upgrading, copy `playerdata/<uuid>.dat` from the old save to `config/projecte-blood/old_players/<uuid>.dat` in the new server or game folder. Use the original file for the same account. The command checks its UUID. It cannot read the player inside `level.dat`.
+2. Join with that account. Leave items in their original slots. Close ProjectE menus and empty the destination bags and transmutation table.
+3. An operator with permission level 2 runs `/projecte importold <player>` while the player is online. Check the report and remove the copied file. The import runs once per account per world.
+
+In the fixture, the inventory kept 17 dark matter, Efficiency V and a custom name. ProjectE state was gone from inventory and ender chest items. The command restored state on nine carried items. It leaves ender chests alone.
+
+The command adds the saved EMC balance and plain item knowledge. It restores table slots and bag contents. It restores supported state on carried ProjectE items only when slot, ID and count match and the item has no ProjectE state. It never gives a second copy of an inventory stack. Unsupported items and components can be skipped. Files over 1 MiB or over 2 MiB unpacked are rejected.
 
 ## Build
 
@@ -87,6 +99,8 @@ marrow check . --blood
 marrow test .
 marrow fuse --compile . -o dist/projecte-blood.clot
 ```
+
+The import uses Marrow's `.Files` permission to read this mod's config folder. Normal builds and installs need no extra flag. With `--sandbox`, pass both `--allow-files` and `--allow-input-write` to check or fuse.
 
 `marrow sdk install` is only needed once. The `.clot` file holds native code, so build it on the system you will play on.
 

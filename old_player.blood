@@ -1,0 +1,207 @@
+namespace projecte_blood
+
+priv const OLD_FILE_MAX: i64 = 1048576i64
+priv const OLD_RAW_MAX: u64 = 2097152u64
+
+/// File of a player, inside `config/projecte-blood/`.
+pub fn old_file(uuid: (u64, u64)) -> str { "old_players/${uuid_text(uuid)}.dat" }
+
+priv fn old_key(uuid: (u64, u64)) -> u64 {
+    let (hi, lo): (u64, u64) = uuid
+    pe_hash("old_player/$hi/$lo")
+}
+
+priv fn old_read(path: str) -> Result<nbt.NbtDoc, str> needs { marrow.Files } {
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Files.read(path, mut probe)
+    if n == marrow.FILES_ERR_NOT_FOUND { return .Err("There is no config/projecte-blood/$path.") }
+    if n <= 0i64 || n > OLD_FILE_MAX { return .Err("config/projecte-blood/$path could not be read.") }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Files.read(path, mut raw.view_of_mut()) != n { return .Err("config/projecte-blood/$path could not be read.") }
+    try { .Ok(nbt.decode_nbt_auto(raw.view_of(), OLD_RAW_MAX, 32u32, 65536u32)?) } catch { _ => .Err("config/projecte-blood/$path is not a player file.") }
+}
+
+/// Reads a list of stacks, one per slot.
+priv fn old_slots(mut cx: OldCtx, doc: nbt.NbtDoc, list: u32, size: u64) -> Vec<storage.SlotStack> needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let out: Vec<storage.SlotStack> = Vec.filled<storage.SlotStack>(size, st_empty())
+    for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+        let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+        let .Some(a) = old_stack(mut cx, doc, e, 0u32) else { continue }
+        if i.to_u64() >= size {
+            cx.lost += 1u64
+            continue
+        }
+        out[i.to_u64()] = a
+    }
+    out
+}
+
+priv fn old_color(name: str) -> Option<u8> { bag_color(pe_hash("${name}_alchemical_bag")) }
+
+priv fn all_empty(slots: [storage.SlotStack]) -> bool {
+    for a in slots {
+        if !st_is_empty(a) { return false }
+    }
+    true
+}
+
+/// Gives carried items the state they had in the old world. An item counts as the same when slot, item and count agree
+/// and it has no state yet. Returns how many changed.
+priv fn old_inventory(mut cx: OldCtx, player: u32, doc: nbt.NbtDoc) -> u64 needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(list) = nbt.NbtDoc.get_field(doc, doc.root, "Inventory") else { return 0u64 }
+    let done: u64 = 0u64
+    let seen: Set<u64> = Set.new<u64>()
+    for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+        let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+        let .Some(parts) = nbt.NbtDoc.get_field(doc, e, "components") else { continue }
+        let .Some(at) = nbt.NbtDoc.get_field(doc, e, "Slot") else { continue }
+        let raw: i64 = nbt.NbtDoc.as_i64(doc, at) ?? 127i64
+        let slot: u64 = if raw >= 0i64 && raw < 36i64 { raw.to_u64() } else if raw >= 100i64 && raw < 104i64 { raw.to_u64() - 64u64 } else if raw == -106i64 { 40u64 } else { 99u64 }
+        if slot == 99u64 || !seen.insert(slot) { continue }
+        let .Some(now) = held_stack(player, slot.to_u16()) else { continue }
+        let id: str = nbt.NbtDoc.as_str(doc, nbt.NbtDoc.get_field(doc, e, "id") ?? e) ?? ""
+        if now.item_hash != prim.id_hash_full(id) || !id.starts_with("projecte:") || item_has_state(now.meta_id) { continue }
+        if old_field_int(doc, e, "count", now.count.to_i64(), now.count.to_i64()).is_none() { continue }
+        let meta: u32 = old_state(mut cx, now.item_hash, now.meta_id, doc, parts, 0u32)
+        if meta == now.meta_id { continue }
+        now.meta_id = meta
+        if marrow.WorldWrite.set_player_slot(player, slot.to_u16(), st_to_handle(now)) { done += 1u64 }
+    }
+    done
+}
+
+/// Brings in what the original ProjectE saved for a player: knowledge, EMC, the table, bags and the state of carried
+/// items. Works once per player and world. Returns the answer for the command.
+pub fn old_import(mut st: ServerState, pi: u64) -> str needs { marrow.Core, marrow.Files, marrow.Net, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let pid: u32 = st.players[pi].player_id
+    let uuid: (u64, u64) = st.players[pi].uuid
+    let probe: [u8; 0] = []
+    if marrow.Save.load_blob(old_key(uuid), mut probe) != -1i64 { return "§cThis player was already imported into this world." }
+    if st.players[pi].read_only || st.players[pi].bags_failed { return "§cThe saved data of this player could not be read, so it cannot be changed." }
+    if session_index(st, pid).is_some() { return "§cClose the ProjectE screen first." }
+    for session in st.sessions {
+        if session.kind == KIND_BAG && session.y.to_u32() == pid { return "§cClose this player's bags first." }
+    }
+    let doc: nbt.NbtDoc = match old_read(old_file(uuid)) {
+        .Ok(d) => move d,
+        .Err(e) => return "§c$e",
+    }
+    // Bind the file to its owner. Renaming it cannot pay another account.
+    let .Some(uid) = nbt.NbtDoc.get_field(doc, doc.root, "UUID") else { return "§cMissing player UUID." }
+    let .Some(words) = nbt.NbtDoc.as_ints(doc, uid) else { return "§cInvalid player UUID." }
+    if words.len() != 4u64 { return "§cInvalid player UUID." }
+    let (hi, lo) = uuid
+    for i in 0u64..4u64 {
+        let half: u64 = if i < 2u64 { hi } else { lo }
+        let part: u64 = (half >> (32u64 - i % 2u64 * 32u64)) & 0xffffffffu64
+        if (words[i].to_i64().to_u64() & 0xffffffffu64) != part { return "§cThis file belongs to another player." }
+    }
+    if nbt.NbtDoc.get_field(doc, doc.root, "Inventory") is .Some(list) {
+        if nbt.NbtDoc.tag_of(doc, list) != nbt.TAG_LIST || nbt.NbtDoc.list_len(doc, list) > 41u32 { return "§cInvalid inventory." }
+    }
+    let cx: OldCtx = OldCtx { emc: std.mem.replace(mut st.emc, emc_table_new()), items: std.mem.replace(mut st.items, Set.new<u64>()), lost: 0u64 }
+    let out: str = old_apply(mut st, pi, mut cx, doc)
+    st.emc = std.mem.replace(mut cx.emc, emc_table_new())
+    st.items = std.mem.replace(mut cx.items, Set.new<u64>())
+    if out.starts_with("§a") { send_knowledge(pid, st.players[pi], st.emc, st.items) }
+    out
+}
+
+priv fn old_apply(mut st: ServerState, pi: u64, mut cx: OldCtx, doc: nbt.NbtDoc) -> str needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let own: Option<u32> = nbt.NbtDoc.get_field(doc, doc.root, "neoforge:attachments")
+    let known: Vec<u64> = Vec.new<u64>()
+    let full: bool = false
+    let emc: prim.U128 = prim.U128.zero()
+    let locks: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    let bags: Vec<Bag> = Vec.new<Bag>()
+    if own is .Some(root) {
+        if nbt.NbtDoc.get_field(doc, root, "projecte:knowledge").is_none() && nbt.NbtDoc.get_field(doc, root, "projecte:alchemical_bags").is_none() { return "§cMissing ProjectE data." }
+        if nbt.NbtDoc.get_field(doc, root, "projecte:knowledge") is .Some(k) {
+            if nbt.NbtDoc.tag_of(doc, k) != nbt.TAG_COMPOUND { return "§cInvalid knowledge." }
+            if nbt.NbtDoc.get_field(doc, k, "knowledge").is_none() || nbt.NbtDoc.get_field(doc, k, "input_locks").is_none() { return "§cIncomplete knowledge." }
+            full = old_field_int(doc, k, "full_knowledge", 1i64, 1i64).is_some()
+            if nbt.NbtDoc.get_field(doc, k, "emc") is .Some(e) {
+                let text: str = nbt.NbtDoc.as_str(doc, e) ?? "?"
+                if parse_u128(text) is .Some(v) { emc = v } else { return "§cInvalid EMC balance." }
+            }
+            if nbt.NbtDoc.get_field(doc, k, "knowledge") is .Some(list) {
+                if nbt.NbtDoc.tag_of(doc, list) != nbt.TAG_LIST || nbt.NbtDoc.list_len(doc, list) > 32768u32 { return "§cInvalid knowledge list." }
+                for i in 0u32..nbt.NbtDoc.list_len(doc, list) {
+                    let .Some(e) = nbt.NbtDoc.list_at(doc, list, i) else { break }
+                    let id: str = nbt.NbtDoc.as_str(doc, nbt.NbtDoc.get_field(doc, e, "item") ?? e) ?? ""
+                    let item: u64 = prim.id_hash_full(id)
+                    if id == "projecte:tome" { continue }
+                    // This mod learns items without components only.
+                    let extra: u32 = if nbt.NbtDoc.get_field(doc, e, "data") is .Some(d) { nbt.NbtDoc.compound_len(doc, d) } else { 0u32 }
+                    if extra > 0u32 || !item_exists(cx.items, item) || emc_base(cx.emc, item) == 0u64 { cx.lost += 1u64 } else { known.push(item) }
+                }
+            }
+            if nbt.NbtDoc.get_field(doc, k, "input_locks") is .Some(list) {
+                if nbt.NbtDoc.tag_of(doc, list) != nbt.TAG_LIST || nbt.NbtDoc.list_len(doc, list) > 9u32 { return "§cInvalid table slots." }
+                locks = old_slots(mut cx, doc, list, 9u64)
+            }
+        }
+        if nbt.NbtDoc.get_field(doc, root, "projecte:alchemical_bags") is .Some(all) {
+            if nbt.NbtDoc.tag_of(doc, all) != nbt.TAG_COMPOUND || nbt.NbtDoc.compound_len(doc, all) > 16u32 { return "§cInvalid bags." }
+            let colors = Set.new<u64>()
+            for i in 0u32..nbt.NbtDoc.compound_len(doc, all) {
+                let .Some((name, list)) = nbt.NbtDoc.compound_entry_at(doc, all, i) else { break }
+                let .Some(color) = old_color(name) else {
+                    cx.lost += 1u64
+                    continue
+                }
+                if !colors.insert(color.to_u64()) || nbt.NbtDoc.tag_of(doc, list) != nbt.TAG_LIST || nbt.NbtDoc.list_len(doc, list).to_u64() > BAG_SLOTS { return "§cInvalid bag." }
+                bags.push(Bag { color: color, slots: old_slots(mut cx, doc, list, BAG_SLOTS) })
+            }
+        }
+    } else { return "§cMissing player attachments." }
+    let .Some(balance) = prim.U128.add(st.players[pi].emc, emc) else { return "§cThe balance would overflow." }
+    for i in 0u64..locks.len() {
+        // The burn list only takes items that hold EMC.
+        if i < LOCK_SLOT && !st_is_empty(locks[i]) && star_capacity(locks[i].item_hash) == 0u64 {
+            locks[i] = st_empty()
+            cx.lost += 1u64
+        }
+    }
+    if !all_empty(locks.view_of()) && !all_empty(st.players[pi].locks.view_of()) { return "§cEmpty the slots of the transmutation table first." }
+    for b in bags {
+        let .Some(at) = bag_at(st.players[pi], b.color) else { continue }
+        if !all_empty(b.slots.view_of()) && !all_empty(st.players[pi].bags[at].slots.view_of()) { return "§cEmpty the alchemical bags first." }
+    }
+    // Check that every stack can be persisted before consuming the import.
+    for a in locks {
+        if !st_is_empty(a) && meta_bytes(a.meta_id).is_none() { return "§cCannot save a table item." }
+    }
+    for b in bags {
+        for a in b.slots {
+            if !st_is_empty(a) && meta_bytes(a.meta_id).is_none() { return "§cCannot save a bag item." }
+        }
+    }
+    // The mark goes first. A crash then costs the import, but never repeats it.
+    if !marrow.Save.save_blob(old_key(st.players[pi].uuid), [1u8]) { return "§cThe world save refused the import." }
+    let items: u64 = known.len()
+    for item in known { let _ = st.players[pi].known.insert(item) }
+    st.players[pi].full = st.players[pi].full || full
+    st.players[pi].emc = balance
+    if !all_empty(locks.view_of()) {
+        for a in locks { st_pin(a) }
+        st.players[pi].locks = move locks
+    }
+    st.players[pi].dirty = true
+    let stacks: u64 = 0u64
+    for b in bags {
+        let at: u64 = bag_make(mut st.players[pi], b.color)
+        for j in 0u64..BAG_SLOTS {
+            if st_is_empty(b.slots[j]) { continue }
+            st_pin(b.slots[j])
+            st.players[pi].bags[at].slots[j] = b.slots[j]
+            stacks += 1u64
+        }
+    }
+    bags_changed(mut st.players[pi])
+    let carried: u64 = old_inventory(mut cx, st.players[pi].player_id, doc)
+    rec_save(mut st.players[pi])
+    bags_save(mut st.players[pi])
+    let what: str = if full { "all knowledge" } else { "$items known items" }
+    "§aImported $what, ${emc_format(emc)} EMC, $stacks stacks in bags and the state of $carried carried items. Left out: ${cx.lost}."
+}
