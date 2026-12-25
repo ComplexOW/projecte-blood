@@ -14,3 +14,9 @@ ALSOFT_DRIVERS=null marrow mc-driver --mc 26.4.1 --headless \
 ```
 
 A 1280x720 window has a 640x360 GUI. Menus are centered in it. `/setblock` skips the mod's place hook, so place blocks with a real click.
+
+`16_config_720p.json` needs a helper that edits the config file while the game runs. Give the game its own `TEMP` folder and start both:
+
+```sh
+sh tests/e2e/edit_config.sh <that TEMP folder> <out dir> &
+```

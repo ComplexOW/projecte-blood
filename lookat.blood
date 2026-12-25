@@ -40,7 +40,7 @@ priv fn look_block(state: u32) -> Option<(u64, str)> needs { marrow.Assets, marr
 }
 
 /// Name and EMC line of the block in view, or `.None` when it has no EMC.
-pub fn look_lines(c: ClientState) -> Option<(str, str)> needs { marrow.Assets, marrow.WorldRead } {
+pub fn look_lines(c: ClientState) -> Option<(str, str)> needs { marrow.Assets, marrow.WorldRead, marrow.Save } {
     let p: u32 = marrow.LOCAL_PLAYER_ID
     let .Some(v) = marrow.WorldRead.player_vitals(p) else { return .None }
     if v.target_kind != marrow.TARGET_BLOCK { return .None }
