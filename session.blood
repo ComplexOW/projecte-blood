@@ -1,0 +1,297 @@
+namespace projecte_blood
+
+/// Marrow screen ID shared by all ProjectE menus.
+pub const SCREEN_ID: u16 = 7301u16
+/// Menu kind: transmutation table and tablet.
+pub const KIND_TRANSMUTE: u8 = 1u8
+/// Slots every menu appends after its own: 27 main, 9 hotbar and the hidden offhand.
+pub const PLAYER_SLOTS: u64 = 37u64
+/// Slot group of the main inventory.
+pub const GROUP_MAIN: u8 = 100u8
+/// Slot group of the hotbar.
+pub const GROUP_HOTBAR: u8 = 101u8
+priv const PENDING_TICKS: u64 = 4u64
+
+/// A slot write that the host mirror may not show yet.
+@derive(Copy)
+pub struct PendingWrite {
+    /// Player inventory slot.
+    pub slot: u16
+    /// Last tick at which the old value is still ignored.
+    pub until: u64
+    /// Value before the write.
+    pub old: marrow.StackHandle
+    /// Value written.
+    pub new: marrow.StackHandle
+}
+
+/// One open menu on the server.
+pub struct Session {
+    /// The player.
+    pub player_id: u32
+    /// Session ID, echoed in every packet.
+    pub sid: u32
+    /// `KIND_*`.
+    pub kind: u8
+    /// Screen variant, such as a machine tier.
+    pub extra: u8
+    /// Whether the menu belongs to the block at `(x, y, z)`.
+    pub has_block: bool
+    /// Block ID hash that must stay in place.
+    pub block: u64
+    /// Dimension.
+    pub dim: i32
+    /// Block X.
+    pub x: i32
+    /// Block Y.
+    pub y: i32
+    /// Block Z.
+    pub z: i32
+    /// Slots, cursor and click rules.
+    pub cs: storage.ContainerSession
+    /// Number of menu slots before the player slots.
+    pub own: u64
+    /// Component patches the client already has.
+    pub sent_meta: Vec<u64>
+    /// Recent player slot writes.
+    pub pending: Vec<PendingWrite>
+    /// Slots as last sent.
+    pub sent: Vec<storage.SlotStack>
+    /// Cursor as last sent.
+    pub sent_carried: storage.SlotStack
+    /// Data values as last sent.
+    pub sent_data: Vec<u64>
+}
+
+/// Player inventory slot behind menu slot `i`, or `.None` for a menu slot.
+pub fn player_slot_of(own: u64, i: u64) -> Option<u16> {
+    if i < own { return .None }
+    let k: u64 = i - own
+    if k < 27u64 { return .Some((k + 9u64).to_u16()) }
+    if k < 36u64 { return .Some((k - 27u64).to_u16()) }
+    if k == 36u64 { return .Some(40u16) }
+    .None
+}
+
+/// Appends the player slots to a menu. `(px, py)` is the first main slot; the hotbar is 58 pixels lower.
+pub fn add_player_slots(mut cs: storage.ContainerSession, px: i16, py: i16) {
+    for r in 0i16..3i16 {
+        for c in 0i16..9i16 {
+            let _ = cs.add_slot(.PlayerMain, GROUP_MAIN, px + c * 18i16, py + r * 18i16, 0i32, 0u64)
+        }
+    }
+    for c in 0i16..9i16 {
+        let _ = cs.add_slot(.PlayerHotbar, GROUP_HOTBAR, px + c * 18i16, py + 58i16, 0i32, 0u64)
+    }
+    let _ = cs.add_slot(.PlayerOffhand, 102u8, -1000i16, -1000i16, 0i32, 0u64)
+}
+
+/// Builds the slots of a menu. Client and server share this layout.
+pub fn build_menu(kind: u8, extra: u8) -> (storage.ContainerSession, u64) {
+    let cs: storage.ContainerSession = storage.ContainerSession.new(0u64, SCREEN_ID.to_u32(), 0i32, 0i32, 0i32, 0i32)
+    let own: u64 = 0u64
+    if kind == KIND_TRANSMUTE {
+        transmute_layout(mut cs)
+        own = TR_SLOTS
+        add_player_slots(mut cs, 35i16, 117i16)
+    }
+    let _ = extra
+    (move cs, own)
+}
+
+/// Whether a player may use menus, and whether they are in creative mode.
+pub fn player_can_act(player_id: u32) -> (bool, bool) needs { marrow.WorldRead } {
+    let .Some(v) = marrow.WorldRead.player_vitals(player_id) else { return (false, false) }
+    if !(v.health > 0.0f32) || v.game_mode == marrow.GAME_MODE_SPECTATOR { return (false, false) }
+    (true, v.game_mode == marrow.GAME_MODE_CREATIVE)
+}
+
+/// Whether the player is still close enough and the menu's block still exists.
+pub fn session_valid(s: Session) -> bool needs { marrow.WorldRead } {
+    let (ok, _): (bool, bool) = player_can_act(s.player_id)
+    if !ok { return false }
+    if marrow.WorldRead.player_dim(s.player_id) != s.dim { return false }
+    if !s.has_block { return true }
+    let p: marrow.Vec3d = marrow.WorldRead.player_pos(s.player_id)
+    storage.is_within_reach(p.x, p.y, p.z, s.x, s.y, s.z)
+        && marrow.WorldRead.player_may_interact(s.player_id, s.dim, s.x, s.y, s.z)
+}
+
+priv fn handle_same(a: marrow.StackHandle, b: marrow.StackHandle) -> bool {
+    let ea: bool = marrow.stack_handle_is_empty(a)
+    let eb: bool = marrow.stack_handle_is_empty(b)
+    if ea || eb { return ea && eb }
+    a.key.bits == b.key.bits && a.amount == b.amount && (a.aux_val & 0xFFFF_FFFFu64) == (b.aux_val & 0xFFFF_FFFFu64)
+}
+
+/// Reads the live player inventory into the menu.
+pub fn session_pull_player(mut s: Session, tick: u64) needs { marrow.WorldRead } {
+    let i: u64 = s.own
+    while i < s.cs.slots.len() {
+        let slot: u16 = player_slot_of(s.own, i) ?? 40u16
+        let live: marrow.StackHandle = marrow.WorldRead.player_slot_get(s.player_id, slot)
+        for p in s.pending {
+            if p.slot == slot && tick <= p.until && handle_same(live, p.old) { live = p.new }
+        }
+        let was: storage.SlotStack = s.cs.slots[i]
+        if !handle_same(live, st_to_handle(was)) { s.cs.slots[i] = st_from_handle(live) }
+        i += 1u64
+    }
+}
+
+/// Writes changed player slots back to the host.
+pub fn session_push_player(mut s: Session, before: [storage.SlotStack], tick: u64) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let keep: Vec<PendingWrite> = Vec.new<PendingWrite>()
+    for p in s.pending {
+        if tick <= p.until { keep.push(p) }
+    }
+    s.pending = move keep
+    let i: u64 = s.own
+    while i < s.cs.slots.len() {
+        if !st_eq(before[i], s.cs.slots[i]) {
+            let slot: u16 = player_slot_of(s.own, i) ?? 40u16
+            let new_h: marrow.StackHandle = st_to_handle(s.cs.slots[i])
+            if marrow.WorldWrite.set_player_slot(s.player_id, slot, new_h) {
+                let live: marrow.StackHandle = marrow.WorldRead.player_slot_get(s.player_id, slot)
+                let rest: Vec<PendingWrite> = Vec.new<PendingWrite>()
+                for p in s.pending {
+                    if p.slot != slot { rest.push(p) }
+                }
+                s.pending = move rest
+                if !handle_same(live, new_h) {
+                    s.pending.push(PendingWrite { slot: slot, until: tick + PENDING_TICKS, old: live, new: new_h })
+                }
+            } else {
+                marrow.Core.log(.Error, "[ProjectE] The host refused an inventory write for slot $slot.")
+            }
+        }
+        i += 1u64
+    }
+}
+
+priv fn wire_of(mut s: Session, st: storage.SlotStack) -> WireStack needs { marrow.WorldRead, marrow.Net } {
+    if st_is_empty(st) { return wire_empty() }
+    let w: WireStack = wire_empty()
+    w.item = st.item_hash
+    w.count = st.count.to_u32()
+    w.meta_id = st.meta_id
+    if marrow.WorldRead.item_details_for(st.item_hash, st.meta_id) is .Some(d) {
+        w.max_damage = d.max_damage
+        w.damage = d.damage
+        w.glint = (d.flags & marrow.ITEM_FLAG_GLINT) != 0u32
+    }
+    if st.meta_id != 0u32 {
+        if meta_bytes(st.meta_id) is .Some(raw) {
+            if raw.len() > 0u64 {
+                let h: u64 = std.hash.xxh64(raw.view_of(), 0u64)
+                w.meta_hash = h
+                if !s.sent_meta.contains(h) {
+                    s.sent_meta.push(h)
+                    send_s2c(s.player_id, .Meta { hash: h, raw: move raw })
+                }
+            }
+        }
+    }
+    w
+}
+
+/// Sends the slots and `data` if they changed since the last call, or always with `force`.
+pub fn session_sync(mut s: Session, move data: Vec<u64>, force: bool) needs { marrow.WorldRead, marrow.Net } {
+    let changed: bool = force || s.sent.len() != s.cs.slots.len() || !st_eq(s.sent_carried, s.cs.carried)
+    let i: u64 = 0u64
+    while i < s.cs.slots.len() && !changed {
+        if !st_eq(s.sent[i], s.cs.slots[i]) { changed = true }
+        i += 1u64
+    }
+    if changed {
+        let entries: Vec<(u16, WireStack)> = Vec.new<(u16, WireStack)>()
+        i = 0u64
+        while i < s.cs.slots.len() {
+            let st: storage.SlotStack = s.cs.slots[i]
+            if !st_is_empty(st) { entries.push((i.to_u16(), wire_of(mut s, st))) }
+            i += 1u64
+        }
+        let car: storage.SlotStack = s.cs.carried
+        if !st_is_empty(car) { entries.push((WIRE_CARRIED, wire_of(mut s, car))) }
+        s.sent = s.cs.slots.clone()
+        s.sent_carried = car
+        send_s2c(s.player_id, .Slots { sid: s.sid, entries: move entries })
+    }
+    let data_changed: bool = force || data.len() != s.sent_data.len()
+    i = 0u64
+    while i < data.len() && !data_changed {
+        if data[i] != s.sent_data[i] { data_changed = true }
+        i += 1u64
+    }
+    if data_changed {
+        s.sent_data = data.clone()
+        send_s2c(s.player_id, .Data { sid: s.sid, vals: move data })
+    }
+}
+
+/// Click action from its wire byte.
+pub fn action_from_wire(a: u8) -> Option<storage.SlotAction> {
+    match a {
+        0u8 => .Some(.PickupLeft),
+        1u8 => .Some(.PickupRight),
+        2u8 => .Some(.QuickMove),
+        3u8 => .Some(.SwapHotbar),
+        4u8 => .Some(.CloneCreative),
+        5u8 => .Some(.ThrowOne),
+        6u8 => .Some(.ThrowAll),
+        7u8 => .Some(.PickupAll),
+        _ => .None,
+    }
+}
+
+/// Runs one ordinary click on the menu's slots.
+pub fn session_click(mut s: Session, slot: i32, action: storage.SlotAction, param: i32, creative: bool) {
+    let rev: u32 = s.cs.screen_rev
+    let _ = storage.apply_click(mut s.cs, rev, slot, action, param, creative, true)
+}
+
+/// Runs a whole drag. Every slot must pass the usual insertion rules.
+pub fn session_drag(mut s: Session, mode: u8, slots: [u16], creative: bool) {
+    if mode > 2u8 || slots.len() > s.cs.slots.len() || (mode == 2u8 && !creative) { return }
+    let base: i32 = mode.to_i32() * 4i32
+    let rev: u32 = s.cs.screen_rev
+    let out: i32 = storage.CONTAINER_SLOT_OUTSIDE
+    let _ = storage.apply_click(mut s.cs, rev, out, .QuickCraft, base, creative, true)
+    for x in slots {
+        rev = s.cs.screen_rev
+        let _ = storage.apply_click(mut s.cs, rev, x.to_i32(), .QuickCraft, base + 1i32, creative, true)
+    }
+    rev = s.cs.screen_rev
+    let _ = storage.apply_click(mut s.cs, rev, out, .QuickCraft, base + 2i32, creative, true)
+    s.cs.reset_drag()
+}
+
+/// Throws out what clicks dropped.
+pub fn session_flush_drops(mut s: Session) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    for d in s.cs.dropped_items {
+        if !drop_at_player(s.player_id, d) { marrow.Core.log(.Error, "[ProjectE] The host refused an item drop.") }
+    }
+    s.cs.clear_dropped()
+}
+
+/// Puts a stack back into the player's inventory, or drops the rest.
+pub fn session_give(mut s: Session, st: storage.SlotStack) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let inv: Vec<storage.SlotStack> = session_inventory(s)
+    let rest: storage.SlotStack = inv_insert(mut inv, st)
+    session_set_inventory(mut s, inv.view_of())
+    if !st_is_empty(rest) { s.cs.dropped_items.push(rest) }
+}
+
+/// The player's slots 0 to 35 in inventory order.
+pub fn session_inventory(s: Session) -> Vec<storage.SlotStack> {
+    let inv: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    for k in 0u64..9u64 { inv.push(s.cs.slots[s.own + 27u64 + k]) }
+    for k in 0u64..27u64 { inv.push(s.cs.slots[s.own + k]) }
+    inv
+}
+
+/// Stores slots 0 to 35 back into the menu.
+pub fn session_set_inventory(mut s: Session, inv: [storage.SlotStack]) {
+    for k in 0u64..9u64 { s.cs.slots[s.own + 27u64 + k] = inv[k] }
+    for k in 0u64..27u64 { s.cs.slots[s.own + k] = inv[k + 9u64] }
+}

@@ -1,0 +1,328 @@
+namespace projecte_blood
+
+/// Client state. It lives in its own state box, apart from the server.
+pub struct ClientState {
+    /// Item values for tooltips.
+    pub emc: EmcTable
+    /// Whether pack recipes and tags were added to `emc`.
+    pub emc_loaded: bool
+    /// Item names by ID hash.
+    pub names: Map<u64, ItemName>
+    /// Open menu, or zero.
+    pub sid: u32
+    /// `KIND_*` of the open menu.
+    pub kind: u8
+    /// Screen variant.
+    pub extra: u8
+    /// Menu layout and slot count before the player slots.
+    pub cs: storage.ContainerSession
+    /// Own slot count.
+    pub own: u64
+    /// Slots as sent by the server.
+    pub slots: Vec<WireStack>
+    /// Cursor stack.
+    pub carried: WireStack
+    /// Screen numbers.
+    pub data: Vec<u64>
+    /// Whether the host screen was seen open.
+    pub seen: bool
+    /// Ticks left to wait for the host screen.
+    pub grace: u8
+    /// Component IDs by hash.
+    pub metas: Map<u64, u32>
+    /// Slots visited by the current drag.
+    pub drag: Vec<u16>
+    /// Mouse buttons last frame.
+    pub prev_buttons: u32
+    /// Close and shortcut keys held last time.
+    pub prev_keys: u32
+    /// Packets to send after drawing.
+    pub out: Vec<C2s>
+    /// Known items for the transmutation table, as `(item, value, is_fuel)`.
+    pub know: Vec<(u64, u64, bool)>
+    /// Search text.
+    pub search: str
+    /// Whether the search box has focus.
+    pub typing: bool
+    /// Page of outputs.
+    pub page: u64
+    /// Outputs shown now. Zero is empty.
+    pub outputs: [u64; 16]
+    /// Whether another page follows.
+    pub more: bool
+    /// Whether `outputs` is out of date.
+    pub stale: bool
+    /// Ticks left of the learned (positive) or unlearned (negative) text.
+    pub learn_ticks: i32
+    /// Receive buffer.
+    pub buf: Vec<u8>
+}
+
+/// ID and lower case display name of an item.
+pub struct ItemName {
+    /// `ns:path`.
+    pub id: str
+    /// Translated name in lower case, empty until first used.
+    pub name: str
+}
+
+/// Boxed client state.
+pub struct ClientAnchor {
+    /// The state.
+    pub inner: std.Box<ClientState>
+}
+
+/// A new client state.
+pub fn client_anchor_new() -> ClientAnchor {
+    let (cs, own): (storage.ContainerSession, u64) = build_menu(0u8, 0u8)
+    ClientAnchor { inner: std.Box.new<ClientState>(ClientState {
+        emc: emc_table_new(), emc_loaded: false, names: Map.new<u64, ItemName>(),
+        sid: 0u32, kind: 0u8, extra: 0u8, cs: move cs, own: own,
+        slots: Vec.new<WireStack>(), carried: wire_empty(), data: Vec.new<u64>(),
+        seen: false, grace: 0u8, metas: Map.new<u64, u32>(), drag: Vec.new<u16>(),
+        prev_buttons: 0u32, prev_keys: 0u32, out: Vec.new<C2s>(),
+        know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, page: 0u64,
+        outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32,
+        buf: Vec.filled<u8>(MAX_S2C, 0u8),
+    }) }
+}
+
+/// Claims the client state, creating it on first use.
+pub fn claim_client() -> Option<marrow.StateLease<ClientAnchor>> needs { marrow.Core } {
+    marrow.state_claim_domain<ClientAnchor>(marrow.STATE_DOMAIN_CLIENT, || client_anchor_new())
+}
+
+/// Loads item IDs and values once the client has a pack.
+pub fn client_prepare(mut c: ClientState) needs { marrow.Core, marrow.Data } {
+    if !c.emc_loaded {
+        c.emc_loaded = true
+        emc_table_load(mut c.emc)
+    }
+    if c.names.len() > 0u64 { return }
+    let reg: u64 = mc_hash("item")
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Data.registry_ids(reg, mut probe)
+    if n <= 0i64 || n > 4000000i64 { return }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Data.registry_ids(reg, mut raw.view_of_mut()) != n { return }
+    let .Ok { value: text } = (try std.text.from_utf8_slice(raw.view_of())) else { return }
+    for line in text.lines() {
+        let id: str = line.trim()
+        if !id.is_empty() { let _ = c.names.insert(prim.id_hash_full(id), ItemName { id: move id, name: "" }) }
+    }
+}
+
+/// Translates `key`, or returns `fallback`.
+pub fn tr(key: str, fallback: str) -> str needs { marrow.Assets } {
+    let buf: [u8; 256] = [0u8; 256]
+    let n: u64 = marrow.Assets.localize(prim.id_hash_full(key), mut buf).to_u64()
+    if n == 0u64 || n > 256u64 { return fallback.clone() }
+    let .Ok { value } = (try std.text.from_utf8_slice(buf[0u64..n])) else { return fallback.clone() }
+    if value == key { return fallback.clone() }
+    value
+}
+
+/// Translates `key` and fills in its first argument.
+pub fn tr1(key: str, fallback: str, arg: str) -> str needs { marrow.Assets } {
+    tr(key, fallback).replace("%1$$s", arg).replace("%s", arg)
+}
+
+/// ID of an item, or an empty string.
+pub fn item_id(c: ClientState, item: u64) -> str {
+    if c.names.get_view(item) is .Some(n) { return n.id.clone() }
+    ""
+}
+
+priv fn lower(s: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0u64
+    while i < s.len() {
+        let ch: u8 = s.byte(i)
+        b.push_byte(if ch >= 65u8 && ch <= 90u8 { ch + 32u8 } else { ch })
+        i += 1u64
+    }
+    let .Ok { value } = (try b.to_str()) else { return s.clone() }
+    value
+}
+
+/// Whether an item matches the search text. `@mod` matches the mod, `|` separates alternatives.
+pub fn search_match(mut c: ClientState, item: u64) -> bool needs { marrow.Assets } {
+    let q: str = lower(c.search.trim())
+    if q.is_empty() { return true }
+    let id: str = item_id(c, item)
+    if id.is_empty() { return false }
+    let name: str = ""
+    if c.names.get_view(item) is .Some(n) { name = n.name.clone() }
+    if name.is_empty() {
+        let path: str = id.replace(":", ".")
+        let hit: str = tr("item.$path", "")
+        if hit.is_empty() { hit = tr("block.$path", "") }
+        if hit.is_empty() { hit = id.clone() }
+        name = lower(hit)
+        let _ = c.names.insert(item, ItemName { id: id.clone(), name: name.clone() })
+    }
+    for alt in q.split("|") {
+        let all: bool = true
+        let any: bool = false
+        let text: str = ""
+        for word in alt.trim().split(" ") {
+            if word.is_empty() { continue }
+            any = true
+            if word.starts_with("@") {
+                let ns: str = id.split(":")[0u64].clone()
+                if !ns.contains(word[1u64..word.len()]) { all = false }
+            } else {
+                if !text.is_empty() { text.push(" ") }
+                text.push(word)
+            }
+        }
+        if any && all && (text.is_empty() || name.contains(text)) { return true }
+    }
+    false
+}
+
+/// Client component ID for a wire stack.
+pub fn client_meta(c: ClientState, w: WireStack) -> u32 {
+    if w.meta_hash == 0u64 { return 0u32 }
+    c.metas.get_cloned(w.meta_hash) ?? 0u32
+}
+
+/// What `Ui.slot_ex` needs to draw a stack.
+pub fn wire_view(c: ClientState, w: WireStack) -> marrow.ItemView {
+    if w.item == 0u64 || w.count == 0u32 { return marrow.item_view_empty() }
+    let mid: u32 = client_meta(c, w)
+    let v: marrow.ItemView = marrow.item_view_empty()
+    v.id = item_id(c, w.item)
+    v.nbt_hash = w.meta_hash
+    v.count = w.count
+    v.max_damage = w.max_damage
+    v.damage = w.damage
+    v.glint = w.glint
+    v.count_i64 = w.count.to_i64()
+    v.key = marrow.stack_handle_icon_key(marrow.StackHandle {
+        key: resource.key_from_bits(w.item), amount: w.count.to_i64(), aux_val: mid.to_u64(),
+    })
+    v
+}
+
+/// Forgets the open menu.
+pub fn client_reset(mut c: ClientState) {
+    c.sid = 0u32
+    c.kind = 0u8
+    c.slots.clear()
+    c.carried = wire_empty()
+    c.data.clear()
+    c.seen = false
+    c.grace = 0u8
+    c.drag.clear()
+    c.typing = false
+    c.search = ""
+    c.page = 0u64
+    c.outputs = [0u64; 16]
+    c.learn_ticks = 0i32
+    c.stale = true
+}
+
+/// Applies one server packet.
+pub fn client_apply(mut c: ClientState, move p: S2c) needs { marrow.Ui } {
+    match p {
+        .Open { sid, kind, extra } => {
+            client_reset(mut c)
+            let (cs, own): (storage.ContainerSession, u64) = build_menu(kind, extra)
+            c.sid = sid
+            c.kind = kind
+            c.extra = extra
+            c.slots = Vec.filled<WireStack>(cs.slots.len(), wire_empty())
+            c.cs = move cs
+            c.own = own
+            c.grace = 15u8
+        },
+        .Slots { sid, entries } => {
+            if sid != c.sid { return }
+            let n: u64 = c.slots.len()
+            c.slots = Vec.filled<WireStack>(n, wire_empty())
+            c.carried = wire_empty()
+            for e in entries {
+                let (idx, w): (u16, WireStack) = e
+                if idx == WIRE_CARRIED { c.carried = w } else if idx.to_u64() < n { c.slots[idx.to_u64()] = w }
+            }
+            c.stale = true
+        },
+        .Meta { hash, raw } => {
+            let id: u32 = marrow.Ui.component_intern_client(raw.view_of())
+            if id != marrow.META_ID_INVALID {
+                if c.metas.len() > 4096u64 { c.metas = Map.new<u64, u32>() }
+                let _ = c.metas.insert(hash, id)
+            }
+        },
+        .Data { sid, vals } => {
+            if sid != c.sid { return }
+            c.data = move vals
+            c.stale = true
+        },
+        .Know { first, items } => {
+            if first { c.know.clear() }
+            for e in items { c.know.push(e) }
+            if c.know.len() <= KNOW_CHUNK || items.len() < KNOW_CHUNK {
+                c.know.sort_by { a, b =>
+                    let (ia, va, _): (u64, u64, bool) = a
+                    let (ib, vb, _): (u64, u64, bool) = b
+                    if va > vb { Ordering.Less } else if va < vb { Ordering.Greater } else if ia < ib { Ordering.Less } else if ia > ib { Ordering.Greater } else { Ordering.Equal }
+                }
+            }
+            c.stale = true
+        },
+        .Learn { learned } => { c.learn_ticks = if learned { 300i32 } else { -300i32 } },
+        .Close { sid } => {
+            if sid != c.sid { return }
+            client_reset(mut c)
+            if marrow.Ui.gui_screen_open() && marrow.Ui.gui_screen_id() == SCREEN_ID.to_u32() { let _ = marrow.Ui.close_local_screen() }
+        },
+    }
+}
+
+/// Sends queued packets.
+pub fn client_flush(mut c: ClientState) needs { marrow.Net } {
+    for p in c.out { send_c2s(p) }
+    c.out.clear()
+}
+
+/// Handles Escape and the inventory key. Escape leaves the search box first.
+pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.Net } {
+    let esc: bool = marrow.Input.key_down(marrow.KEY_ESCAPE) || marrow.Input.key_just_pressed(marrow.KEY_ESCAPE)
+    let e: bool = marrow.Input.key_down(marrow.KEY_E) || marrow.Input.key_just_pressed(marrow.KEY_E)
+    let now: u32 = (if esc { 1u32 } else { 0u32 }) | (if e { 2u32 } else { 0u32 })
+    let edge: u32 = now & (c.prev_keys ^ 3u32)
+    c.prev_keys = (c.prev_keys & 0xFFFF_FFFCu32) | now
+    if c.sid == 0u32 || !marrow.Ui.gui_screen_open() || marrow.Ui.gui_screen_id() != SCREEN_ID.to_u32() { return }
+    if c.typing {
+        if (edge & 1u32) != 0u32 {
+            marrow.Ui.set_focus(0u64)
+            c.typing = false
+        }
+        return
+    }
+    if edge != 0u32 {
+        let sid: u32 = c.sid
+        client_reset(mut c)
+        let _ = marrow.Ui.close_local_screen()
+        send_c2s(.Close { sid: sid })
+    }
+}
+
+/// Tracks the host screen and text timers.
+pub fn client_tick(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
+    client_prepare(mut c)
+    if c.learn_ticks > 0i32 { c.learn_ticks -= 1i32 } else if c.learn_ticks < 0i32 { c.learn_ticks += 1i32 }
+    client_keys(mut c)
+    if c.sid == 0u32 { return }
+    if marrow.Ui.gui_screen_open() && marrow.Ui.gui_screen_id() == SCREEN_ID.to_u32() {
+        c.seen = true
+    } else if !c.seen && c.grace > 0u8 {
+        c.grace -= 1u8
+    } else {
+        let sid: u32 = c.sid
+        client_reset(mut c)
+        send_c2s(.Close { sid: sid })
+    }
+}

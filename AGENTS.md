@@ -13,7 +13,7 @@ Unofficial Marrow port of ProjectE (MIT) in Blood for Minecraft 26.4.1. Mod ID `
 
 ## Module contracts
 
-Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id`). A single item value is `u64`. A player balance is `u128`.
+Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id`). A single item value is `u64`. A player balance is `prim.U128`.
 
 `emc.blood`
 - `EmcTable`, `emc_table_new() -> EmcTable`: base table, no host calls.
@@ -21,7 +21,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `emc_base(t, item_hash) -> u64`: value of a plain item, 0 when it has none.
 - `emc_value(t, item_hash, meta_id) -> u64 needs { marrow.WorldRead }`: adds damage, enchantments, stored EMC.
 - `emc_sell_value(v: u64) -> u64`, `emc_is_fuel(t, item_hash) -> bool`.
-- `emc_format(v: u128) -> str` (`1,234`), `emc_format_short(v: u128) -> str` (`1.23 Trillion`).
+- `emc_format(v: prim.U128) -> str` (`1,234`), `emc_format_short(v: prim.U128) -> str` (`1.23 Trillion`).
 
 `star.blood`
 - `star_capacity(item_hash) -> u64`: 0 when the item stores no EMC.

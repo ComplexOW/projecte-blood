@@ -1,0 +1,187 @@
+namespace projecte_blood
+
+/// Opens a menu for a player and closes any other one.
+pub fn open_menu(mut st: ServerState, player_id: u32, kind: u8, extra: u8, block: u64, dim: i32, x: i32, y: i32, z: i32) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let (ok, _): (bool, bool) = player_can_act(player_id)
+    if !ok { return false }
+    ensure_emc(mut st)
+    let .Some(pi) = player_index(mut st, player_id) else { return false }
+    if kind == KIND_TRANSMUTE && st.players[pi].read_only {
+        let _ = marrow.WorldWrite.send_player_message(player_id, marrow.MSG_KIND_SYSTEM, "ProjectE could not read your saved knowledge. See the log.")
+        return false
+    }
+    close_menu(mut st, player_id, false)
+    if !marrow.WorldWrite.open_screen(player_id, SCREEN_ID, dim, x, y, z) { return false }
+    let (cs, own): (storage.ContainerSession, u64) = build_menu(kind, extra)
+    let sid: u32 = st.next_sid
+    st.next_sid = if sid >= 0x7FFF_FFFFu32 { 1u32 } else { sid + 1u32 }
+    let s: Session = Session {
+        player_id: player_id, sid: sid, kind: kind, extra: extra, has_block: block != 0u64, block: block,
+        dim: marrow.WorldRead.player_dim(player_id), x: x, y: y, z: z, cs: move cs, own: own,
+        sent_meta: Vec.new<u64>(), pending: Vec.new<PendingWrite>(), sent: Vec.new<storage.SlotStack>(),
+        sent_carried: st_empty(), sent_data: Vec.new<u64>(),
+    }
+    session_pull_player(mut s, marrow.Core.tick())
+    send_s2c(player_id, .Open { sid: sid, kind: kind, extra: extra })
+    if kind == KIND_TRANSMUTE {
+        transmute_load(mut s, st.players[pi])
+        send_knowledge(player_id, st.players[pi], st.emc)
+    }
+    let data: Vec<u64> = menu_data(st, s, pi)
+    session_sync(mut s, move data, true)
+    st.sessions.push(move s)
+    true
+}
+
+/// Screen numbers for a menu.
+pub fn menu_data(st: ServerState, s: Session, pi: u64) -> Vec<u64> needs { marrow.WorldRead } {
+    if s.kind == KIND_TRANSMUTE { return transmute_data(st.players[pi]) }
+    Vec.new<u64>()
+}
+
+/// Closes a player's menu, returns the cursor stack and saves.
+pub fn close_menu(mut st: ServerState, player_id: u32, tell_client: bool) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    let .Some(si) = session_index(st, player_id) else { return }
+    let tick: u64 = marrow.Core.tick()
+    session_pull_player(mut st.sessions[si], tick)
+    let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
+    let car: storage.SlotStack = st.sessions[si].cs.carried
+    st.sessions[si].cs.carried = st_empty()
+    let (alive, _): (bool, bool) = player_can_act(player_id)
+    if !st_is_empty(car) { menu_return(mut st.sessions[si], car, alive) }
+    if st.sessions[si].kind == KIND_TRANSMUTE {
+        let u: storage.SlotStack = st.sessions[si].cs.slots[TR_UNLEARN]
+        st.sessions[si].cs.slots[TR_UNLEARN] = st_empty()
+        if !st_is_empty(u) { menu_return(mut st.sessions[si], u, alive) }
+    }
+    session_push_player(mut st.sessions[si], before.view_of(), tick)
+    session_flush_drops(mut st.sessions[si])
+    let sid: u32 = st.sessions[si].sid
+    let _ = try st.sessions.remove(si)
+    if tell_client {
+        send_s2c(player_id, .Close { sid: sid })
+        let _ = marrow.WorldWrite.close_screen(player_id)
+    }
+    if player_index(mut st, player_id) is .Some(pi) { rec_save(mut st.players[pi]) }
+}
+
+priv fn menu_return(mut s: Session, st: storage.SlotStack, alive: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if alive { session_give(mut s, st) } else { s.cs.dropped_items.push(st) }
+}
+
+/// Applies one packet from a player.
+pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    match p {
+        .Click { sid, slot, action, param, item } => {
+            let .Some(act) = action_from_wire(action) else { return }
+            menu_click(mut st, player_id, sid, slot, act, param, item)
+        },
+        .Drag { sid, mode, slots } => {
+            let .Some(si) = session_index(st, player_id) else { return }
+            if st.sessions[si].sid != sid || !session_valid(st.sessions[si]) { return }
+            let own: u64 = st.sessions[si].own
+            for x in slots {
+                if x.to_u64() < own { return }
+            }
+            let (_, creative): (bool, bool) = player_can_act(player_id)
+            let tick: u64 = marrow.Core.tick()
+            session_pull_player(mut st.sessions[si], tick)
+            let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
+            session_drag(mut st.sessions[si], mode, slots.view_of(), creative)
+            finish_click(mut st, si, player_id, before.view_of(), tick)
+        },
+        .Button { sid: _s, id: _i } => {},
+        .Close { sid } => {
+            let .Some(si) = session_index(st, player_id) else { return }
+            if st.sessions[si].sid == sid { close_menu(mut st, player_id, false) }
+        },
+        .Key { id: _i } => {},
+    }
+}
+
+priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act: storage.SlotAction, param: i32, item: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    let .Some(si) = session_index(st, player_id) else { return }
+    if st.sessions[si].sid != sid || !session_valid(st.sessions[si]) { return }
+    if slot != storage.CONTAINER_SLOT_OUTSIDE && (slot < 0i32 || slot.to_u64() >= st.sessions[si].cs.slots.len()) { return }
+    let (_, creative): (bool, bool) = player_can_act(player_id)
+    let .Some(pi) = player_index(mut st, player_id) else { return }
+    let tick: u64 = marrow.Core.tick()
+    session_pull_player(mut st.sessions[si], tick)
+    if st.sessions[si].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[si], st.players[pi]) }
+    let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
+    if st.sessions[si].kind == KIND_TRANSMUTE {
+        if transmute_click(mut st.sessions[si], mut st.players[pi], st.emc, slot, act, param, item, creative) {
+            send_knowledge(player_id, st.players[pi], st.emc)
+        }
+    } else {
+        session_click(mut st.sessions[si], slot, act, param, creative)
+    }
+    finish_click(mut st, si, player_id, before.view_of(), tick)
+}
+
+priv fn finish_click(mut st: ServerState, si: u64, player_id: u32, before: [storage.SlotStack], tick: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    session_push_player(mut st.sessions[si], before, tick)
+    session_flush_drops(mut st.sessions[si])
+    st_pin(st.sessions[si].cs.carried)
+    let .Some(pi) = player_index(mut st, player_id) else { return }
+    let data: Vec<u64> = menu_data(st, st.sessions[si], pi)
+    session_sync(mut st.sessions[si], move data, true)
+}
+
+/// Runs open menus and saves changed players.
+pub fn server_tick(mut st: ServerState) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let tick: u64 = marrow.Core.tick()
+    let gone: Vec<u32> = Vec.new<u32>()
+    let i: u64 = 0u64
+    while i < st.sessions.len() {
+        let pid: u32 = st.sessions[i].player_id
+        if !session_valid(st.sessions[i]) {
+            gone.push(pid)
+        } else if player_index(mut st, pid) is .Some(pi) {
+            session_pull_player(mut st.sessions[i], tick)
+            if st.sessions[i].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[i], st.players[pi]) }
+            let data: Vec<u64> = menu_data(st, st.sessions[i], pi)
+            session_sync(mut st.sessions[i], move data, false)
+        }
+        i += 1u64
+    }
+    for pid in gone { close_menu(mut st, pid, true) }
+    if tick % 100u64 == 0u64 { save_all(mut st) }
+}
+
+/// Saves every changed player.
+pub fn save_all(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    let i: u64 = 0u64
+    while i < st.players.len() {
+        rec_save(mut st.players[i])
+        i += 1u64
+    }
+}
+
+/// Saves and forgets a player who left.
+pub fn player_left(mut st: ServerState, player_id: u32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    close_menu(mut st, player_id, false)
+    let i: u64 = 0u64
+    while i < st.players.len() {
+        if st.players[i].player_id == player_id {
+            rec_save(mut st.players[i])
+            let _ = try st.players.remove(i)
+            return
+        }
+        i += 1u64
+    }
+}

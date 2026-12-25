@@ -1,0 +1,283 @@
+namespace projecte_blood
+
+/// Largest client packet the server reads.
+pub const MAX_C2S: u64 = 512u64
+/// Largest server packet the client reads.
+pub const MAX_S2C: u64 = 65000u64
+/// Slot index of the cursor stack in a `Slots` packet.
+pub const WIRE_CARRIED: u16 = 0xFFFFu16
+/// Item rows in one knowledge packet.
+pub const KNOW_CHUNK: u64 = 3000u64
+
+/// Channel for packets to the server.
+pub fn chan_c2s() -> u64 { pe_hash("c2s") }
+/// Channel for packets to the client.
+pub fn chan_s2c() -> u64 { pe_hash("s2c") }
+
+/// A stack as the client draws it.
+@derive(Copy, Eq)
+pub struct WireStack {
+    /// Item ID hash, zero when empty.
+    pub item: u64
+    /// Item count.
+    pub count: u32
+    /// Hash of the component bytes, zero for a plain item.
+    pub meta_hash: u64
+    /// Server component ID.
+    pub meta_id: u32
+    /// Durability, zero for unbreakable items.
+    pub max_damage: u32
+    /// Damage taken.
+    pub damage: u32
+    /// Whether the item has the enchantment glint.
+    pub glint: bool
+}
+
+/// An empty wire stack.
+pub fn wire_empty() -> WireStack {
+    WireStack { item: 0u64, count: 0u32, meta_hash: 0u64, meta_id: 0u32, max_damage: 0u32, damage: 0u32, glint: false }
+}
+
+/// Packets from a client. The server treats every field as untrusted.
+pub enum C2s {
+    /// A slot click. `item` names the wanted item for virtual output slots.
+    Click { sid: u32, slot: i32, action: u8, param: i32, item: u64 },
+    /// A finished drag over several slots. `mode` 0 splits evenly, 1 places one each, 2 clones.
+    Drag { sid: u32, mode: u8, slots: Vec<u16> },
+    /// A screen button.
+    Button { sid: u32, id: u16 },
+    /// The screen closed.
+    Close { sid: u32 },
+    /// A key press outside a screen.
+    Key { id: u16 },
+}
+
+/// Packets from the server.
+pub enum S2c {
+    /// Opens a screen. `extra` is a screen specific variant.
+    Open { sid: u32, kind: u8, extra: u8 },
+    /// Every non-empty slot plus the cursor under `WIRE_CARRIED`.
+    Slots { sid: u32, entries: Vec<(u16, WireStack)> },
+    /// Component bytes for a `meta_hash`.
+    Meta { hash: u64, raw: Vec<u8> },
+    /// Screen specific numbers.
+    Data { sid: u32, vals: Vec<u64> },
+    /// Known items as `(item, value, is_fuel)`. `first` clears the old list.
+    Know { first: bool, items: Vec<(u64, u64, bool)> },
+    /// Shows the learned (`true`) or unlearned text.
+    Learn { learned: bool },
+    /// Closes the screen.
+    Close { sid: u32 },
+}
+
+/// Encodes a client packet.
+pub fn encode_c2s(p: C2s) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    match p {
+        .Click { sid, slot, action, param, item } => {
+            b.push_byte(1u8)
+            b.push_u32_le(sid)
+            b.push_u32_le((slot + 1000i32).to_u32())
+            b.push_byte(action)
+            b.push_u32_le((param + 1000i32).to_u32())
+            b.push_u64_le(item)
+        },
+        .Drag { sid, mode, slots } => {
+            b.push_byte(2u8)
+            b.push_u32_le(sid)
+            b.push_byte(mode)
+            b.push_byte(slots.len().to_u8())
+            for s in slots { b.push_u16_le(s) }
+        },
+        .Button { sid, id } => {
+            b.push_byte(3u8)
+            b.push_u32_le(sid)
+            b.push_u16_le(id)
+        },
+        .Close { sid } => {
+            b.push_byte(4u8)
+            b.push_u32_le(sid)
+        },
+        .Key { id } => {
+            b.push_byte(5u8)
+            b.push_u16_le(id)
+        },
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn rd_biased(mut r: Rd, raw: [u8]) -> i32 {
+    let v: u32 = rd_u32(mut r, raw)
+    if v > 100000u32 {
+        r.bad = true
+        return 0i32
+    }
+    v.to_i32() - 1000i32
+}
+
+/// Decodes a client packet. Short, long or unknown packets return `.None`.
+pub fn decode_c2s(raw: [u8]) -> Option<C2s> {
+    if raw.len() > MAX_C2S { return .None }
+    let r: Rd = rd_new()
+    let tag: u8 = rd_u8(mut r, raw)
+    let out: Option<C2s> = .None
+    if tag == 1u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let slot: i32 = rd_biased(mut r, raw)
+        let action: u8 = rd_u8(mut r, raw)
+        let param: i32 = rd_biased(mut r, raw)
+        let item: u64 = rd_u64(mut r, raw)
+        out = .Some(.Click { sid: sid, slot: slot, action: action, param: param, item: item })
+    } else if tag == 2u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let mode: u8 = rd_u8(mut r, raw)
+        let n: u8 = rd_u8(mut r, raw)
+        let slots: Vec<u16> = Vec.new<u16>()
+        for _i in 0u8..n { slots.push(rd_u16(mut r, raw)) }
+        out = .Some(.Drag { sid: sid, mode: mode, slots: move slots })
+    } else if tag == 3u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let id: u16 = rd_u16(mut r, raw)
+        out = .Some(.Button { sid: sid, id: id })
+    } else if tag == 4u8 {
+        out = .Some(.Close { sid: rd_u32(mut r, raw) })
+    } else if tag == 5u8 {
+        out = .Some(.Key { id: rd_u16(mut r, raw) })
+    }
+    if r.bad || r.pos != raw.len() { return .None }
+    out
+}
+
+/// Encodes a server packet.
+pub fn encode_s2c(p: S2c) -> Vec<u8> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    match p {
+        .Open { sid, kind, extra } => {
+            b.push_byte(1u8)
+            b.push_u32_le(sid)
+            b.push_byte(kind)
+            b.push_byte(extra)
+        },
+        .Slots { sid, entries } => {
+            b.push_byte(2u8)
+            b.push_u32_le(sid)
+            b.push_u16_le(entries.len().to_u16())
+            for e in entries {
+                let (idx, w): (u16, WireStack) = e
+                b.push_u16_le(idx)
+                b.push_u64_le(w.item)
+                b.push_u32_le(w.count)
+                b.push_u64_le(w.meta_hash)
+                b.push_u32_le(w.meta_id)
+                b.push_u32_le(w.max_damage)
+                b.push_u32_le(w.damage)
+                b.push_byte(if w.glint { 1u8 } else { 0u8 })
+            }
+        },
+        .Meta { hash, raw } => {
+            b.push_byte(3u8)
+            b.push_u64_le(hash)
+            b.push_u32_le(raw.len().to_u32())
+            b.push_bytes(raw.view_of())
+        },
+        .Data { sid, vals } => {
+            b.push_byte(4u8)
+            b.push_u32_le(sid)
+            b.push_u16_le(vals.len().to_u16())
+            for v in vals { b.push_u64_le(v) }
+        },
+        .Know { first, items } => {
+            b.push_byte(5u8)
+            b.push_byte(if first { 1u8 } else { 0u8 })
+            b.push_u16_le(items.len().to_u16())
+            for e in items {
+                let (item, value, fuel): (u64, u64, bool) = e
+                b.push_u64_le(item)
+                b.push_u64_le(value)
+                b.push_byte(if fuel { 1u8 } else { 0u8 })
+            }
+        },
+        .Learn { learned } => {
+            b.push_byte(6u8)
+            b.push_byte(if learned { 1u8 } else { 0u8 })
+        },
+        .Close { sid } => {
+            b.push_byte(7u8)
+            b.push_u32_le(sid)
+        },
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// Decodes a server packet.
+pub fn decode_s2c(raw: [u8]) -> Option<S2c> {
+    if raw.len() > MAX_S2C { return .None }
+    let r: Rd = rd_new()
+    let tag: u8 = rd_u8(mut r, raw)
+    let out: Option<S2c> = .None
+    if tag == 1u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let kind: u8 = rd_u8(mut r, raw)
+        let extra: u8 = rd_u8(mut r, raw)
+        out = .Some(.Open { sid: sid, kind: kind, extra: extra })
+    } else if tag == 2u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let n: u16 = rd_u16(mut r, raw)
+        if n.to_u64() * 35u64 > raw.len() { return .None }
+        let entries: Vec<(u16, WireStack)> = Vec.new<(u16, WireStack)>()
+        for _i in 0u16..n {
+            let idx: u16 = rd_u16(mut r, raw)
+            let w: WireStack = wire_empty()
+            w.item = rd_u64(mut r, raw)
+            w.count = rd_u32(mut r, raw)
+            w.meta_hash = rd_u64(mut r, raw)
+            w.meta_id = rd_u32(mut r, raw)
+            w.max_damage = rd_u32(mut r, raw)
+            w.damage = rd_u32(mut r, raw)
+            w.glint = rd_u8(mut r, raw) != 0u8
+            entries.push((idx, w))
+        }
+        out = .Some(.Slots { sid: sid, entries: move entries })
+    } else if tag == 3u8 {
+        let hash: u64 = rd_u64(mut r, raw)
+        let n: u32 = rd_u32(mut r, raw)
+        out = .Some(.Meta { hash: hash, raw: rd_bytes(mut r, raw, n.to_u64()) })
+    } else if tag == 4u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let n: u16 = rd_u16(mut r, raw)
+        if n.to_u64() * 8u64 > raw.len() { return .None }
+        let vals: Vec<u64> = Vec.new<u64>()
+        for _i in 0u16..n { vals.push(rd_u64(mut r, raw)) }
+        out = .Some(.Data { sid: sid, vals: move vals })
+    } else if tag == 5u8 {
+        let first: bool = rd_u8(mut r, raw) != 0u8
+        let n: u16 = rd_u16(mut r, raw)
+        if n.to_u64() * 17u64 > raw.len() { return .None }
+        let items: Vec<(u64, u64, bool)> = Vec.with_capacity<(u64, u64, bool)>(n.to_u64())
+        for _i in 0u16..n {
+            let item: u64 = rd_u64(mut r, raw)
+            let value: u64 = rd_u64(mut r, raw)
+            let fuel: bool = rd_u8(mut r, raw) != 0u8
+            items.push((item, value, fuel))
+        }
+        out = .Some(.Know { first: first, items: move items })
+    } else if tag == 6u8 {
+        out = .Some(.Learn { learned: rd_u8(mut r, raw) != 0u8 })
+    } else if tag == 7u8 {
+        out = .Some(.Close { sid: rd_u32(mut r, raw) })
+    }
+    if r.bad || r.pos != raw.len() { return .None }
+    out
+}
+
+/// Sends a packet to one player.
+pub fn send_s2c(player_id: u32, p: S2c) needs { marrow.Net } {
+    let raw: Vec<u8> = encode_s2c(p)
+    if raw.len() <= MAX_S2C { let _ = marrow.Net.send_player(player_id, chan_s2c(), raw.view_of()) }
+}
+
+/// Sends a packet to the server.
+pub fn send_c2s(p: C2s) needs { marrow.Net } {
+    let raw: Vec<u8> = encode_c2s(p)
+    if raw.len() <= MAX_C2S { let _ = marrow.Net.send_server(chan_c2s(), raw.view_of()) }
+}

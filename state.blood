@@ -1,0 +1,92 @@
+namespace projecte_blood
+
+/// Server state. It lives in its own state box, apart from the client.
+pub struct ServerState {
+    /// Item values.
+    pub emc: EmcTable
+    /// Whether pack recipes and tags were added to `emc`.
+    pub emc_loaded: bool
+    /// Online players.
+    pub players: Vec<PlayerRec>
+    /// Open screens, at most one per player.
+    pub sessions: Vec<Session>
+    /// Next session ID.
+    pub next_sid: u32
+    /// Packets seen this second, by player.
+    pub rates: Vec<(u32, u64, u32)>
+    /// Receive buffer.
+    pub buf: Vec<u8>
+}
+
+/// Boxed server state.
+pub struct ServerAnchor {
+    /// The state.
+    pub inner: std.Box<ServerState>
+}
+
+/// A new server state.
+pub fn server_anchor_new() -> ServerAnchor {
+    ServerAnchor { inner: std.Box.new<ServerState>(ServerState {
+        emc: emc_table_new()
+        emc_loaded: false
+        players: Vec.new<PlayerRec>()
+        sessions: Vec.new<Session>()
+        next_sid: 1u32
+        rates: Vec.new<(u32, u64, u32)>()
+        buf: Vec.filled<u8>(MAX_C2S, 0u8)
+    }) }
+}
+
+/// Claims the server state, creating it on first use.
+pub fn claim_server() -> Option<marrow.StateLease<ServerAnchor>> needs { marrow.Core } {
+    marrow.state_claim_domain<ServerAnchor>(marrow.STATE_DOMAIN_SERVER, || server_anchor_new())
+}
+
+/// Adds pack data to the EMC table once.
+pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data } {
+    if st.emc_loaded { return }
+    st.emc_loaded = true
+    emc_table_load(mut st.emc)
+}
+
+/// Index of a player's record, loading it when needed.
+pub fn player_index(mut st: ServerState, player_id: u32) -> Option<u64> needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if player_id == 0u32 { return .None }
+    let i: u64 = 0u64
+    while i < st.players.len() {
+        if st.players[i].player_id == player_id { return .Some(i) }
+        i += 1u64
+    }
+    let .Some(rec) = rec_load(player_id) else { return .None }
+    st.players.push(move rec)
+    .Some(st.players.len() - 1u64)
+}
+
+/// Index of a player's open screen.
+pub fn session_index(st: ServerState, player_id: u32) -> Option<u64> {
+    let i: u64 = 0u64
+    while i < st.sessions.len() {
+        if st.sessions[i].player_id == player_id { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Limits a player to 256 packets per second.
+pub fn rate_ok(mut st: ServerState, player_id: u32, tick: u64) -> bool {
+    let i: u64 = 0u64
+    while i < st.rates.len() {
+        let (pid, start, n): (u32, u64, u32) = st.rates[i]
+        if pid == player_id {
+            if tick < start || tick - start >= 20u64 {
+                st.rates[i] = (pid, tick, 1u32)
+                return true
+            }
+            st.rates[i] = (pid, start, n + 1u32)
+            return n < 256u32
+        }
+        i += 1u64
+    }
+    st.rates.push((player_id, tick, 1u32))
+    true
+}

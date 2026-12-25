@@ -1,11 +1,142 @@
 namespace projecte_blood
 
-/// Logs that the mod loaded.
+priv const FLAG_SNEAK: u32 = 1u32
+priv const FLAG_OFFHAND: u32 = 2u32
+// Entity use, finish, tick, release, use first, and the two bundle clicks and crafting share the item hook.
+priv const OTHER_USES: u32 = 0x3FA0u32
+
+/// Reports that the mod loaded.
 pub fn on_init() needs { marrow.Core } {
-    marrow.Core.log(marrow.LogLevel.Info, "projecte: loaded")
+    marrow.Core.log(.Info, "[ProjectE] Loaded.")
 }
 
-/// Runs on clean shutdown.
+/// Drops open client screens. Player data is already saved when players leave.
 pub fn on_shutdown() needs { marrow.Core } {
-    marrow.Core.log(marrow.LogLevel.Info, "projecte: stopped")
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    client_reset(mut c[0u64])
 }
+
+/// Starts each world with fresh server state.
+pub fn on_world_load() needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    s[0u64].players = Vec.new<PlayerRec>()
+    s[0u64].sessions = Vec.new<Session>()
+    s[0u64].rates.clear()
+    s[0u64].emc = emc_table_new()
+    s[0u64].emc_loaded = false
+}
+
+/// Runs menus and saving.
+pub fn on_server_tick() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    server_tick(mut s[0u64])
+}
+
+/// Saves a leaving player.
+pub fn on_player_leave() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if ev.player_id == 0u32 { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    player_left(mut s[0u64], ev.player_id)
+}
+
+/// Reads player packets.
+pub fn on_net_c2s() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let tick: u64 = marrow.Core.tick()
+    for _i in 0u32..256u32 {
+        let .Some((sender, len)) = marrow.Net.recv(chan_c2s(), mut s[0u64].buf.view_of_mut()) else { break }
+        if sender == 0u32 || len.to_u64() > MAX_C2S { continue }
+        if !rate_ok(mut s[0u64], sender, tick) { continue }
+        let p: Option<C2s> = decode_c2s(s[0u64].buf.view_of()[0u64..len.to_u64()])
+        if p is .Some(pkt) { handle_c2s(mut s[0u64], sender, pkt) }
+    }
+}
+
+/// Right click on a block.
+pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if ev.player_id == 0u32 || ev.block_hash != pe_hash("transmutation_table") { return }
+    if (ev.flags & FLAG_OFFHAND) != 0u32 { return }
+    if (ev.flags & FLAG_SNEAK) != 0u32 && ev.item_hash != 0u64 { return }
+    if !marrow.WorldRead.player_may_interact(ev.player_id, ev.dim, ev.x, ev.y, ev.z) { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if open_menu(mut s[0u64], ev.player_id, KIND_TRANSMUTE, 0u8, ev.block_hash, ev.dim, ev.x, ev.y, ev.z) { marrow.Core.cancel_event() }
+}
+
+/// Right click with an item in the air.
+pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 || ev.face <= 5u8 { return }
+    if ev.item_hash != pe_hash("transmutation_tablet") { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if open_menu(mut s[0u64], ev.player_id, KIND_TRANSMUTE, 1u8, 0u64, 0i32, 0i32, 0i32, 0i32) { marrow.Core.cancel_event() }
+}
+
+/// Reads server packets.
+pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    for _i in 0u32..256u32 {
+        let .Some((_, len)) = marrow.Net.recv(chan_s2c(), mut c[0u64].buf.view_of_mut()) else { break }
+        if len.to_u64() > MAX_S2C { continue }
+        let p: Option<S2c> = decode_s2c(c[0u64].buf.view_of()[0u64..len.to_u64()])
+        if p is .Some(pkt) { client_apply(mut c[0u64], move pkt) }
+    }
+}
+
+/// Client tick.
+pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    client_tick(mut c[0u64])
+}
+
+/// Close keys.
+pub fn on_input() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Net } {
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    client_keys(mut c[0u64])
+}
+
+/// Draws the open menu.
+pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead, marrow.Net } {
+    if !marrow.Ui.gui_screen_open() || marrow.Ui.gui_screen_id() != SCREEN_ID.to_u32() { return }
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    if c[0u64].sid == 0u32 { return }
+    c[0u64].seen = true
+    draw_menu(mut c[0u64])
+    client_flush(mut c[0u64])
+}
+
+/// Adds EMC lines to item tooltips.
+pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.WorldRead, marrow.Assets } {
+    let .Some(ctx) = marrow.Ui.tooltip_context() else { return }
+    if ctx.kind != marrow.TOOLTIP_KIND_LINES || (ctx.flags & marrow.TOOLTIP_FLAG_HIDE_TOOLTIP) != 0u32 { return }
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    let meta: u32 = if ctx.meta_id == marrow.META_ID_INVALID { 0u32 } else { ctx.meta_id }
+    for line in emc_lines(c[0u64], ctx.item_hash, meta, ctx.count) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
+}
+
+priv const WHITE_TEXT: u32 = 0xFFFF_FFFFu32

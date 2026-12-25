@@ -1,0 +1,232 @@
+namespace projecte_blood
+
+/// Input slots of the transmutation table that hold EMC storage items.
+pub const IN_SLOTS: u64 = 8u64
+/// Index of the lock slot.
+pub const LOCK_SLOT: u64 = 8u64
+priv const REC_VERSION: u8 = 1u8
+
+/// Everything ProjectE remembers about one player.
+pub struct PlayerRec {
+    /// Session player ID.
+    pub player_id: u32
+    /// Account UUID, high and low halves.
+    pub uuid: (u64, u64)
+    /// Personal EMC, without charged items in the table.
+    pub emc: prim.U128
+    /// Whether the player used a Tome of Knowledge.
+    pub full: bool
+    /// Learned items.
+    pub known: Set<u64>
+    /// Eight inputs and the lock.
+    pub locks: Vec<storage.SlotStack>
+    /// Whether the record differs from the save.
+    pub dirty: bool
+    /// Set when the saved record could not be read. Such a record is never written back.
+    pub read_only: bool
+}
+
+/// A new player record.
+pub fn rec_new(player_id: u32, uuid: (u64, u64)) -> PlayerRec {
+    PlayerRec {
+        player_id: player_id, uuid: uuid, emc: prim.U128.zero(), full: false, known: Set.new<u64>(),
+        locks: Vec.filled<storage.SlotStack>(9u64, st_empty()), dirty: false, read_only: false,
+    }
+}
+
+/// `a + b`, capped at the largest value.
+pub fn u128_add(a: prim.U128, b: prim.U128) -> prim.U128 {
+    match prim.U128.add(a, b) {
+        .Some(v) => v,
+        .None => prim.U128.new(std.u64.MAX, std.u64.MAX),
+    }
+}
+
+/// Whether `a >= b`.
+pub fn u128_ge(a: prim.U128, b: prim.U128) -> bool { prim.U128.cmp(a, b) != Ordering.Less }
+
+/// EMC the player can spend: the balance plus charged items in the inputs.
+pub fn rec_available(rec: PlayerRec) -> prim.U128 needs { marrow.WorldRead } {
+    let sum: prim.U128 = rec.emc
+    let i: u64 = 0u64
+    while i < IN_SLOTS {
+        let s: storage.SlotStack = rec.locks[i]
+        if !st_is_empty(s) && star_capacity(s.item_hash) > 0u64 {
+            sum = u128_add(sum, prim.U128.from_u64(star_stored(s.meta_id)))
+        }
+        i += 1u64
+    }
+    sum
+}
+
+priv fn rec_set_star(mut rec: PlayerRec, i: u64, stored: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let s: storage.SlotStack = rec.locks[i]
+    let .Some(id) = star_with_stored(s.meta_id, stored) else { return false }
+    rec.locks[i] = storage.SlotStack { item_hash: s.item_hash, count: s.count, max_stack: s.max_stack, meta_id: id }
+    st_pin(rec.locks[i])
+    rec.dirty = true
+    true
+}
+
+/// Adds EMC. Input stars fill first, the rest goes to the balance.
+pub fn rec_add_emc(mut rec: PlayerRec, amount: prim.U128) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if amount.is_zero() { return }
+    let left: prim.U128 = amount
+    let i: u64 = 0u64
+    while i < IN_SLOTS && !left.is_zero() {
+        let s: storage.SlotStack = rec.locks[i]
+        let cap: u64 = star_capacity(s.item_hash)
+        if !st_is_empty(s) && cap > 0u64 {
+            let have: u64 = star_stored(s.meta_id)
+            if have < cap {
+                let room: u64 = cap - have
+                let put: u64 = if left.hi > 0u64 || left.lo > room { room } else { left.lo }
+                if rec_set_star(mut rec, i, have + put) {
+                    left = prim.U128.sub(left, prim.U128.from_u64(put)) ?? prim.U128.zero()
+                }
+            }
+        }
+        i += 1u64
+    }
+    rec.emc = u128_add(rec.emc, left)
+    rec.dirty = true
+}
+
+/// Spends EMC from the balance, then from input stars. Changes nothing and returns `false` when it is too little.
+pub fn rec_remove_emc(mut rec: PlayerRec, amount: prim.U128) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !u128_ge(rec_available(rec), amount) { return false }
+    if prim.U128.sub(rec.emc, amount) is .Some(rest) {
+        rec.emc = rest
+        rec.dirty = true
+        return true
+    }
+    let before_emc: prim.U128 = rec.emc
+    let before_locks: Vec<storage.SlotStack> = rec.locks.clone()
+    let left: prim.U128 = prim.U128.sub(amount, rec.emc) ?? prim.U128.zero()
+    rec.emc = prim.U128.zero()
+    let i: u64 = 0u64
+    while i < IN_SLOTS && !left.is_zero() {
+        let s: storage.SlotStack = rec.locks[i]
+        if !st_is_empty(s) && star_capacity(s.item_hash) > 0u64 {
+            let have: u64 = star_stored(s.meta_id)
+            let take: u64 = if left.hi > 0u64 || left.lo > have { have } else { left.lo }
+            if take > 0u64 && rec_set_star(mut rec, i, have - take) {
+                left = prim.U128.sub(left, prim.U128.from_u64(take)) ?? prim.U128.zero()
+            }
+        }
+        i += 1u64
+    }
+    if !left.is_zero() {
+        rec.emc = before_emc
+        rec.locks = move before_locks
+        return false
+    }
+    rec.dirty = true
+    true
+}
+
+/// Whether the player knows an item.
+pub fn rec_knows(rec: PlayerRec, item: u64) -> bool { rec.full || rec.known.contains(item) }
+
+/// Teaches an item, or everything for the tome. Returns whether that was new.
+pub fn rec_learn(mut rec: PlayerRec, item: u64) -> bool {
+    if item == pe_hash("tome") {
+        if rec.full { return false }
+        rec.full = true
+        rec.dirty = true
+        return true
+    }
+    if rec.full || rec.known.contains(item) { return false }
+    let _ = rec.known.insert(item)
+    rec.dirty = true
+    true
+}
+
+/// Removes an item, or all knowledge for the tome. `all` lists every valued item, for players with full knowledge.
+pub fn rec_unlearn(mut rec: PlayerRec, item: u64, all: [u64]) -> bool {
+    if item == pe_hash("tome") {
+        let had: bool = rec.full
+        rec.full = false
+        rec.known = Set.new<u64>()
+        rec.dirty = true
+        return had
+    }
+    if rec.full {
+        rec.full = false
+        rec.known = Set.new<u64>()
+        for h in all { let _ = rec.known.insert(h) }
+        rec.dirty = true
+    }
+    if !rec.known.remove(item) { return false }
+    rec.dirty = true
+    true
+}
+
+priv fn rec_key(uuid: (u64, u64)) -> u64 {
+    let (hi, lo): (u64, u64) = uuid
+    pe_hash("player/$hi/$lo")
+}
+
+/// Encodes a record, or `.None` when a held stack cannot be read.
+pub fn rec_encode(rec: PlayerRec) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(REC_VERSION)
+    b.push_byte(if rec.full { 1u8 } else { 0u8 })
+    b.push_u64_le(rec.emc.hi)
+    b.push_u64_le(rec.emc.lo)
+    for s in rec.locks {
+        if !st_encode(mut b, s) { return .None }
+    }
+    b.push_u32_le(rec.known.len().to_u32())
+    for h in rec.known.items_view() { b.push_u64_le(h) }
+    .Some(std.bytes.Bytes.into_vec(move b))
+}
+
+/// Fills `rec` from saved bytes. Returns `false` when they are damaged.
+pub fn rec_decode(mut rec: PlayerRec, raw: [u8]) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let r: Rd = rd_new()
+    if rd_u8(mut r, raw) != REC_VERSION { return false }
+    let full: bool = rd_u8(mut r, raw) != 0u8
+    let hi: u64 = rd_u64(mut r, raw)
+    let lo: u64 = rd_u64(mut r, raw)
+    let locks: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    for _i in 0u64..9u64 { locks.push(st_decode(mut r, raw)) }
+    let n: u64 = rd_u32(mut r, raw).to_u64()
+    if r.bad || n * 8u64 != raw.len() - r.pos { return false }
+    let known: Set<u64> = Set.new<u64>()
+    for _i in 0u64..n { let _ = known.insert(rd_u64(mut r, raw)) }
+    rec.full = full
+    rec.emc = prim.U128.new(hi, lo)
+    rec.locks = move locks
+    rec.known = move known
+    true
+}
+
+/// Loads a player. An unreadable save gives a read-only record, so it is never overwritten.
+pub fn rec_load(player_id: u32) -> Option<PlayerRec> needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(uuid) = marrow.WorldRead.player_uuid(player_id) else { return .None }
+    let rec: PlayerRec = rec_new(player_id, uuid)
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Save.load_blob(rec_key(uuid), mut probe)
+    if n == -1i64 { return .Some(move rec) }
+    let ok: bool = false
+    if n > 0i64 && n < 4000000i64 {
+        let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.Save.load_blob(rec_key(uuid), mut raw.view_of_mut()) == n { ok = rec_decode(mut rec, raw.view_of()) }
+    }
+    if !ok {
+        marrow.Core.log(.Error, "[ProjectE] Could not read the saved knowledge of player $player_id. It is left untouched.")
+        rec.read_only = true
+    }
+    .Some(move rec)
+}
+
+/// Saves a changed record.
+pub fn rec_save(mut rec: PlayerRec) needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    if !rec.dirty || rec.read_only { return }
+    let .Some(raw) = rec_encode(rec) else {
+        marrow.Core.log(.Error, "[ProjectE] Could not read an item in the transmutation table. The last save is kept.")
+        return
+    }
+    if marrow.Save.save_blob(rec_key(rec.uuid), raw.view_of()) { rec.dirty = false }
+}

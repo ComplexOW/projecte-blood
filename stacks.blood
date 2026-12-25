@@ -1,0 +1,221 @@
+namespace projecte_blood
+
+/// Largest component patch kept with a stack held by the mod.
+pub const STACK_META_MAX: u64 = 60000u64
+
+/// An empty stack.
+pub fn st_empty() -> storage.SlotStack { storage.SlotStack.empty() }
+
+/// Whether `s` holds nothing.
+pub fn st_is_empty(s: storage.SlotStack) -> bool { s.item_hash == 0u64 || s.count <= 0i32 }
+
+/// `s` with another count, or an empty stack for zero.
+pub fn st_with_count(s: storage.SlotStack, count: i32) -> storage.SlotStack {
+    if count <= 0i32 { return st_empty() }
+    storage.SlotStack { item_hash: s.item_hash, count: count, max_stack: s.max_stack, meta_id: s.meta_id }
+}
+
+/// Whether two stacks are the same item with the same components.
+pub fn st_same(a: storage.SlotStack, b: storage.SlotStack) -> bool {
+    !st_is_empty(a) && !st_is_empty(b) && a.item_hash == b.item_hash && a.meta_id == b.meta_id
+}
+
+/// Whether two stacks are equal in item, components and count.
+pub fn st_eq(a: storage.SlotStack, b: storage.SlotStack) -> bool {
+    if st_is_empty(a) || st_is_empty(b) { return st_is_empty(a) && st_is_empty(b) }
+    st_same(a, b) && a.count == b.count
+}
+
+/// Converts a stack to the host form.
+pub fn st_to_handle(s: storage.SlotStack) -> marrow.StackHandle {
+    if st_is_empty(s) { return marrow.stack_handle_empty() }
+    marrow.StackHandle {
+        key: resource.key_from_bits(s.item_hash)
+        amount: s.count.to_i64()
+        aux_val: s.meta_id.to_u64()
+    }
+}
+
+/// The stack size limit of an item. Unknown items use 64.
+pub fn item_max_stack(item_hash: u64, meta_id: u32) -> i32 needs { marrow.WorldRead } {
+    if marrow.WorldRead.item_details_for(item_hash, meta_id) is .Some(d) {
+        if d.max_stack >= 1u32 && d.max_stack <= 99u32 { return d.max_stack.to_i32() }
+    }
+    if star_capacity(item_hash) > 0u64 { 1i32 } else { 64i32 }
+}
+
+/// Converts a host stack and looks up its size limit.
+pub fn st_from_handle(h: marrow.StackHandle) -> storage.SlotStack needs { marrow.WorldRead } {
+    if marrow.stack_handle_is_empty(h) || h.amount <= 0i64 { return st_empty() }
+    let meta: u32 = (h.aux_val & 0xFFFF_FFFFu64).to_u32()
+    let n: i32 = if h.amount > 99i64 { 99i32 } else { h.amount.to_i32() }
+    storage.SlotStack { item_hash: h.key.bits, count: n, max_stack: item_max_stack(h.key.bits, meta), meta_id: meta }
+}
+
+/// A plain stack without components.
+pub fn st_plain(item_hash: u64, count: i32) -> storage.SlotStack needs { marrow.WorldRead } {
+    storage.SlotStack { item_hash: item_hash, count: count, max_stack: item_max_stack(item_hash, 0u32), meta_id: 0u32 }
+}
+
+/// Component bytes of `meta_id`. Empty for a plain item, `.None` when they cannot be read.
+pub fn meta_bytes(meta_id: u32) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    if meta_id == 0u32 { return .Some(Vec.new<u8>()) }
+    if meta_id == marrow.META_ID_INVALID { return .None }
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.WorldRead.component_export(meta_id, mut probe)
+    if n <= 0i64 || n.to_u64() > STACK_META_MAX { return .None }
+    let out: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.WorldRead.component_export(meta_id, mut out.view_of_mut()) != n { return .None }
+    .Some(move out)
+}
+
+/// Interns component bytes on the server.
+pub fn meta_from_bytes(raw: [u8]) -> Option<u32> needs { marrow.WorldWrite } {
+    if raw.len() == 0u64 || component.is_empty_canonical_patch(raw) { return .Some(0u32) }
+    let id: u32 = marrow.WorldWrite.component_merge(0u32, raw)
+    if id == marrow.META_ID_INVALID { .None } else { .Some(id) }
+}
+
+/// Keeps the components of a stack alive while the mod holds it outside a player slot.
+pub fn st_pin(s: storage.SlotStack) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if st_is_empty(s) || s.meta_id == 0u32 { return }
+    if meta_bytes(s.meta_id) is .Some(raw) {
+        if raw.len() > 0u64 { let _ = marrow.WorldWrite.component_intern(s.meta_id, raw.view_of()) }
+    }
+}
+
+/// Bounded reader over untrusted bytes. Reads after the end set `bad` and return zero.
+pub struct Rd {
+    /// Next byte to read.
+    pub pos: u64
+    /// Set by the first read past the end.
+    pub bad: bool
+}
+
+/// A reader at the start of its input.
+pub fn rd_new() -> Rd { Rd { pos: 0u64, bad: false } }
+
+priv fn rd_take(mut r: Rd, raw: [u8], n: u64) -> Option<u64> {
+    if r.bad || n > raw.len() || r.pos > raw.len() - n {
+        r.bad = true
+        return .None
+    }
+    let at: u64 = r.pos
+    r.pos += n
+    .Some(at)
+}
+
+/// Reads one byte.
+pub fn rd_u8(mut r: Rd, raw: [u8]) -> u8 {
+    let .Some(at) = rd_take(mut r, raw, 1u64) else { return 0u8 }
+    raw[at]
+}
+
+/// Reads a little endian `u16`.
+pub fn rd_u16(mut r: Rd, raw: [u8]) -> u16 {
+    let .Some(at) = rd_take(mut r, raw, 2u64) else { return 0u16 }
+    raw[at].to_u16() | (raw[at + 1u64].to_u16() << 8u16)
+}
+
+/// Reads a little endian `u32`.
+pub fn rd_u32(mut r: Rd, raw: [u8]) -> u32 {
+    let .Some(at) = rd_take(mut r, raw, 4u64) else { return 0u32 }
+    wire.get_u32_le(raw, at)
+}
+
+/// Reads a little endian `u64`.
+pub fn rd_u64(mut r: Rd, raw: [u8]) -> u64 {
+    let .Some(at) = rd_take(mut r, raw, 8u64) else { return 0u64 }
+    wire.get_u64_le(raw, at)
+}
+
+/// Reads `n` bytes.
+pub fn rd_bytes(mut r: Rd, raw: [u8], n: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new<u8>()
+    let .Some(at) = rd_take(mut r, raw, n) else { return out }
+    let i: u64 = 0u64
+    while i < n {
+        out.push(raw[at + i])
+        i += 1u64
+    }
+    out
+}
+
+/// Appends one stack with its component bytes. Returns `false` and writes nothing if they cannot be read.
+pub fn st_encode(mut b: std.bytes.Bytes, s: storage.SlotStack) -> bool needs { marrow.WorldRead } {
+    if st_is_empty(s) {
+        b.push_u64_le(0u64)
+        return true
+    }
+    let .Some(meta) = meta_bytes(s.meta_id) else { return false }
+    b.push_u64_le(s.item_hash)
+    b.push_u32_le(s.count.to_u32())
+    b.push_u32_le(meta.len().to_u32())
+    b.push_bytes(meta.view_of())
+    true
+}
+
+/// Reads one stack written by `st_encode`.
+pub fn st_decode(mut r: Rd, raw: [u8]) -> storage.SlotStack needs { marrow.WorldRead, marrow.WorldWrite } {
+    let item: u64 = rd_u64(mut r, raw)
+    if item == 0u64 || r.bad { return st_empty() }
+    let count: u32 = rd_u32(mut r, raw)
+    let len: u64 = rd_u32(mut r, raw).to_u64()
+    if len > STACK_META_MAX || count == 0u32 || count > 1000000u32 {
+        r.bad = true
+        return st_empty()
+    }
+    let meta: Vec<u8> = rd_bytes(mut r, raw, len)
+    if r.bad { return st_empty() }
+    let .Some(id) = meta_from_bytes(meta.view_of()) else {
+        r.bad = true
+        return st_empty()
+    }
+    let s: storage.SlotStack = storage.SlotStack {
+        item_hash: item, count: count.to_i32(), max_stack: item_max_stack(item, id), meta_id: id,
+    }
+    st_pin(s)
+    s
+}
+
+/// Drops a stack at chest height in front of a player. Returns `false` if the host refused it.
+pub fn drop_at_player(player_id: u32, s: storage.SlotStack) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if st_is_empty(s) { return true }
+    let dim: i32 = marrow.WorldRead.player_dim(player_id)
+    let p: marrow.Vec3d = marrow.WorldRead.player_pos(player_id)
+    let vx: f64 = 0.0f64
+    let vz: f64 = 0.0f64
+    if marrow.WorldRead.player_pose(player_id) is .Some((_, yaw, _)) {
+        let a: f64 = yaw.to_f64() * 0.017453292519943295f64
+        vx = 0.0f64 - std.f64.sin(a) * 0.3f64
+        vz = std.f64.cos(a) * 0.3f64
+    }
+    let at: marrow.Vec3d = marrow.Vec3d { x: p.x, y: p.y + 1.3f64, z: p.z }
+    marrow.WorldWrite.drop_item_ex(dim, at, marrow.Vec3d { x: vx, y: 0.1f64, z: vz }, st_to_handle(s), 40i32)
+}
+
+/// Puts a stack into slots 0 to 35 of a player inventory held in `inv` and returns what does not fit.
+pub fn inv_insert(mut inv: Vec<storage.SlotStack>, s: storage.SlotStack) -> storage.SlotStack {
+    let left: i32 = if st_is_empty(s) { 0i32 } else { s.count }
+    let cap: i32 = if s.max_stack > 0i32 { s.max_stack } else { 64i32 }
+    let i: u64 = 0u64
+    while i < 36u64 && i < inv.len() && left > 0i32 {
+        if st_same(inv[i], s) && inv[i].count < cap {
+            let room: i32 = cap - inv[i].count
+            let put: i32 = if room < left { room } else { left }
+            inv[i] = st_with_count(inv[i], inv[i].count + put)
+            left -= put
+        }
+        i += 1u64
+    }
+    i = 0u64
+    while i < 36u64 && i < inv.len() && left > 0i32 {
+        if st_is_empty(inv[i]) {
+            let put: i32 = if cap < left { cap } else { left }
+            inv[i] = st_with_count(s, put)
+            left -= put
+        }
+        i += 1u64
+    }
+    st_with_count(s, left)
+}

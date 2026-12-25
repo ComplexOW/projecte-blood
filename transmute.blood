@@ -1,0 +1,266 @@
+namespace projecte_blood
+
+/// Menu slots of the transmutation table before the player slots.
+pub const TR_SLOTS: u64 = 27u64
+/// Slot that burns items into EMC.
+pub const TR_CONSUME: u64 = 9u64
+/// Slot that makes the player forget an item.
+pub const TR_UNLEARN: u64 = 10u64
+/// First of twelve matter outputs. Four fuel outputs follow.
+pub const TR_OUT: u64 = 11u64
+priv const TAG_INPUT: u64 = 0x5045_0001u64
+priv const TAG_LOCK: u64 = 0x5045_0002u64
+
+/// Adds the 27 table slots. Outputs and the burn slot are virtual and stay empty in the menu.
+pub fn transmute_layout(mut cs: storage.ContainerSession) {
+    let xs: [i16; 27] = [43i16, 34i16, 52i16, 16i16, 70i16, 34i16, 52i16, 43i16, 158i16, 107i16, 89i16,
+        158i16, 176i16, 193i16, 199i16, 193i16, 176i16, 158i16, 140i16, 123i16, 116i16, 123i16, 140i16,
+        158i16, 177i16, 158i16, 139i16]
+    let ys: [i16; 27] = [23i16, 41i16, 41i16, 50i16, 50i16, 59i16, 59i16, 77i16, 50i16, 97i16, 97i16,
+        9i16, 13i16, 30i16, 50i16, 70i16, 87i16, 91i16, 87i16, 70i16, 50i16, 30i16, 13i16,
+        31i16, 50i16, 69i16, 50i16]
+    for i in 0u64..27u64 {
+        if i < 8u64 {
+            let _ = cs.add_slot(.MachineInput, 1u8, xs[i], ys[i], 1i32, TAG_INPUT)
+        } else if i == LOCK_SLOT {
+            let _ = cs.add_slot(.MachineInput, 2u8, xs[i], ys[i], 1i32, TAG_LOCK)
+        } else if i == TR_UNLEARN {
+            let _ = cs.add_slot(.MachineInput, 3u8, xs[i], ys[i], 1i32, 0u64)
+        } else {
+            let _ = cs.add_slot(.MachineOutput, 4u8, xs[i], ys[i], 0i32, 0u64)
+        }
+    }
+    for g in 1u8..=3u8 {
+        cs.add_rule(g, GROUP_HOTBAR, 1u8, true)
+        cs.add_rule(g, GROUP_MAIN, 2u8, true)
+    }
+}
+
+/// Copies the stored inputs and lock into the menu.
+pub fn transmute_load(mut s: Session, rec: PlayerRec) {
+    for i in 0u64..9u64 { s.cs.slots[i] = rec.locks[i] }
+}
+
+/// The numbers the table screen shows: available EMC.
+pub fn transmute_data(rec: PlayerRec) -> Vec<u64> needs { marrow.WorldRead } {
+    let a: prim.U128 = rec_available(rec)
+    let v: Vec<u64> = Vec.new<u64>()
+    v.push(a.hi)
+    v.push(a.lo)
+    v
+}
+
+/// Sends the full list of known items.
+pub fn send_knowledge(player_id: u32, rec: PlayerRec, emc: EmcTable) needs { marrow.Net } {
+    let rows: Vec<(u64, u64, bool)> = Vec.new<(u64, u64, bool)>()
+    if rec.full {
+        for h in emc_items(emc) { rows.push((h, emc_base(emc, h), emc_is_fuel(emc, h))) }
+    } else {
+        for h in rec.known.items_view() {
+            let v: u64 = emc_base(emc, h)
+            if v > 0u64 { rows.push((h, v, emc_is_fuel(emc, h))) }
+        }
+    }
+    let at: u64 = 0u64
+    let first: bool = true
+    while first || at < rows.len() {
+        let part: Vec<(u64, u64, bool)> = Vec.new<(u64, u64, bool)>()
+        while at < rows.len() && part.len() < KNOW_CHUNK {
+            part.push(rows[at])
+            at += 1u64
+        }
+        send_s2c(player_id, .Know { first: first, items: move part })
+        first = false
+    }
+}
+
+/// EMC gained by burning one item.
+pub fn sell_value(emc: EmcTable, s: storage.SlotStack) -> u64 needs { marrow.WorldRead } {
+    if st_is_empty(s) { return 0u64 }
+    emc_sell_value(emc_value(emc, s.item_hash, s.meta_id))
+}
+
+priv struct TrCtx {
+    pub creative: bool
+    pub know_changed: bool
+}
+
+priv fn tr_learn(mut rec: PlayerRec, mut cx: TrCtx, pid: u32, item: u64) needs { marrow.Net } {
+    if rec_learn(mut rec, item) {
+        cx.know_changed = true
+        send_s2c(pid, .Learn { learned: true })
+    }
+}
+
+/// Burns `n` items of a stack. Returns whether the item was accepted.
+priv fn tr_burn(mut rec: PlayerRec, mut cx: TrCtx, emc: EmcTable, pid: u32, s: storage.SlotStack, n: i32) -> bool needs {
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+} {
+    let tome: bool = s.item_hash == pe_hash("tome")
+    let v: u64 = sell_value(emc, s)
+    if n <= 0i32 || (v == 0u64 && !tome) { return false }
+    tr_learn(mut rec, mut cx, pid, s.item_hash)
+    rec_add_emc(mut rec, prim.U128.mul_u64(v, n.to_u64()))
+    true
+}
+
+/// Creates up to `want` of a known item and takes their price. Returns how many were paid for.
+priv fn tr_buy(mut rec: PlayerRec, emc: EmcTable, item: u64, want: i32) -> i32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let v: u64 = emc_base(emc, item)
+    if v == 0u64 || want <= 0i32 || !rec_knows(rec, item) { return 0i32 }
+    let have: prim.U128 = rec_available(rec)
+    let n: i32 = want
+    if prim.U128.div_rem_u64(have, v) is .Some((q, _)) {
+        if q.hi == 0u64 && q.lo < want.to_u64() { n = q.lo.to_i32() }
+    }
+    if n <= 0i32 { return 0i32 }
+    if !rec_remove_emc(mut rec, prim.U128.mul_u64(v, n.to_u64())) { return 0i32 }
+    n
+}
+
+priv fn tr_output(mut s: Session, mut rec: PlayerRec, emc: EmcTable, action: storage.SlotAction, param: i32, item: u64, creative: bool) needs {
+    marrow.WorldRead, marrow.WorldWrite
+} {
+    if emc_base(emc, item) == 0u64 || !rec_knows(rec, item) { return }
+    let one: storage.SlotStack = st_plain(item, 1i32)
+    let max: i32 = one.max_stack
+    match action {
+        .PickupLeft | .PickupRight => {
+            let car: storage.SlotStack = s.cs.carried
+            if st_is_empty(car) {
+                if tr_buy(mut rec, emc, item, 1i32) == 1i32 { s.cs.carried = one }
+            } else if st_same(car, one) && car.count < max {
+                if tr_buy(mut rec, emc, item, 1i32) == 1i32 { s.cs.carried = st_with_count(car, car.count + 1i32) }
+            }
+        },
+        .QuickMove => {
+            let inv: Vec<storage.SlotStack> = session_inventory(s)
+            let rest: storage.SlotStack = inv_insert(mut inv, st_with_count(one, max))
+            let fits: i32 = if st_is_empty(rest) { max } else { max - rest.count }
+            let n: i32 = tr_buy(mut rec, emc, item, fits)
+            if n > 0i32 {
+                let real: Vec<storage.SlotStack> = session_inventory(s)
+                let _ = inv_insert(mut real, st_with_count(one, n))
+                session_set_inventory(mut s, real.view_of())
+            }
+        },
+        .SwapHotbar => {
+            let at: u64 = if param == 40i32 { s.own + 36u64 } else if param >= 0i32 && param <= 8i32 {
+                s.own + 27u64 + param.to_u64()
+            } else { return }
+            if st_is_empty(s.cs.slots[at]) && tr_buy(mut rec, emc, item, 1i32) == 1i32 { s.cs.slots[at] = one }
+        },
+        .ThrowOne | .ThrowAll => {
+            if st_is_empty(s.cs.carried) && tr_buy(mut rec, emc, item, 1i32) == 1i32 { s.cs.dropped_items.push(one) }
+        },
+        .CloneCreative => {
+            if creative && st_is_empty(s.cs.carried) { s.cs.carried = st_with_count(one, max) }
+        },
+        _ => {},
+    }
+}
+
+priv fn tr_tag(mut s: Session, emc: EmcTable, st: storage.SlotStack) {
+    if st_is_empty(st) { return }
+    let star: bool = star_capacity(st.item_hash) > 0u64
+    if star { s.cs.add_item_tag(st.item_hash, TAG_INPUT) }
+    if star || emc_base(emc, st.item_hash) > 0u64 { s.cs.add_item_tag(st.item_hash, TAG_LOCK) }
+}
+
+/// Applies what a newly placed input, lock or unlearn item does.
+priv fn tr_after(mut s: Session, mut rec: PlayerRec, mut cx: TrCtx, emc: EmcTable, before: [storage.SlotStack]) needs {
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+} {
+    for i in 0u64..9u64 {
+        let now: storage.SlotStack = s.cs.slots[i]
+        rec.locks[i] = now
+        if st_eq(before[i], now) { continue }
+        rec.dirty = true
+        st_pin(now)
+        if st_is_empty(now) { continue }
+        if emc_value(emc, now.item_hash, now.meta_id) > 0u64 { tr_learn(mut rec, mut cx, s.player_id, now.item_hash) }
+        let cap: u64 = star_capacity(now.item_hash)
+        if cap == 0u64 { continue }
+        let have: u64 = star_stored(now.meta_id)
+        if i == LOCK_SLOT {
+            if have > 0u64 {
+                if star_with_stored(now.meta_id, 0u64) is .Some(id) {
+                    now.meta_id = id
+                    rec.locks[i] = now
+                    st_pin(now)
+                    rec_add_emc(mut rec, prim.U128.from_u64(have))
+                }
+            }
+        } else if have < cap && !rec.emc.is_zero() {
+            let room: u64 = cap - have
+            let put: u64 = if rec.emc.hi > 0u64 || rec.emc.lo > room { room } else { rec.emc.lo }
+            if star_with_stored(now.meta_id, have + put) is .Some(id) {
+                now.meta_id = id
+                rec.locks[i] = now
+                st_pin(now)
+                rec.emc = prim.U128.sub(rec.emc, prim.U128.from_u64(put)) ?? prim.U128.zero()
+            }
+        }
+    }
+    let u: storage.SlotStack = s.cs.slots[TR_UNLEARN]
+    if !st_eq(before[TR_UNLEARN], u) {
+        st_pin(u)
+        if !st_is_empty(u) {
+            let all: Vec<u64> = if rec.full { emc_items(emc) } else { Vec.new<u64>() }
+            if rec_unlearn(mut rec, u.item_hash, all.view_of()) {
+                cx.know_changed = true
+                send_s2c(s.player_id, .Learn { learned: false })
+            }
+        }
+    }
+    transmute_load(mut s, rec)
+}
+
+/// Handles one click in the table. Player slots must be fresh. Returns whether knowledge changed.
+pub fn transmute_click(mut s: Session, mut rec: PlayerRec, emc: EmcTable, slot: i32, action: storage.SlotAction, param: i32, item: u64, creative: bool) -> bool needs {
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+} {
+    let cx: TrCtx = TrCtx { creative: creative, know_changed: false }
+    let before: Vec<storage.SlotStack> = s.cs.slots.clone()
+    let at: u64 = if slot < 0i32 { std.u64.MAX } else { slot.to_u64() }
+    if at >= TR_OUT && at < TR_SLOTS {
+        tr_output(mut s, mut rec, emc, action, param, item, creative)
+        transmute_load(mut s, rec)
+        return false
+    }
+    if at == TR_CONSUME {
+        let car: storage.SlotStack = s.cs.carried
+        let n: i32 = if action == .PickupLeft { car.count } else if action == .PickupRight { 1i32 } else { 0i32 }
+        if !st_is_empty(car) && tr_burn(mut rec, mut cx, emc, s.player_id, car, n) {
+            s.cs.carried = st_with_count(car, car.count - n)
+        }
+        transmute_load(mut s, rec)
+        return cx.know_changed
+    }
+    if action == .QuickMove && at >= s.own && at < s.cs.slots.len() {
+        let st: storage.SlotStack = s.cs.slots[at]
+        if st_is_empty(st) { return false }
+        if star_capacity(st.item_hash) > 0u64 {
+            for i in 0u64..IN_SLOTS {
+                if st_is_empty(s.cs.slots[i]) {
+                    s.cs.slots[i] = st_with_count(st, 1i32)
+                    s.cs.slots[at] = st_with_count(st, st.count - 1i32)
+                    tr_after(mut s, mut rec, mut cx, emc, before.view_of())
+                    return cx.know_changed
+                }
+            }
+        }
+        if tr_burn(mut rec, mut cx, emc, s.player_id, st, st.count) { s.cs.slots[at] = st_empty() }
+        transmute_load(mut s, rec)
+        return cx.know_changed
+    }
+    s.cs.item_tags.clear()
+    tr_tag(mut s, emc, s.cs.carried)
+    if action == .SwapHotbar && at < s.own {
+        let from: u64 = if param == 40i32 { s.own + 36u64 } else if param >= 0i32 && param <= 8i32 { s.own + 27u64 + param.to_u64() } else { return false }
+        tr_tag(mut s, emc, s.cs.slots[from])
+    }
+    session_click(mut s, slot, action, param, creative)
+    tr_after(mut s, mut rec, mut cx, emc, before.view_of())
+    cx.know_changed
+}

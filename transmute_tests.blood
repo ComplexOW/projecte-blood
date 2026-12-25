@@ -1,0 +1,222 @@
+namespace projecte_blood
+
+priv fn sim_player(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let _ = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    let v: marrow.PlayerVitals = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.max_health = 20.0f32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(sim, 1u32, .Some(v))
+}
+
+priv fn open_tablet(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let ev: marrow.EventContext = marrow.event_context_empty()
+    ev.player_id = 1u32
+    ev.face = 255u8
+    ev.item_hash = pe_hash("transmutation_tablet")
+    marrow.sim_set_event_context(sim, ev)
+    on_item_action()
+}
+
+priv fn click(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, sid: u32, slot: i32, action: u8, item: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let raw: Vec<u8> = encode_c2s(.Click { sid: sid, slot: slot, action: action, param: 0i32, item: item })
+    marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+    on_net_c2s()
+}
+
+priv fn give(slot: u16, item: u64, n: i32, meta: u32) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.set_player_slot(1u32, slot, st_to_handle(storage.SlotStack { item_hash: item, count: n, max_stack: 64i32, meta_id: meta }))
+}
+
+priv fn balance() -> u64 needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return 0u64 }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if s[0u64].players.is_empty() { return 0u64 }
+    s[0u64].players[0u64].emc.lo
+}
+
+priv fn hotbar(k: i32) -> i32 { 27i32 + 27i32 + k }
+
+test "burn_learn_buy_and_refuse" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let dia: u64 = mc_hash("diamond")
+    let dirt: u64 = mc_hash("dirt")
+    let v: u64 = emc_base(emc_table_new(), dia)
+    assert v == 8192u64
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(1u16, dia, 3i32, 0u32)
+        open_tablet(sim)
+        assert marrow.Ui.gui_screen_open()
+        assert marrow.Ui.gui_screen_id() == SCREEN_ID.to_u32()
+
+        // Wrong session, unknown output and out of range slots change nothing.
+        click(sim, 99u32, hotbar(1i32), 2u8, 0u64)
+        click(sim, 1u32, 11i32, 0u8, dia)
+        click(sim, 1u32, 500i32, 0u8, dia)
+        assert balance() == 0u64
+        assert marrow.WorldRead.player_slot_get(1u32, 1u16).amount == 3i64
+
+        // Shift click burns the whole stack.
+        click(sim, 1u32, hotbar(1i32), 2u8, 0u64)
+        assert balance() == 3u64 * v
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 1u16))
+
+        // Two single clicks stack on the cursor. An unknown item stays locked.
+        click(sim, 1u32, 11i32, 0u8, dia)
+        click(sim, 1u32, 11i32, 0u8, dia)
+        click(sim, 1u32, 12i32, 0u8, dirt)
+        assert balance() == v
+        // Put the cursor in slot 0.
+        click(sim, 1u32, hotbar(0i32), 0u8, 0u64)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 2i64
+
+        // Shift click makes only what is affordable.
+        click(sim, 1u32, 11i32, 2u8, dia)
+        assert balance() == 0u64
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 3i64
+        click(sim, 1u32, 11i32, 2u8, dia)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 3i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "stars_fill_from_balance_and_lock_drains" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let dia: u64 = mc_hash("diamond")
+    let ein: u64 = pe_hash("klein_star_ein")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, ein, 1i32, 0u32)
+        give(1u16, dia, 10i32, 0u32)
+        open_tablet(sim)
+        click(sim, 1u32, hotbar(1i32), 2u8, 0u64)
+        assert balance() == 81920u64
+        // Shift click puts the star in the first input and fills it.
+        click(sim, 1u32, hotbar(0i32), 2u8, 0u64)
+        assert balance() == 31920u64
+        // Buying past the balance draws on the star.
+        click(sim, 1u32, 11i32, 2u8, dia)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 10i64
+        assert balance() == 0u64
+        click(sim, 1u32, hotbar(0i32), 2u8, 0u64)
+        assert balance() == 31920u64
+        // Take the full star out and lock it: all of it returns to the balance.
+        click(sim, 1u32, 0i32, 0u8, 0u64)
+        click(sim, 1u32, 8i32, 0u8, 0u64)
+        assert balance() == 81920u64
+        // Plain items do not fit an input.
+        click(sim, 1u32, 11i32, 0u8, dia)
+        click(sim, 1u32, 1i32, 0u8, 0u64)
+        let raw: Vec<u8> = encode_c2s(.Close { sid: 1u32 })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+        on_net_c2s()
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 1i64
+        assert balance() == 81920u64 - 8192u64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "unlearn_returns_item_and_record_survives_rejoin" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let dia: u64 = mc_hash("diamond")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, dia, 4i32, 0u32)
+        open_tablet(sim)
+        click(sim, 1u32, hotbar(0i32), 2u8, 0u64)
+        let ev: marrow.EventContext = marrow.event_context_empty()
+        ev.player_id = 1u32
+        marrow.sim_set_event_context(sim, ev)
+        on_player_leave()
+        on_world_load()
+        open_tablet(sim)
+        assert balance() == 32768u64
+        click(sim, 2u32, 11i32, 0u8, dia)
+        click(sim, 2u32, 10i32, 0u8, 0u64)
+        assert balance() == 24576u64
+        click(sim, 2u32, 11i32, 0u8, dia)
+        assert balance() == 24576u64
+        let raw: Vec<u8> = encode_c2s(.Close { sid: 2u32 })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+        on_net_c2s()
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 1i64
+    }
+    marrow.sim_close(move sim)
+}
+
+priv fn client_lists(dia: u64) -> bool needs { marrow.Core, marrow.Assets } {
+    let .Some(lease) = claim_client() else { return false }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    let ok: bool = c[0u64].outputs[0u64] == dia && client_emc(c[0u64]).lo == 16384u64
+    c[0u64].search = "dirt"
+    refresh_outputs(mut c[0u64])
+    ok = ok && c[0u64].outputs[0u64] == 0u64
+    c[0u64].search = "@mine dia"
+    refresh_outputs(mut c[0u64])
+    ok = ok && c[0u64].outputs[0u64] == dia
+    c[0u64].search = ""
+    c[0u64].stale = true
+    ok
+}
+
+priv fn sent_click(dia: u64) -> bool needs { marrow.Net } {
+    let buf: [u8; 512] = [0u8; 512]
+    let .Some((_, n)) = marrow.Net.recv(chan_c2s(), mut buf) else { return false }
+    let want: Vec<u8> = encode_c2s(.Click { sid: 1u32, slot: 11i32, action: 0u8, param: 0i32, item: dia })
+    std.bytes.eq(buf[0u64..n.to_u64()], want.view_of())
+}
+
+test "client_draws_and_lists_outputs" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| { st.loopback = true })
+    let dia: u64 = mc_hash("diamond")
+    marrow.sim_set_registry_ids(sim, mc_hash("item"), ["minecraft:diamond", "minecraft:dirt", "minecraft:coal"])
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, dia, 2i32, 0u32)
+        open_tablet(sim)
+        click(sim, 1u32, hotbar(0i32), 2u8, 0u64)
+        on_client_tick()
+        on_net_s2c()
+        on_hud_2d()
+        assert client_lists(dia)
+        marrow.sim_set_slot_action(sim, "projecte.slot.11", .PickupAll)
+        on_hud_2d()
+        assert sent_click(dia)
+    }
+    marrow.sim_close(move sim)
+}
+
+test "protocol_round_trip_and_garbage" {
+    let raw: Vec<u8> = encode_c2s(.Click { sid: 7u32, slot: -999i32, action: 1u8, param: 40i32, item: 5u64 })
+    if decode_c2s(raw.view_of()) is .Some(p) {
+        match p {
+            .Click { sid, slot, action, param, item } => {
+                assert sid == 7u32 && slot == -999i32 && action == 1u8 && param == 40i32 && item == 5u64
+            },
+            _ => { assert false },
+        }
+    } else { assert false }
+    let cut: u64 = 0u64
+    while cut < raw.len() {
+        assert decode_c2s(raw.view_of()[0u64..cut]).is_none()
+        cut += 1u64
+    }
+    raw.push(0u8)
+    assert decode_c2s(raw.view_of()).is_none()
+    assert decode_c2s([9u8, 1u8, 2u8]).is_none()
+    let k: Vec<u8> = encode_s2c(.Know { first: true, items: [(1u64, 2u64, true)] })
+    assert decode_s2c(k.view_of()).is_some()
+    assert decode_s2c(k.view_of()[0u64..5u64]).is_none()
+}

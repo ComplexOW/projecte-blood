@@ -1,0 +1,260 @@
+namespace projecte_blood
+
+priv const INK: u32 = 0x4040_40FFu32
+priv const WHITE: u32 = 0xFFFF_FFFFu32
+
+priv fn inside(mx: f32, my: f32, r: marrow.Rect) -> bool {
+    mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h
+}
+
+priv fn fill(r: marrow.Rect, rgba: u32) needs { marrow.Ui } {
+    marrow.Ui.surface(r, marrow.SurfaceStyle {
+        mode: marrow.SURF_SOLID_RECT, rgba0: rgba, rgba1: rgba, radius_px: 0u8, border_half_px: 0u8,
+        uv: (0u16, 0u16, 0u16, 0u16), aux: (0u8, 0u8, 0u8, 0u8), flags: 0u8,
+    })
+}
+
+/// Draws part of an upstream GUI sheet. `name` is a file in `textures/gui`.
+pub fn sheet(name: str, u: f32, v: f32, dst: marrow.Rect) -> bool needs { marrow.Ui } {
+    let src: marrow.Rect = marrow.rect(u, v, dst.w, dst.h)
+    marrow.Ui.sprite(prim.id_hash_full("assets/projecte/textures/gui/${name}.png"), src, dst, WHITE)
+}
+
+/// Panel size of a menu.
+pub fn panel_size(kind: u8, extra: u8) -> (f32, f32) {
+    let _ = extra
+    if kind == KIND_TRANSMUTE { return (228.0f32, 196.0f32) }
+    (176.0f32, 166.0f32)
+}
+
+priv fn wire_action(a: marrow.SlotAction) -> Option<(u8, i32)> {
+    match a {
+        .PickupAll | .PlaceAll => .Some((0u8, 0i32)),
+        .PickupHalf | .PlaceOne => .Some((1u8, 0i32)),
+        .QuickMove => .Some((2u8, 0i32)),
+        .HotbarSwap { bar_slot } => .Some((3u8, bar_slot.to_i32())),
+        .Clone => .Some((4u8, 0i32)),
+        .Drop { full_stack } => .Some((if full_stack { 6u8 } else { 5u8 }, 0i32)),
+        .PickupAllMatching => .Some((7u8, 0i32)),
+        _ => .None,
+    }
+}
+
+/// Draws the open menu and queues what the player did.
+pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead } {
+    let (vw, vh): (f32, f32) = marrow.Ui.viewport()
+    let (w, h): (f32, f32) = panel_size(c.kind, c.extra)
+    let ox: f32 = kit_vanilla.snap_px((vw - w) * 0.5f32)
+    let oy: f32 = kit_vanilla.snap_px((vh - h) * 0.5f32)
+    let panel: marrow.Rect = marrow.rect(ox, oy, w, h)
+    let (mx, my): (f32, f32) = marrow.Input.mouse_pos()
+    fill(marrow.rect(0.0f32, 0.0f32, vw, vh), 0x1010_10B0u32)
+    marrow.Ui.capture_mouse()
+    marrow.Ui.r#region("projecte.menu", panel, true)
+    marrow.Ui.set_screen_menu_meta(0u32, wire_view(c, c.carried))
+    if c.kind == KIND_TRANSMUTE { draw_transmute(mut c, ox, oy) }
+
+    let buttons: u32 = marrow.Input.mouse_buttons()
+    let carrying: bool = c.carried.item != 0u64
+    let hover: Option<u64> = .None
+    let hover_w: WireStack = wire_empty()
+    let acted: bool = false
+    let dragged: bool = false
+    let i: u64 = 0u64
+    while i < c.slots.len() {
+        let d: storage.SlotDef = c.cs.defs[i]
+        if d.x < 0i16 {
+            i += 1u64
+            continue
+        }
+        let shown: WireStack = slot_shown(c, i)
+        let r: marrow.Rect = marrow.rect(ox + d.x.to_f32() - 1.0f32, oy + d.y.to_f32() - 1.0f32, 18.0f32, 18.0f32)
+        let fl: u8 = marrow.SLOT_FLAG_NO_FRAME
+        if i >= c.own { fl = fl | marrow.SLOT_FLAG_PLAYER_INV } else if d.kind == .MachineOutput { fl = fl | marrow.SLOT_FLAG_OUTPUT }
+        let act: marrow.SlotAction = marrow.Ui.slot_ex("projecte.slot.$i", wire_view(c, shown), r, fl)
+        if inside(mx, my, r) {
+            hover = .Some(i)
+            hover_w = shown
+            if carrying && (buttons & 3u32) != 0u32 && i >= c.own && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
+        }
+        if act is .QuickCraft { drag_mode, slot_count: _ } {
+            if !dragged && c.drag.len() > 0u64 {
+                dragged = true
+                acted = true
+                let mode: u8 = if drag_mode == 2u8 { 1u8 } else if drag_mode == 3u8 { 2u8 } else { 0u8 }
+                c.out.push(.Drag { sid: c.sid, mode: mode, slots: c.drag.clone() })
+            }
+        } else if wire_action(act) is .Some((a, param)) {
+            acted = true
+            c.out.push(.Click { sid: c.sid, slot: i.to_i32(), action: a, param: param, item: shown.item })
+        }
+        i += 1u64
+    }
+    if (buttons & 3u32) == 0u32 { c.drag.clear() }
+
+    let f: bool = marrow.Input.key_down(marrow.KEY_F)
+    let f_edge: bool = f && (c.prev_keys & 4u32) == 0u32
+    c.prev_keys = (c.prev_keys & 0xFFFF_FFFBu32) | (if f { 4u32 } else { 0u32 })
+    if f_edge && !acted && !c.typing {
+        if hover is .Some(at) { c.out.push(.Click { sid: c.sid, slot: at.to_i32(), action: 3u8, param: 40i32, item: hover_w.item }) }
+    }
+    let edge: u32 = buttons & (c.prev_buttons ^ 0xFFFF_FFFFu32)
+    c.prev_buttons = buttons
+    if carrying && !inside(mx, my, panel) && (edge & 3u32) != 0u32 {
+        c.out.push(.Click { sid: c.sid, slot: storage.CONTAINER_SLOT_OUTSIDE, action: if (edge & 1u32) != 0u32 { 0u8 } else { 1u8 }, param: 0i32, item: 0u64 })
+    }
+    if carrying {
+        marrow.Ui.push_layer(.Drag)
+        marrow.Ui.item("projecte.carried", wire_view(c, c.carried), marrow.rect(std.f32.floor(mx - 8.0f32), std.f32.floor(my - 8.0f32), 16.0f32, 16.0f32))
+        marrow.Ui.pop_layer()
+    } else if hover_w.item != 0u64 {
+        let mid: u32 = client_meta(c, hover_w)
+        let lines: Vec<str> = emc_lines(c, hover_w.item, mid, hover_w.count)
+        let _ = kit_vanilla.mc_item_tooltip_sdk("projecte.tip", hover_w.item, mid, lines.view_of(), "")
+    }
+}
+
+/// Stack drawn in a slot. Table outputs come from the client's own list.
+pub fn slot_shown(c: ClientState, i: u64) -> WireStack {
+    if c.kind == KIND_TRANSMUTE && i >= TR_OUT && i < TR_SLOTS {
+        let w: WireStack = wire_empty()
+        w.item = c.outputs[i - TR_OUT]
+        if w.item != 0u64 { w.count = 1u32 }
+        return w
+    }
+    c.slots[i]
+}
+
+/// EMC lines for an item tooltip.
+pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.WorldRead } {
+    let out: Vec<str> = Vec.new<str>()
+    let v: u64 = emc_value(c.emc, item, meta_id)
+    if v > 0u64 {
+        let one: str = emc_format(prim.U128.from_u64(v))
+        out.push("§e${tr1("emc.projecte.tooltip", "EMC: %s", "§f$one")}")
+        if count > 1u32 {
+            let all: str = emc_format(prim.U128.mul_u64(v, count.to_u64()))
+            out.push("§e${tr1("emc.projecte.tooltip.stack", "Stack EMC: %s", "§f$all")}")
+        }
+    }
+    if star_capacity(item) > 0u64 {
+        let have: str = emc_format(prim.U128.from_u64(star_stored(meta_id)))
+        out.push("§e${tr1("emc.projecte.stored", "Stored EMC: %s", "§f$have")}")
+    }
+    if item == pe_hash("tome") { out.push("§7${tr("tooltip.projecte.tome", "Unlocks all transmutation knowledge when learned")}") }
+    out
+}
+
+/// Recomputes the outputs for the current search, page, lock and balance.
+pub fn refresh_outputs(mut c: ClientState) needs { marrow.Assets } {
+    c.stale = false
+    c.outputs = [0u64; 16]
+    c.more = false
+    let have: prim.U128 = client_emc(c)
+    let limit: u64 = if have.hi > 0u64 { std.u64.MAX } else { have.lo }
+    let lock: u64 = if c.slots.len() > LOCK_SLOT { c.slots[LOCK_SLOT].item } else { 0u64 }
+    let lock_v: u64 = if lock != 0u64 { emc_base(c.emc, lock) } else { 0u64 }
+    let matter: u64 = 0u64
+    let fuel: u64 = 0u64
+    let pinned: bool = false
+    if lock_v > 0u64 && lock_v <= limit {
+        limit = lock_v
+        for e in c.know {
+            let (item, _, is_fuel): (u64, u64, bool) = e
+            if item == lock {
+                pinned = true
+                if is_fuel {
+                    c.outputs[12u64] = item
+                    fuel = 1u64
+                } else {
+                    c.outputs[0u64] = item
+                    matter = 1u64
+                }
+                break
+            }
+        }
+    }
+    let skip_m: u64 = c.page * (12u64 - matter)
+    let skip_f: u64 = c.page * (4u64 - fuel)
+    let i: u64 = 0u64
+    while i < c.know.len() {
+        let (item, value, is_fuel): (u64, u64, bool) = c.know[i]
+        i += 1u64
+        if value == 0u64 || value > limit || (pinned && item == lock) { continue }
+        if !search_match(mut c, item) { continue }
+        if is_fuel {
+            if skip_f > 0u64 { skip_f -= 1u64 } else if fuel < 4u64 {
+                c.outputs[12u64 + fuel] = item
+                fuel += 1u64
+            } else { c.more = true }
+        } else if skip_m > 0u64 { skip_m -= 1u64 } else if matter < 12u64 {
+            c.outputs[matter] = item
+            matter += 1u64
+        } else { c.more = true }
+        if c.more && fuel == 4u64 && matter == 12u64 { break }
+    }
+}
+
+/// Spendable EMC shown in the table.
+pub fn client_emc(c: ClientState) -> prim.U128 {
+    if c.data.len() < 2u64 { return prim.U128.zero() }
+    prim.U128.new(c.data[0u64], c.data[1u64])
+}
+
+priv fn draw_transmute(mut c: ClientState, ox: f32, oy: f32) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets } {
+    let th: kit_vanilla.VanillaTheme = kit_vanilla.VanillaTheme.light()
+    let panel: marrow.Rect = marrow.rect(ox, oy, 228.0f32, 196.0f32)
+    if !sheet("transmute", 0.0f32, 0.0f32, panel) { kit_vanilla.container_panel_sdk(th, "projecte.tr.bg", "", panel) }
+    kit_vanilla.mc_label_styled_sdk("projecte.tr.title", tr("transmutation.projecte.transmute", "Transmutation"), ox + 6.0f32, oy + 8.0f32, 1.0f32, INK, false)
+    kit_vanilla.mc_label_styled_sdk("projecte.tr.emc", tr1("emc.projecte.tooltip", "EMC: %s", ""), ox + 6.0f32, oy + 92.0f32, 1.0f32, INK, false)
+    kit_vanilla.mc_label_styled_sdk("projecte.tr.value", emc_format_short(client_emc(c)), ox + 6.0f32, oy + 102.0f32, 1.0f32, INK, false)
+
+    let box_r: marrow.Rect = marrow.rect(ox + 83.0f32, oy + 8.0f32, 55.0f32, 10.0f32)
+    let res: marrow.InputResult = marrow.Ui.text_edit("projecte.tr.search", c.search, "", 64u32, box_r, 0u8)
+    c.typing = res.focused
+    if res.right_clicked {
+        c.search = ""
+        c.page = 0u64
+        c.stale = true
+    } else if res.changed {
+        c.search = res.value
+        c.page = 0u64
+        c.stale = true
+    }
+    if c.stale { refresh_outputs(mut c) }
+    while c.page > 0u64 && page_empty(c) {
+        c.page -= 1u64
+        refresh_outputs(mut c)
+    }
+    if kit_vanilla.mc_button_sdk(th, "projecte.tr.prev", "<", c.page > 0u64, marrow.rect(ox + 125.0f32, oy + 100.0f32, 14.0f32, 14.0f32)) && c.page > 0u64 {
+        c.page -= 1u64
+        refresh_outputs(mut c)
+    }
+    if kit_vanilla.mc_button_sdk(th, "projecte.tr.next", ">", c.more, marrow.rect(ox + 193.0f32, oy + 100.0f32, 14.0f32, 14.0f32)) && c.more {
+        c.page += 1u64
+        refresh_outputs(mut c)
+    }
+    if c.learn_ticks > 0i32 {
+        let xs: [f32; 8] = [98.0f32, 99.0f32, 100.0f32, 101.0f32, 102.0f32, 103.0f32, 104.0f32, 107.0f32]
+        let word: [str; 8] = ["L", "e", "a", "r", "n", "e", "d", "!"]
+        for i in 0u64..8u64 {
+            let n: u64 = i + 1u64
+            kit_vanilla.mc_label_styled_sdk("projecte.tr.l$i", tr("transmutation.projecte.learned.$n", word[i]), ox + xs[i], oy + 30.0f32 + i.to_f32() * 8.0f32, 1.0f32, INK, false)
+        }
+    } else if c.learn_ticks < 0i32 {
+        let xs: [f32; 9] = [97.0f32, 98.0f32, 99.0f32, 100.0f32, 101.0f32, 102.0f32, 103.0f32, 104.0f32, 107.0f32]
+        let word: [str; 9] = ["U", "n", "l", "e", "a", "r", "n", "e", "d"]
+        for i in 0u64..9u64 {
+            let n: u64 = i + 1u64
+            kit_vanilla.mc_label_styled_sdk("projecte.tr.u$i", tr("transmutation.projecte.unlearned.$n", word[i]), ox + xs[i], oy + 22.0f32 + i.to_f32() * 8.0f32, 1.0f32, INK, false)
+        }
+    }
+}
+
+priv fn page_empty(c: ClientState) -> bool {
+    let lock: u64 = if c.slots.len() > LOCK_SLOT { c.slots[LOCK_SLOT].item } else { 0u64 }
+    for h in c.outputs {
+        if h != 0u64 && h != lock { return false }
+    }
+    true
+}
