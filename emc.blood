@@ -11,7 +11,6 @@ pub fn emc_table_new() -> EmcTable {
     let i = 0u64
     while i < EMC_DATA.len() {
         let (key, value) = EMC_DATA[i]
-        solver.set_base_value(key, value.to_i64())
         solver.keys.push(key)
         solver.values.push(value.to_i64())
         i += 1u64
@@ -19,18 +18,179 @@ pub fn emc_table_new() -> EmcTable {
     EmcTable { solver }
 }
 
+// Unknown costs are -1. A known zero propagates through multiplication loops.
+priv fn live_cost(values: Map<u64, i64>, tags: craft.TagStore, ing: craft.MrcpIngredient) -> i64 {
+    if ing.reusable { return 0i64 }
+    if ing.count <= 0i64 { return -1i64 }
+    let unit = -1i64
+    if ing.is_tag {
+        let (start, end) = tags.members_range(ing.key_or_tag)
+        let j = start
+        while j < end {
+            let cost = values.get(tags.member_at(j)) ?? -1i64
+            if cost >= 0i64 && (unit < 0i64 || cost < unit) { unit = cost }
+            j += 1u32
+        }
+    } else {
+        unit = values.get(ing.key_or_tag) ?? -1i64
+    }
+    if unit < 0i64 { return -1i64 }
+    if ing.remaining_item != 0u64 {
+        let credit = values.get(ing.remaining_item) ?? -1i64
+        if credit < 0i64 { return -1i64 }
+        if credit >= unit { return 0i64 }
+        unit -= credit
+    }
+    if unit > 9223372036854775807i64 / ing.count { return -1i64 }
+    unit * ing.count
+}
+
+priv fn recipe_cost(view: craft.MrcpView, raw: [u8], r: craft.MrcpRecipe, values: Map<u64, i64>, tags: craft.TagStore) -> i64 {
+    let total = 0i64
+    let i = r.in_off
+    while i < r.in_off + r.in_len.to_u32() {
+        let best = -1i64
+        let j = 0u16
+        let count = view.ingredient_alt_count(raw, i)
+        while j < count {
+            let .Some(ing) = view.ingredient_alt_at(raw, i, j) else { return -1i64 }
+            let cost = live_cost(values, tags, ing)
+            if cost >= 0i64 && (best < 0i64 || cost < best) { best = cost }
+            j += 1u16
+        }
+        if best < 0i64 || total > 9223372036854775807i64 - best { return -1i64 }
+        total += best
+        i += 1u32
+    }
+    total
+}
+
+priv fn live_tags(view: craft.MrcpView, raw: [u8], keys: [u64]) -> craft.TagStore needs { marrow.Data } {
+    let tags = craft.TagStore.new()
+    let seen = Map.new<u64, bool>()
+    let i = 0u32
+    while i < view.ingredient_count() {
+        let j = 0u16
+        while j < view.ingredient_alt_count(raw, i) {
+            if view.ingredient_alt_at(raw, i, j) is .Some(ing) {
+                let tag = ing.key_or_tag
+                let known = seen.get(tag) ?? false
+                if ing.is_tag && !known {
+                    seen.insert(tag, true)
+                    let k = 0u64
+                    while k < keys.len() {
+                        if marrow.Data.tag_has(tag, resource.key_from_bits(keys[k])) {
+                            tags.add_member(tag, keys[k])
+                        }
+                        k += 1u64
+                    }
+                }
+            }
+            j += 1u16
+        }
+        i += 1u32
+    }
+    tags.build()
+    tags
+}
+
+// A cheap reverse recipe cannot lower a fixed base. Remove the pack inputs
+// from transmutation instead, including tag alternatives.
+priv fn quarantine_inputs(t: EmcTable, view: craft.MrcpView, raw: [u8], r: craft.MrcpRecipe, tags: craft.TagStore, mut values: Map<u64, i64>) -> bool {
+    let changed = false
+    let i = r.in_off
+    while i < r.in_off + r.in_len.to_u32() {
+        let j = 0u16
+        while j < view.ingredient_alt_count(raw, i) {
+            if view.ingredient_alt_at(raw, i, j) is .Some(ing) {
+                let (lo, hi) = if ing.is_tag { tags.members_range(ing.key_or_tag) } else { (0u32, 1u32) }
+                let k = lo
+                while k < hi {
+                    let key = if ing.is_tag { tags.member_at(k) } else { ing.key_or_tag }
+                    let v = values.get(key) ?? -1i64
+                    if !ing.reusable && v > 0i64 && emc_base(t, key) == 0u64 {
+                        values.insert(key, 0i64)
+                        changed = true
+                    }
+                    k += 1u32
+                }
+            }
+            j += 1u16
+        }
+        i += 1u32
+    }
+    changed
+}
+
+priv fn live_recipes(mut t: EmcTable, raw: [u8]) needs { marrow.Data } {
+    let .Ok(view) = craft.MrcpView.open_any(raw) else { return }
+    let keys = emc_items(t)
+    let values = Map.new<u64, i64>()
+    let k = 0u64
+    while k < keys.len() {
+        values.insert(keys[k], t.solver.values[k])
+        k += 1u64
+    }
+    let i = 0u32
+    while i < view.output_count() {
+        let .Some(out) = view.output_at(raw, i) else { return }
+        if (values.get(out.key) ?? -2i64) == -2i64 {
+            keys.push(out.key)
+            values.insert(out.key, -1i64)
+        }
+        i += 1u32
+    }
+    let tags = live_tags(view, raw, keys.view_of())
+    let changed = true
+    let pass = 0u32
+    while changed {
+        // Fail closed if the graph has no stable, conservative solution.
+        if pass > view.recipe_count() + 64u32 { return }
+        pass += 1u32
+        changed = false
+        i = 0u32
+        while i < view.recipe_count() {
+            let .Some(r) = view.recipe_at(raw, i) else { return }
+            i += 1u32
+            if r.out_len != 1u16 || r.in_len == 0u16 { continue }
+            let .Some(out) = view.output_at(raw, r.out_off) else { return }
+            if out.chance_bps != 10000u16 || out.count <= 0i64 { continue }
+            let cost = recipe_cost(view, raw, r, values, tags)
+            if cost < 0i64 { continue }
+            let next = cost / out.count
+            let old = values.get(out.key) ?? -1i64
+            if old >= 0i64 && old <= next { continue }
+            if emc_base(t, out.key) > 0u64 {
+                if quarantine_inputs(t, view, raw, r, tags, mut values) { changed = true }
+            } else {
+                values.insert(out.key, next)
+                changed = true
+            }
+        }
+    }
+    prim.sort_u64(mut keys.view_of_mut())
+    t.solver.keys.clear()
+    t.solver.values.clear()
+    k = 0u64
+    while k < keys.len() {
+        let value = values.get(keys[k]) ?? -1i64
+        if value > 0i64 {
+            t.solver.keys.push(keys[k])
+            t.solver.values.push(value)
+        }
+        k += 1u64
+    }
+}
+
 /// Resolve pack recipes against the base values.
 pub fn emc_table_load(mut t: EmcTable) needs { marrow.Core, marrow.Data } {
+    t = emc_table_new()
     let empty: [u8; 0] = []
     let size = marrow.Data.read_clot_section(11u8, mut empty)
-    if size <= 0i64 { return }
-    let raw = Vec.with_capacity<u8>(size.to_u64())
-    while raw.len() < size.to_u64() { raw.push(0u8) }
+    if size <= 0i64 || size > 33554432i64 { return }
+    let raw = Vec.filled<u8>(size.to_u64(), 0u8)
     if marrow.Data.read_clot_section(11u8, mut raw.view_of_mut()) != size { return }
-    let idx = craft.RecipeIndex.new()
-    if craft.mrcp_load_any_into(raw.view_of(), mut idx) is .Ok(view) {
-        let _n = t.solver.solve(idx, view.recipe_count())
-    }
+    live_recipes(mut t, raw.view_of())
 }
 
 /// Plain item value. Zero means unavailable.

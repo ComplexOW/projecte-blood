@@ -59,3 +59,38 @@ test "decimal groups and fractional padding" {
     assert emc_format_short(prim.U128.from_u64(1050000000000u64)) == "1.05 Trillion"
     assert emc_format(prim.U128.new(18446744073709551615u64, 18446744073709551615u64)) == "340,282,366,920,938,463,463,374,607,431,768,211,455"
 }
+
+test "live tags, protected seeds, loop quarantine and reload" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let t = emc_table_new()
+    let b = craft.MrcpBuilder.new()
+    let tag = prim.id_hash_full("example:rocks")
+    let good = prim.id_hash_full("example:brick")
+    let looped = prim.id_hash_full("example:loop")
+    let cheap = prim.id_hash_full("example:cheap")
+    let dirt = mc_hash("dirt")
+    let diamond = mc_hash("diamond")
+    marrow.sim_add_tag(s, tag, resource.key_from_bits(diamond))
+    marrow.sim_add_tag(s, tag, resource.key_from_bits(dirt))
+    let _a = b.add_shapeless(1u32, [craft.Ingredient.tag(tag, 5i64)], [craft.Output.guaranteed(good, 1i64)], "example:brick")
+    let _b = b.add_shapeless(2u32, [craft.Ingredient.item(diamond, 1i64)], [craft.Output.guaranteed(looped, 1i64)], "example:start")
+    let _c = b.add_shapeless(3u32, [craft.Ingredient.item(looped, 1i64)], [craft.Output.guaranteed(looped, 2i64)], "example:double")
+    let _d = b.add_shapeless(4u32, [craft.Ingredient.item(dirt, 1i64)], [craft.Output.guaranteed(cheap, 1i64)], "example:cheap")
+    let _e = b.add_shapeless(5u32, [craft.Ingredient.item(cheap, 1i64)], [craft.Output.guaranteed(diamond, 1i64)], "example:reverse")
+    let raw = craft.MrcpBuilder.finish(move b)
+    marrow.sim_set_clot_section(s, 11u8, move raw)
+    provide { marrow.SimHost(s) } {
+        emc_table_load(mut t)
+        assert emc_base(t, good) == 5u64
+        assert emc_base(t, diamond) == 8192u64
+        assert emc_base(t, cheap) == 0u64
+        assert emc_base(t, looped) == 0u64
+    }
+    marrow.sim_set_clot_section(s, 11u8, Vec.filled<u8>(8u64, 0u8))
+    provide { marrow.SimHost(s) } {
+        emc_table_load(mut t)
+        assert emc_base(t, good) == 0u64
+        assert emc_base(t, diamond) == 8192u64
+    }
+}
