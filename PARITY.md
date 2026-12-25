@@ -250,7 +250,7 @@ Homing logic and exact lighting are todo.
 
 |Command under /projecte|Status|
 |---|---|
-|setemc value, removeemc and resetemc with held item, item or tag, level 2. Not implemented|todo|
+|setemc value, removeemc and resetemc with held item, item or tag, level 2. Not implemented: vanilla values are solved ahead of time by tools/emcgen, so a changed value would not reach the items crafted from it and would open EMC loops. Needs the full solver at runtime|todo|
 |showbag color with target or UUID, level 2|todo|
 |emc add, remove, set, test and get with player and value, level 2|done|
 |knowledge learn, unlearn, test and clear with one player and item, level 2|done|
