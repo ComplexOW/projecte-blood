@@ -393,13 +393,13 @@ pub fn pedestal_draw() needs { marrow.Core, marrow.Gpu } {
 }
 
 /// Tooltip lines of the pedestal, and of items that work on it.
-pub fn pedestal_lines(item: u64) -> Vec<str> needs { marrow.Assets } {
+pub fn pedestal_lines(item: u64) -> Vec<str> needs { marrow.Assets, marrow.Input } {
     let out = Vec.new<str>()
     if item == pe_hash("dm_pedestal") {
-        let interact = tr("key.use", "Use Item/Place Block")
-        let attack = tr("key.attack", "Attack/Destroy")
-        out.push("§7${tr("pedestal.projecte.tooltip.1", "").replace("%1$$s", interact).replace("%2$$s", attack)}")
-        out.push("§7${tr1("pedestal.projecte.tooltip.2", "", interact)}")
+        let interact = key_label("key.use", "Right Button")
+        let attack = key_label("key.attack", "Left Button")
+        out.push("§f${tr("pedestal.projecte.tooltip.1", "").replace("%1$$s", interact).replace("%2$$s", attack)}")
+        out.push("§f${tr1("pedestal.projecte.tooltip.2", "", interact)}")
         return out
     }
     let names = [

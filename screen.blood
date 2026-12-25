@@ -55,6 +55,7 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
     marrow.Ui.capture_mouse()
     marrow.Ui.r#region("projecte.menu", panel, true)
     marrow.Ui.set_screen_menu_meta(0u32, wire_view(c, c.carried))
+    let was_typing: bool = c.typing
     if c.kind == KIND_TRANSMUTE { draw_transmute(mut c, ox, oy) }
     if c.kind == KIND_MACHINE { machine_draw(c, ox, oy) }
     if c.kind == KIND_EYE { eye_draw(ox, oy) }
@@ -66,8 +67,10 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
     let carrying: bool = c.carried.item != 0u64
     let hover: Option<u64> = .None
     let hover_w: WireStack = wire_empty()
-    let acted: bool = false
-    let dragged: bool = false
+    let acted: bool = c.drag_button != 0u8
+    if drag_step(mut c, buttons) is .Some(p) { c.out.push(move p) }
+    let max: u32 = if c.drag.len() > 1u64 { item_max_stack(c.carried.item, client_meta(c, c.carried)).to_u32() } else { 0u32 }
+    let placed: u32 = 0u32
     let i: u64 = 0u64
     while i < c.slots.len() {
         let d: storage.SlotDef = c.cs.defs[i]
@@ -79,50 +82,68 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
         let r: marrow.Rect = marrow.rect(ox + d.x.to_f32() - 1.0f32, oy + d.y.to_f32() - 1.0f32, 18.0f32, 18.0f32)
         let fl: u8 = marrow.SLOT_FLAG_NO_FRAME
         if i >= c.own { fl = fl | marrow.SLOT_FLAG_PLAYER_INV } else if d.kind == .MachineOutput { fl = fl | marrow.SLOT_FLAG_OUTPUT }
+        let over: bool = inside(mx, my, r)
+        if over && c.drag_button != 0u8 && drag_ok(c, i) && c.carried.count.to_u64() > c.drag.len() && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
+        if max > 0u32 {
+            let (after, took): (WireStack, u32) = drag_shown(c, i, max)
+            if took > 0u32 { shown = after }
+            placed += took
+        }
         let act: marrow.SlotAction = marrow.Ui.slot_ex("projecte.slot.$i", wire_view(c, shown), r, fl)
-        if inside(mx, my, r) {
+        item_bar_draw(shown.item, client_meta(c, shown), r.x + 1.0f32, r.y + 1.0f32)
+        if over {
             hover = .Some(i)
             hover_w = shown
-            // The sheet already has the slot frames, so only the hover veil is drawn.
-            kit_vanilla.mc_slot_overlay_sdk(r, kit_vanilla.SLOT_HIGHLIGHT_HOVER)
-            if carrying && (buttons & 3u32) != 0u32 && (i >= c.own || c.kind == KIND_MACHINE || c.kind == KIND_BAG || (c.kind == KIND_CRAFT && i < CRAFT_GRID)) && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
         }
-        if act is .QuickCraft { drag_mode, slot_count: _ } {
-            if !dragged && c.drag.len() > 0u64 {
-                dragged = true
-                acted = true
-                let mode: u8 = if drag_mode == 2u8 { 1u8 } else if drag_mode == 3u8 { 2u8 } else { 0u8 }
-                c.out.push(.Drag { sid: c.sid, mode: mode, slots: c.drag.clone() })
-            }
-        } else if wire_action(act) is .Some((a, param)) {
+        // The sheet already has the slot frames, so only the hover veil is drawn.
+        if over || (max > 0u32 && c.drag.contains(i.to_u16())) { kit_vanilla.mc_slot_overlay_sdk(r, kit_vanilla.SLOT_HIGHLIGHT_HOVER) }
+        if !acted && wire_action(act) is .Some((a, param)) {
             acted = true
-            c.out.push(.Click { sid: c.sid, slot: i.to_i32(), action: a, param: param, item: shown.item })
+            // With items on the cursor a held button may become a drag, so the click waits for the release.
+            if a <= 1u8 && (buttons & 3u32) == a.to_u32() + 1u32 && drag_ok(c, i) {
+                c.drag_button = a + 1u8
+                c.drag.clear()
+                c.drag.push(i.to_u16())
+            } else { c.out.push(.Click { sid: c.sid, slot: i.to_i32(), action: a, param: param, item: shown.item }) }
         }
         i += 1u64
     }
-    if (buttons & 3u32) == 0u32 { c.drag.clear() }
 
-    let f: bool = marrow.Input.key_down(marrow.KEY_F)
-    let f_edge: bool = f && (c.prev_keys & 4u32) == 0u32
-    c.prev_keys = (c.prev_keys & 0xFFFF_FFFBu32) | (if f { 4u32 } else { 0u32 })
-    if f_edge && !acted && !c.typing {
-        if hover is .Some(at) { c.out.push(.Click { sid: c.sid, slot: at.to_i32(), action: 3u8, param: 40i32, item: hover_w.item }) }
+    let keys: u32 = menu_key_edges(mut c)
+    if !acted && !was_typing && !c.typing && hover is .Some(at) {
+        if menu_key_click(keys, hover_w.item, carrying, (marrow.Input.mods_mask() & marrow.MOD_CTRL) != 0u8) is .Some((a, param)) {
+            c.out.push(.Click { sid: c.sid, slot: at.to_i32(), action: a, param: param, item: hover_w.item })
+        }
     }
     let edge: u32 = buttons & (c.prev_buttons ^ 0xFFFF_FFFFu32)
     c.prev_buttons = buttons
+    if was_typing && c.kind == KIND_TRANSMUTE && (edge & 3u32) != 0u32 && !inside(mx, my, search_box(ox, oy)) {
+        // A click on an item or with one on the cursor keeps the search box open.
+        c.typing = hover.is_some() && (hover_w.item != 0u64 || carrying)
+        c.refocus = c.typing
+        if !c.typing { marrow.Ui.set_focus(0u64) }
+    }
     if carrying && !inside(mx, my, panel) && (edge & 3u32) != 0u32 {
         c.out.push(.Click { sid: c.sid, slot: storage.CONTAINER_SLOT_OUTSIDE, action: if (edge & 1u32) != 0u32 { 0u8 } else { 1u8 }, param: 0i32, item: 0u64 })
     }
+    let exact: str = exact_emc(c, mx - ox, my - oy)
     if carrying {
+        let left: WireStack = c.carried
+        left.count = if placed < left.count { left.count - placed } else { 0u32 }
         marrow.Ui.push_layer(.Drag)
-        marrow.Ui.item("projecte.carried", wire_view(c, c.carried), marrow.rect(std.f32.floor(mx - 8.0f32), std.f32.floor(my - 8.0f32), 16.0f32, 16.0f32))
+        marrow.Ui.item("projecte.carried", wire_view(c, left), marrow.rect(std.f32.floor(mx - 8.0f32), std.f32.floor(my - 8.0f32), 16.0f32, 16.0f32))
+        item_bar_draw(left.item, client_meta(c, left), std.f32.floor(mx - 8.0f32), std.f32.floor(my - 8.0f32))
         marrow.Ui.pop_layer()
-    } else if hover_w.item != 0u64 {
+    } else if exact.is_empty() && hover_w.item != 0u64 {
         let mid: u32 = client_meta(c, hover_w)
-        let lines: Vec<str> = emc_lines(c, hover_w.item, mid, hover_w.count)
+        let lines: Vec<str> = tip_lines(c, hover_w.item, mid, hover_w.count)
         let _ = kit_vanilla.mc_item_tooltip_sdk("projecte.tip", hover_w.item, mid, lines.view_of(), "")
     }
+    if !exact.is_empty() { kit_vanilla.mc_tooltip_sdk("projecte.tip.emc", exact, []) }
 }
+
+/// Search box of the transmutation table.
+priv fn search_box(ox: f32, oy: f32) -> marrow.Rect { marrow.rect(ox + 83.0f32, oy + 8.0f32, 55.0f32, 10.0f32) }
 
 /// Stack drawn in a slot. Table outputs come from the client's own list.
 pub fn slot_shown(c: ClientState, i: u64) -> WireStack {
@@ -133,29 +154,6 @@ pub fn slot_shown(c: ClientState, i: u64) -> WireStack {
         return w
     }
     c.slots[i]
-}
-
-/// EMC lines for an item tooltip.
-pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
-    let out: Vec<str> = Vec.new<str>()
-    let v: u64 = emc_value(c.emc, item, meta_id)
-    if v > 0u64 {
-        let one: str = emc_format(prim.U128.from_u64(v))
-        out.push("§e${tr1("emc.projecte.tooltip", "EMC: %s", "§f$one")}")
-        if count > 1u32 {
-            let all: str = emc_format(prim.U128.mul_u64(v, count.to_u64()))
-            out.push("§e${tr1("emc.projecte.tooltip.stack", "Stack EMC: %s", "§f$all")}")
-        }
-    }
-    if star_capacity(item) > 0u64 {
-        let have: str = emc_format(prim.U128.from_u64(star_stored(meta_id)))
-        out.push("§e${tr1("emc.projecte.stored", "Stored EMC: %s", "§f$have")}")
-    }
-    if item == gem_item() {
-        for line in gem_tips(meta_id) { out.push(line.clone()) }
-    }
-    if item == pe_hash("tome") { out.push("§7${tr("tooltip.projecte.tome", "Unlocks all transmutation knowledge when learned")}") }
-    out
 }
 
 /// Recomputes the outputs for the current search, page, lock and balance.
@@ -222,7 +220,12 @@ priv fn draw_transmute(mut c: ClientState, ox: f32, oy: f32) needs { marrow.Core
     kit_vanilla.mc_label_styled_sdk("projecte.tr.emc", tr1("emc.projecte.tooltip", "EMC: %s", ""), ox + 6.0f32, oy + 92.0f32, 1.0f32, INK, false)
     kit_vanilla.mc_label_styled_sdk("projecte.tr.value", emc_format_short(client_emc(c)), ox + 6.0f32, oy + 102.0f32, 1.0f32, INK, false)
 
-    let box_r: marrow.Rect = marrow.rect(ox + 83.0f32, oy + 8.0f32, 55.0f32, 10.0f32)
+    let box_r: marrow.Rect = search_box(ox, oy)
+    if c.refocus {
+        // The text box let go of the focus last frame.
+        c.refocus = false
+        marrow.Ui.set_focus(prim.id_hash_full("projecte.tr.search"))
+    }
     let res: marrow.InputResult = marrow.Ui.text_edit("projecte.tr.search", c.search, "", 64u32, box_r, 0u8)
     c.typing = res.focused
     if res.right_clicked {

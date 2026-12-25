@@ -83,7 +83,7 @@ pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str
 }
 
 priv fn push_knowledge(st: ServerState, pi: u64) needs { marrow.Net } {
-    if session_index(st, st.players[pi].player_id) is .Some(_) { send_knowledge(st.players[pi].player_id, st.players[pi], st.emc, st.items) }
+    send_knowledge(st.players[pi].player_id, st.players[pi], st.emc, st.items)
 }
 
 priv fn emc_command(mut st: ServerState, pi: u64, name: str, action: str, arg: str) -> str {

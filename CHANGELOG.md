@@ -12,5 +12,9 @@ First version of the port, for Minecraft 26.4.1.
 - `/projecte emc`, `/projecte knowledge` and `/projecte showbag`.
 - Rings, stones, the watch and the gem show when they are on, and Arcana and Swiftwolf show their mode.
 - Slots light up under the pointer in every ProjectE screen.
+- Number keys, drop, offhand swap, middle click and dragging work in every ProjectE screen and follow your key bindings.
+- Charge bars on the stone, lenses, catalyst, eye, zero ring and watch, and an EMC bar on Klein Stars.
+- Tooltips show modes, item state, collector and relay numbers, keys and, with shift, whether you learned the item.
+- Aiming the philosopher's stone at a block shows what it would become.
 
 [PARITY.md](PARITY.md) lists what is missing or different.

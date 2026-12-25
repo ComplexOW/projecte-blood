@@ -1245,6 +1245,29 @@
    }
   },
   {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": true,
+   "timeout_ms": 2000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
    "type": "wait_state",
    "field": "client.marrow_screen_open",
    "value": false,

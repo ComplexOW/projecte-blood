@@ -30,6 +30,8 @@ pub struct PlayerRec {
     pub bags_dirty: bool
     /// Set when the saved bags could not be read. They are never written back.
     pub bags_failed: bool
+    /// Whether the client got the list of known items.
+    pub told: bool
 }
 
 /// A new player record.
@@ -37,7 +39,7 @@ pub fn rec_new(player_id: u32, uuid: (u64, u64)) -> PlayerRec {
     PlayerRec {
         player_id: player_id, uuid: uuid, emc: prim.U128.zero(), full: false, known: Set.new<u64>(),
         locks: Vec.filled<storage.SlotStack>(9u64, st_empty()), dirty: false, read_only: false,
-        bags: Vec.new<Bag>(), bags_dirty: false, bags_failed: false,
+        bags: Vec.new<Bag>(), bags_dirty: false, bags_failed: false, told: false,
     }
 }
 

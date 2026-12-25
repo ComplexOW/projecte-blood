@@ -1,0 +1,33 @@
+namespace projecte_blood
+
+/// Value and maximum of the bar under an item, or `.None` when it shows none.
+pub fn item_bar(item: u64, meta: u32) -> Option<(u64, u64)> needs { marrow.WorldRead } {
+    let cap: u64 = star_capacity(item)
+    if cap > 0u64 {
+        let have: u64 = star_stored(meta)
+        return if have > 0u64 { .Some((if have < cap { have } else { cap }, cap)) } else { .None }
+    }
+    let limit: u8 = tool_limit(item)
+    if limit == 0u8 { limit = gear_charges(item) }
+    if limit == 0u8 { return .None }
+    let charge: u8 = item_charge(meta)
+    .Some(((if charge < limit { charge } else { limit }).to_u64(), limit.to_u64()))
+}
+
+/// Vanilla bar width out of 13 and its color, red over yellow to green.
+pub fn bar_look(have: u64, max: u64) -> (f32, u32) {
+    let part: f64 = have.to_f64() / max.to_f64()
+    let r: f64 = if part < 0.5f64 { 1.0f64 } else { 2.0f64 - 2.0f64 * part }
+    let g: f64 = if part < 0.5f64 { 2.0f64 * part } else { 1.0f64 }
+    let rgba: u32 = ((r * 255.0f64).to_u32() << 24u32) | ((g * 255.0f64).to_u32() << 16u32) | 0xFFu32
+    (std.f64.floor(13.0f64 * part + 0.5f64).to_f32(), rgba)
+}
+
+/// Draws an item's bar in ProjectE's own screens. Vanilla screens draw it from the item definition.
+pub fn item_bar_draw(item: u64, meta: u32, x: f32, y: f32) needs { marrow.Ui, marrow.WorldRead } {
+    if item == 0u64 { return }
+    let .Some((have, max)) = item_bar(item, meta) else { return }
+    let (w, rgba): (f32, u32) = bar_look(have, max)
+    fill(marrow.rect(x + 2.0f32, y + 13.0f32, 13.0f32, 2.0f32), 0x0000_00FFu32)
+    if w > 0.0f32 { fill(marrow.rect(x + 2.0f32, y + 13.0f32, w, 1.0f32), rgba) }
+}

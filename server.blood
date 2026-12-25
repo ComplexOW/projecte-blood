@@ -186,11 +186,14 @@ pub fn server_tick(mut st: ServerState) needs {
     marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
 } {
     let tick: u64 = marrow.Core.tick()
+    // Loads on the first tick, so a joining player does not feel it later.
+    ensure_emc(mut st)
     machines_tick(mut st)
     gem_tick(mut st)
     shots_tick(mut st)
     rings_tick(mut st)
     stands_sync(mut st)
+    knowledge_sync(mut st)
     let gone: Vec<u32> = Vec.new<u32>()
     let i: u64 = 0u64
     while i < st.sessions.len() {

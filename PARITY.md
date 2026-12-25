@@ -202,7 +202,12 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Destruction and hyperkinetic catalysts, lenses, divining rods and their shots|done, gaps below|
 |Rings, amulets, life, body, soul and mind stones, watch, talisman and arcana ring|done, gaps below|
 |Matter tool charge bars and modes|done|
-|EMC tooltips, other charge bars and item modes, overlays, looking-at display, shift details and key hints|todo|
+|Charge and Klein Star bars, tooltips for modes, state, stats, keys, EMC, stored EMC and (with shift) learned items|done|
+|Exact EMC when pointing at a shortened number in the table and condensers|done|
+|Number keys, drop, offhand swap, middle click and drags in ProjectE screens. They follow the player's key bindings. Marrow's slot widget only reports clicks, so the mod reads the keys itself|done|
+|Icon of what the philosopher's stone would make, in the corner of the screen|done|
+|Holding the drop key does not repeat in ProjectE screens|todo|
+|Looking-at display|todo|
 |Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
 |Vanilla tab placements and additional Arcana mode stacks|todo|
 
@@ -291,11 +296,11 @@ Boolean entries show only a default. Settings marked done always use the default
 |Scope|Key|Default and bounds|Status|
 |---|---|---|---|
 |Client|pulsatingOverlay|false|todo|
-|Client|emc|true|todo|
-|Client|shift_emc|false|todo|
-|Client|shift_learned|true|todo|
+|Client|emc|true|always on|
+|Client|shift_emc|false|always off|
+|Client|shift_learned|true|always on|
 |Client|pedestal|true|done|
-|Client|statToolTips|true|todo|
+|Client|statToolTips|true|always on|
 |Client|tag|false|todo|
 |Common|debugLogging|false|todo|
 |Common|craftableTome|false|todo|
@@ -353,6 +358,8 @@ Boolean entries show only a default. Settings marked done always use the default
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
 |Matter shears on entities: area shearing, double drops and cloning|blocked:no API shears an entity or reads its shear state|
+|Stones, rings and Klein Stars staying still in the hand when only their charge or stored EMC changes. The game dips a held item when its components change, and the SDK has no switch for it|blocked|
+|Gem boots without the wider view their speed gives. Upstream takes 0.5 times the FOV Effects option off the view, and the SDK can scale the view but not read that option|blocked|
 |Gem boots air control, gem helmet and chestplate walking on water and lava|blocked:no client movement or fluid collision hook|
 |Gem helmet air refill under water|blocked:no API sets a player's air|
 |Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|
@@ -365,7 +372,7 @@ Boolean entries show only a default. Settings marked done always use the default
 |Gap|Status|
 |---|---|
 |Weather from the evertide and volcanite amulets, their shots and pedestals. The SDK only sets weather with the `.Host` capability|blocked|
-|Watch of Flowing Time changing the time of day. It needs the `.Host` capability too|blocked|
+|Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability too|blocked|
 |Watch and pedestal speeding up vanilla block entities and random ticks. The SDK has no extra tick for them. ProjectE machines do run faster|blocked|
 |Walking on water and lava with the amulets and the arcana ring. There is no fluid collision hook. Evertide gives water breathing instead|blocked|
 |Filling tanks of other mods with the amulets. Vanilla cauldrons work|blocked|

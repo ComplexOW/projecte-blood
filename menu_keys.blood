@@ -1,0 +1,161 @@
+namespace projecte_blood
+
+/// Menu key: close the screen.
+pub const MK_INVENTORY: u64 = 0u64
+/// Menu key: throw the hovered stack.
+pub const MK_DROP: u64 = 1u64
+/// Menu key: swap with the offhand.
+pub const MK_SWAP: u64 = 2u64
+/// Menu key: copy the hovered stack in creative mode.
+pub const MK_PICK: u64 = 3u64
+/// Menu key: swap with the first hotbar slot. Eight more follow.
+pub const MK_HOTBAR: u64 = 4u64
+/// Number of menu keys.
+pub const MK_COUNT: u64 = 13u64
+priv const MOUSE_KEY: u32 = 0x8000_0000u32
+
+/// Key code for a scancode, or zero. Bindings use SDL scancodes, `Input.key_down` uses GLFW codes.
+pub fn key_from_scancode(code: i32) -> u32 {
+    if code <= 0i32 { return 0u32 }
+    let c: u32 = code.to_u32()
+    if c >= 4u32 && c <= 29u32 { return 61u32 + c }
+    if c >= 30u32 && c <= 38u32 { return 19u32 + c }
+    if c >= 58u32 && c <= 69u32 { return 232u32 + c }
+    if c >= 89u32 && c <= 97u32 { return 232u32 + c }
+    let rest: [(u32, u32); 41] = [
+        (41u32, 256u32),
+        (39u32, 48u32), (40u32, 257u32), (42u32, 259u32), (43u32, 258u32), (44u32, 32u32), (45u32, 45u32), (46u32, 61u32), (47u32, 91u32),
+        (48u32, 93u32), (49u32, 92u32), (51u32, 59u32), (52u32, 39u32), (53u32, 96u32), (54u32, 44u32), (55u32, 46u32), (56u32, 47u32),
+        (57u32, 280u32), (73u32, 260u32), (74u32, 268u32), (75u32, 266u32), (76u32, 261u32), (77u32, 269u32), (78u32, 267u32), (79u32, 262u32),
+        (80u32, 263u32), (81u32, 264u32), (82u32, 265u32), (84u32, 331u32), (85u32, 332u32), (86u32, 333u32), (87u32, 334u32), (88u32, 335u32),
+        (98u32, 320u32), (99u32, 330u32), (224u32, 341u32), (225u32, 340u32), (226u32, 342u32), (228u32, 345u32), (229u32, 344u32), (230u32, 346u32),
+    ]
+    for r in rest {
+        let (from, to): (u32, u32) = r
+        if from == c { return to }
+    }
+    0u32
+}
+
+/// `Input.mouse_buttons` bit for an SDL button. SDL counts left, middle, right.
+priv fn button_bit(code: i32) -> u32 {
+    if code == 1i32 { return 1u32 }
+    if code == 2i32 { return 4u32 }
+    if code == 3i32 { return 2u32 }
+    if code > 3i32 && code < 32i32 { return 1u32 << (code - 1i32).to_u32() }
+    0u32
+}
+
+/// Default menu keys, used until the host has sent its bindings.
+pub fn menu_keys_default() -> [u32; 13] {
+    let out: [u32; 13] = [marrow.KEY_E, marrow.KEY_Q, marrow.KEY_F, MOUSE_KEY | 4u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32]
+    for i in 0u32..9u32 { out[MK_HOTBAR + i.to_u64()] = marrow.KEY_1 + i }
+    out
+}
+
+/// Reads the player's own bindings. Vanilla bindings do not report presses while a screen is open, so the raw key is read instead.
+pub fn menu_keys_load(mut c: ClientState) needs { marrow.Input } {
+    let rev: u64 = marrow.Input.keybinds_revision()
+    if rev == c.key_rev { return }
+    c.key_rev = rev
+    c.keys = menu_keys_default()
+    let names: [str; 13] = [
+        "key.inventory", "key.drop", "key.swapOffhand", "key.pickItem", "key.hotbar.1", "key.hotbar.2", "key.hotbar.3", "key.hotbar.4",
+        "key.hotbar.5", "key.hotbar.6", "key.hotbar.7", "key.hotbar.8", "key.hotbar.9",
+    ]
+    let page: [marrow.KeybindInfo; 64] = [marrow.keybind_info_empty(); 64]
+    let start: u32 = 0u32
+    while start < 1024u32 {
+        let n: u32 = marrow.Input.keybinds(start, mut page)
+        for i in 0u64..n.to_u64() {
+            for k in 0u64..MK_COUNT {
+                if page[i].id_hash != prim.id_hash_full(names[k]) { continue }
+                c.keys[k] = if page[i].key_type == marrow.KEY_TYPE_MOUSE { MOUSE_KEY | button_bit(page[i].key_code) } else { key_from_scancode(page[i].key_code) }
+            }
+        }
+        if n < 64u32 { return }
+        start += n
+    }
+}
+
+/// Whether a menu key is held or was tapped just now.
+pub fn menu_key_on(c: ClientState, k: u64) -> bool needs { marrow.Input } {
+    let code: u32 = c.keys[k]
+    if code == 0u32 || code == MOUSE_KEY { return false }
+    if (code & MOUSE_KEY) != 0u32 { return (marrow.Input.mouse_buttons() & (code ^ MOUSE_KEY)) != 0u32 }
+    marrow.Input.key_down(code) || marrow.Input.key_just_pressed(code)
+}
+
+/// Bits of the menu keys that went down since the last frame. Call once per frame.
+pub fn menu_key_edges(mut c: ClientState) -> u32 needs { marrow.Input } {
+    let now: u32 = 0u32
+    for k in 0u64..MK_COUNT {
+        if menu_key_on(c, k) { now = now | (1u32 << k.to_u32()) }
+    }
+    let edge: u32 = now & (c.prev_menu ^ 0xFFFF_FFFFu32)
+    c.prev_menu = now
+    edge
+}
+
+/// Turns pressed keys into a click on the hovered slot, as vanilla menus do: `(action, param)`.
+pub fn menu_key_click(edges: u32, item: u64, carrying: bool, ctrl: bool) -> Option<(u8, i32)> {
+    if !carrying {
+        if (edges & (1u32 << MK_SWAP.to_u32())) != 0u32 { return .Some((3u8, 40i32)) }
+        for i in 0u32..9u32 {
+            if (edges & (1u32 << (MK_HOTBAR.to_u32() + i))) != 0u32 { return .Some((3u8, i.to_i32())) }
+        }
+    }
+    if item == 0u64 || carrying { return .None }
+    if (edges & (1u32 << MK_PICK.to_u32())) != 0u32 { return .Some((4u8, 0i32)) }
+    if (edges & (1u32 << MK_DROP.to_u32())) != 0u32 { return .Some((if ctrl { 6u8 } else { 5u8 }, 0i32)) }
+    .None
+}
+
+/// Whether a drag may place the cursor stack in slot `i`.
+pub fn drag_ok(c: ClientState, i: u64) -> bool {
+    if c.carried.item == 0u64 || i >= c.slots.len() { return false }
+    let free: bool = i >= c.own || c.kind == KIND_BAG || (c.kind == KIND_CRAFT && i < CRAFT_GRID)
+        || (c.kind == KIND_MACHINE && c.cs.defs[i].kind != .MachineOutput && !(i == 0u64 && machine_ghost(c.extra)))
+    if !free { return false }
+    let w: WireStack = c.slots[i]
+    w.item == 0u64 || (w.item == c.carried.item && w.meta_hash == c.carried.meta_hash)
+}
+
+/// Items each dragged slot gets.
+pub fn drag_share(c: ClientState) -> u32 {
+    let n: u32 = c.drag.len().to_u32()
+    if n == 0u32 { return 0u32 }
+    if c.drag_button == 2u8 { 1u32 } else { c.carried.count / n }
+}
+
+/// What slot `i` would hold after the drag, and how many items it takes.
+pub fn drag_shown(c: ClientState, i: u64, max: u32) -> (WireStack, u32) {
+    let w: WireStack = c.slots[i]
+    if c.drag.len() < 2u64 || !c.drag.contains(i.to_u16()) { return (w, 0u32) }
+    let had: u32 = if w.item == 0u64 { 0u32 } else { w.count }
+    let room: u32 = if had < max { max - had } else { 0u32 }
+    let add: u32 = drag_share(c)
+    if add > room { add = room }
+    w = c.carried
+    w.count = had + add
+    (w, add)
+}
+
+/// Follows a held mouse button. Returns the packet for a finished drag.
+pub fn drag_step(mut c: ClientState, buttons: u32) -> Option<C2s> {
+    if c.drag_button == 0u8 { return .None }
+    let bit: u32 = c.drag_button.to_u32()
+    if (buttons & 3u32) == 3u32 || c.carried.item == 0u64 {
+        c.drag_button = 0u8
+        c.drag.clear()
+        return .None
+    }
+    if (buttons & bit) != 0u32 { return .None }
+    let mode: u8 = c.drag_button - 1u8
+    c.drag_button = 0u8
+    let slots: Vec<u16> = c.drag.clone()
+    c.drag.clear()
+    if slots.is_empty() { return .None }
+    if slots.len() == 1u64 { return .Some(.Click { sid: c.sid, slot: slots[0u64].to_i32(), action: mode, param: 0i32, item: c.slots[slots[0u64].to_u64()].item }) }
+    .Some(.Drag { sid: c.sid, mode: mode, slots: move slots })
+}

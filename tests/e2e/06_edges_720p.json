@@ -793,7 +793,7 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 10
+    "ticks": 40
    }
   },
   {
@@ -815,7 +815,7 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 6
+    "ticks": 20
    }
   },
   {

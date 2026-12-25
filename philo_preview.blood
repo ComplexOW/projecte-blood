@@ -16,6 +16,9 @@ pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.World
     let meta = (h.aux_val & 0xFFFF_FFFFu64).to_u32()
     let sneak = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
     let (bx, by, bz, face) = philo_aim(p, marrow.WorldRead.player_dim(p), sneak, v.game_mode == marrow.GAME_MODE_CREATIVE, v.target_bx, v.target_by, v.target_bz, v.target_face)
+    let name = philo_name(marrow.WorldRead.get_block(marrow.WorldRead.player_dim(p), bx, by, bz))
+    let .Some((origin, target)) = philo_rule(name, sneak) else { return }
+    if philo_result(name, origin, target) is .None { return }
     let .Some((rx, ry, rz)) = philo_area(item_mode(meta), item_charge(meta), face, yaw) else { return }
     let cam = marrow.Gpu.camera_pose()
     let low = [(bx.to_f64() - cam.x).to_f32() - rx.to_f32() - 0.003f32,
@@ -43,4 +46,28 @@ pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.World
         }
     }
     marrow.Gpu.line_draw(lines, false)
+}
+
+/// Draws what the held stone would make of the block in view in the corner of the screen.
+pub fn philo_hud() needs { marrow.Core, marrow.Ui, marrow.WorldRead } {
+    let p = marrow.LOCAL_PLAYER_ID
+    let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
+    if slot > 8u32 { return }
+    let h = marrow.WorldRead.player_slot_get(p, slot.to_u16())
+    if h.amount <= 0i64 { h = marrow.WorldRead.player_slot_get(p, 40u16) }
+    if h.key.bits != pe_hash("philosophers_stone") { return }
+    let .Some(v) = marrow.WorldRead.player_vitals(p) else { return }
+    if v.target_kind != marrow.TARGET_BLOCK || v.health <= 0.0f32 { return }
+    let sneak = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
+    let dim = marrow.WorldRead.player_dim(p)
+    let (x, y, z, _) = philo_aim(p, dim, sneak, v.game_mode == marrow.GAME_MODE_CREATIVE, v.target_bx, v.target_by, v.target_bz, v.target_face)
+    let name = philo_name(marrow.WorldRead.get_block(dim, x, y, z))
+    let .Some((origin, target)) = philo_rule(name, sneak) else { return }
+    if philo_result(name, origin, target) is .None { return }
+    let (id, _) = philo_split(target)
+    let view = marrow.item_view_empty()
+    view.id = id.clone()
+    view.count = 1u32
+    view.is_fluid = id == "minecraft:water" || id == "minecraft:lava"
+    marrow.Ui.item("projecte.philo.result", view, marrow.rect(1.0f32, 1.0f32, 16.0f32, 16.0f32))
 }

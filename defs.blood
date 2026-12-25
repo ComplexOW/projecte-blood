@@ -50,6 +50,16 @@ priv fn pe_fuel(mut pack: content.ContentPackBuilder, path: str, ticks: u32) {
     let _ = pack.set_item_extras(PE_NS, path, ex)
 }
 
+/// Shows the EMC in a Klein star as its bar, hidden while it is empty.
+priv fn pe_star_bar(mut pack: content.ContentPackBuilder, path: str) {
+    let bar: content.ItemBarDef = content.item_bar_empty()
+    bar.value_key = "projecte:stored_emc"
+    bar.default_max = star_capacity(pe_hash(path))
+    bar.vis_mode = content.BAR_VIS_NON_EMPTY
+    bar.flags = content.BAR_FLAG_ROUND_WIDTH
+    let _ = pack.set_item_bar_def(PE_NS, path, bar)
+}
+
 /// Shows an item's charge as its bar, always visible like upstream.
 priv fn pe_charge_bar(mut pack: content.ContentPackBuilder, path: str, limit: u8) {
     let bar: content.ItemBarDef = content.item_bar_empty()
@@ -383,6 +393,10 @@ priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
     pack.add_item_in_tab(PE_NS, "volcanite_amulet", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "gem_of_eternal_density", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "mercurial_eye", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    for path in ["philosophers_stone", "mercurial_eye", "destruction_catalyst", "hyperkinetic_lens", "catalytic_lens", "zero_ring", "watch_of_flowing_time"] {
+        pe_charge_bar(mut pack, path, gear_charges(pe_hash(path)))
+    }
+    for path in ["klein_star_ein", "klein_star_zwei", "klein_star_drei", "klein_star_vier", "klein_star_sphere", "klein_star_omega"] { pe_star_bar(mut pack, path) }
     pack.add_item_in_tab(PE_NS, "void_ring", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "arcana_ring", pe_item(1u16, content.RARITY_RARE, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "body_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")

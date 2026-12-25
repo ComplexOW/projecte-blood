@@ -32,6 +32,14 @@ pub struct ClientState {
     pub metas: Map<u64, u32>
     /// Slots visited by the current drag.
     pub drag: Vec<u16>
+    /// Button of the current drag: 1 left, 2 right, 0 none.
+    pub drag_button: u8
+    /// Key codes of the menu keys, by `MK_*`.
+    pub keys: [u32; 13]
+    /// Binding revision `keys` came from.
+    pub key_rev: u64
+    /// Menu keys held last frame.
+    pub prev_menu: u32
     /// Mouse buttons last frame.
     pub prev_buttons: u32
     /// Close and shortcut keys held last time.
@@ -44,6 +52,8 @@ pub struct ClientState {
     pub search: str
     /// Whether the search box has focus.
     pub typing: bool
+    /// Whether to give the search box its focus back in the next frame.
+    pub refocus: bool
     /// Page of outputs.
     pub page: u64
     /// Outputs shown now. Zero is empty.
@@ -76,19 +86,22 @@ pub struct ClientAnchor {
     pub inner: std.Box<ClientState>
 }
 
-/// A new client state.
-pub fn client_anchor_new() -> ClientAnchor {
+/// A new boxed client state.
+pub fn client_anchor_new() -> ClientAnchor { ClientAnchor { inner: std.Box.new<ClientState>(client_state_new()) } }
+
+/// A new client state without a menu.
+pub fn client_state_new() -> ClientState {
     let (cs, own): (storage.ContainerSession, u64) = build_menu(0u8, 0u8)
-    ClientAnchor { inner: std.Box.new<ClientState>(ClientState {
+    ClientState {
         emc: emc_table_new(), emc_loaded: false, names: Map.new<u64, ItemName>(),
         sid: 0u32, kind: 0u8, extra: 0u8, cs: move cs, own: own,
         slots: Vec.new<WireStack>(), carried: wire_empty(), data: Vec.new<u64>(),
-        seen: false, grace: 0u8, metas: Map.new<u64, u32>(), drag: Vec.new<u16>(),
+        seen: false, grace: 0u8, metas: Map.new<u64, u32>(), drag: Vec.new<u16>(), drag_button: 0u8, keys: menu_keys_default(), key_rev: 0u64, prev_menu: 0u32,
         prev_buttons: 0u32, prev_keys: 0u32, out: Vec.new<C2s>(),
-        know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, page: 0u64,
+        know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, refocus: false, page: 0u64,
         outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32, stands: Vec.new<Stand>(), stand_dim: 0i32,
         buf: Vec.filled<u8>(MAX_S2C, 0u8),
-    }) }
+    }
 }
 
 /// Claims the client state, creating it on first use.
@@ -134,6 +147,11 @@ pub fn key_label(name: str, fallback: str) -> str needs { marrow.Input } {
             let len: u64 = marrow.Input.keybind_text(start + i, marrow.KEYBIND_TEXT_KEY_LABEL, mut buf).to_u64()
             if len == 0u64 || len > 64u64 { return fallback.clone() }
             let .Ok { value } = (try std.text.from_utf8_slice(buf[0u64..len])) else { return fallback.clone() }
+            // A binding with a modifier shows it, as in the controls screen.
+            let mods: u16 = page[i.to_u64()].mod_mask
+            if (mods & marrow.KEYBIND_MOD_ALT) != 0u16 { value = "Alt + $value" }
+            if (mods & marrow.KEYBIND_MOD_SHIFT) != 0u16 { value = "Shift + $value" }
+            if (mods & marrow.KEYBIND_MOD_CTRL) != 0u16 { value = "Ctrl + $value" }
             return value
         }
         start += n
@@ -229,7 +247,9 @@ pub fn client_reset(mut c: ClientState) {
     c.seen = false
     c.grace = 0u8
     c.drag.clear()
+    c.drag_button = 0u8
     c.typing = false
+    c.refocus = false
     c.search = ""
     c.page = 0u64
     c.outputs = [0u64; 16]
@@ -308,7 +328,7 @@ pub fn client_flush(mut c: ClientState) needs { marrow.Net } {
 /// Handles Escape and the inventory key. Escape leaves the search box first.
 pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.Net } {
     let esc: bool = marrow.Input.key_down(marrow.KEY_ESCAPE) || marrow.Input.key_just_pressed(marrow.KEY_ESCAPE)
-    let e: bool = marrow.Input.key_down(marrow.KEY_E) || marrow.Input.key_just_pressed(marrow.KEY_E)
+    let e: bool = menu_key_on(c, MK_INVENTORY)
     let now: u32 = (if esc { 1u32 } else { 0u32 }) | (if e { 2u32 } else { 0u32 })
     let edge: u32 = now & (c.prev_keys ^ 3u32)
     c.prev_keys = (c.prev_keys & 0xFFFF_FFFCu32) | now
@@ -331,6 +351,7 @@ pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.N
 /// Tracks the host screen and text timers.
 pub fn client_tick(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
     client_prepare(mut c)
+    menu_keys_load(mut c)
     if c.sid == 0u32 && !marrow.Ui.gui_screen_open() { item_keys() }
     if c.learn_ticks > 0i32 { c.learn_ticks -= 1i32 } else if c.learn_ticks < 0i32 { c.learn_ticks += 1i32 }
     client_keys(mut c)

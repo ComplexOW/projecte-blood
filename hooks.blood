@@ -165,9 +165,13 @@ pub fn on_input() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Net } {
     client_keys(mut c[0u64])
 }
 
-/// Draws the open menu.
+/// Draws the open menu, or what the philosopher's stone would make.
 pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead, marrow.Net } {
-    if !marrow.Ui.gui_screen_open() || marrow.Ui.gui_screen_id() != SCREEN_ID.to_u32() { return }
+    if !marrow.Ui.gui_screen_open() {
+        philo_hud()
+        return
+    }
+    if marrow.Ui.gui_screen_id() != SCREEN_ID.to_u32() { return }
     let .Some(lease) = claim_client() else { return }
     defer marrow.state_release<ClientAnchor>(move lease)
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
@@ -185,8 +189,7 @@ pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Wo
     defer marrow.state_release<ClientAnchor>(move lease)
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     let meta: u32 = if ctx.meta_id == marrow.META_ID_INVALID { 0u32 } else { ctx.meta_id }
-    for line in emc_lines(c[0u64], ctx.item_hash, meta, ctx.count) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
-    for line in pedestal_lines(ctx.item_hash) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
+    for line in tip_lines(c[0u64], ctx.item_hash, meta, ctx.count) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
 }
 
 priv const WHITE_TEXT: u32 = 0xFFFF_FFFFu32

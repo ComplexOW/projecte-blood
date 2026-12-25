@@ -1,0 +1,143 @@
+namespace projecte_blood
+
+/// Every line ProjectE adds to an item's tooltip: help and state, pedestal effect, then EMC.
+pub fn tip_lines(c: ClientState, item: u64, meta: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+    let out: Vec<str> = tip_item(item, meta)
+    for line in pedestal_lines(item) { out.push(line.clone()) }
+    for line in emc_lines(c, item, meta, count) { out.push(line.clone()) }
+    out
+}
+
+/// Words of a translation in upstream's plain white.
+priv fn tip_plain(key: str) -> str needs { marrow.Assets } { "§f${tr(key, "")}" }
+
+/// A plain line with a key name in it.
+priv fn tip_key(key: str, bind: str, fallback: str) -> str needs { marrow.Assets, marrow.Input } {
+    "§f${tr1(key, "", key_label(bind, fallback))}"
+}
+
+/// Language key of the mode a tool or gear item is in, or `""` when it has no modes.
+pub fn tip_mode_key(item: u64, mode: u8) -> str {
+    let tools: u8 = tool_modes(item)
+    if tools > 0u8 {
+        if mode >= tools { return "" }
+        let kind: str = if tools == 4u8 { "pick" } else { "katar" }
+        return "mode.projecte.$kind.${mode + 1u8}"
+    }
+    if is_gem(item) || mode >= gear_modes(item) { return "" }
+    gear_mode_key(item, mode)
+}
+
+/// Whether a shift key is held.
+pub fn shift_held() -> bool needs { marrow.Input } {
+    marrow.Input.key_down(marrow.KEY_LEFT_SHIFT) || marrow.Input.key_down(marrow.KEY_RIGHT_SHIFT)
+}
+
+/// EMC per tick and storage of a collector or relay, and the language key of its rate.
+priv fn tip_power(item: u64) -> Option<(str, u64, u64)> {
+    if item == pe_hash("collector_mk1") { return .Some(("max_gen_rate", 4u64, 10000u64)) }
+    if item == pe_hash("collector_mk2") { return .Some(("max_gen_rate", 12u64, 30000u64)) }
+    if item == pe_hash("collector_mk3") { return .Some(("max_gen_rate", 40u64, 60000u64)) }
+    if item == pe_hash("relay_mk1") { return .Some(("max_output_rate", 64u64, 100000u64)) }
+    if item == pe_hash("relay_mk2") { return .Some(("max_output_rate", 192u64, 1000000u64)) }
+    if item == pe_hash("relay_mk3") { return .Some(("max_output_rate", 640u64, 10000000u64)) }
+    .None
+}
+
+priv fn tip_switch(key: str, on: bool) -> str needs { marrow.Assets } {
+    let word: str = if on { "§a${tr("gem.projecte.enabled", "ENABLED")}" } else { "§c${tr("gem.projecte.disabled", "DISABLED")}" }
+    "§f${tr1("gem.projecte.$key", "", word)}"
+}
+
+/// Help and state lines of an item.
+pub fn tip_item(item: u64, meta: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+    let out: Vec<str> = Vec.new<str>()
+    if item == pe_hash("arcana_ring") && !item_active(meta) {
+        out.push("§c${tr("tooltip.projecte.arcana.inactive", "Inactive!")}")
+    } else {
+        let mode: str = tip_mode_key(item, item_mode(meta))
+        if !mode.is_empty() {
+            let name: str = tr(mode, "")
+            out.push("§f${tr1("mode.projecte.current", "Mode: %1$$s", "§b$name")}")
+        }
+    }
+    if item == pe_hash("philosophers_stone") { out.push(tip_key("tooltip.projecte.philostone", "key.projecte.extra_function", "C")) }
+    if is_gem(item) {
+        for line in gem_tips(meta) { out.push("§f$line") }
+    }
+    if item == pe_hash("tome") { out.push(tip_plain("tooltip.projecte.tome")) }
+    if item == pe_hash("evertide_amulet") || item == pe_hash("volcanite_amulet") {
+        let name: str = if item == pe_hash("evertide_amulet") { "evertide" } else { "volcanite" }
+        out.push(tip_key("tooltip.projecte.$name.1", "key.projecte.fire_projectile", "R"))
+        for i in 2u64..5u64 { out.push(tip_plain("tooltip.projecte.$name.$i")) }
+    }
+    if item == pe_hash("mind_stone") {
+        let xp: str = emc_format(prim.U128.from_u64(stored_xp(meta).to_u64()))
+        out.push("§2${tr1("tooltip.projecte.stored_xp", "Stored XP: %1$$s", "§a$xp")}")
+    }
+    // The time control lines are left out: Marrow gives mods no way to change the time.
+    if item == pe_hash("watch_of_flowing_time") { out.push(tip_plain("tooltip.projecte.time_watch.1")) }
+    if item == pe_hash("gem_helmet") {
+        out.push(tip_plain("gem.projecte.lore.helm"))
+        out.push(tip_key("gem.projecte.night_vision.prompt", "key.projecte.helmet_toggle", "Shift + X"))
+        out.push(tip_switch("night_vision", item_byte(meta, pe_hash("night_vision")) == 1u8))
+    }
+    if item == pe_hash("gem_chestplate") { out.push(tip_plain("gem.projecte.lore.chest")) }
+    if item == pe_hash("gem_leggings") { out.push(tip_plain("gem.projecte.lore.legs")) }
+    if item == pe_hash("gem_boots") {
+        out.push(tip_plain("gem.projecte.lore.feet"))
+        out.push(tip_key("gem.projecte.step_assist.prompt", "key.projecte.boots_toggle", "X"))
+        out.push(tip_switch("step_assist", item_byte(meta, pe_hash("step_assist")) == 1u8))
+    }
+    if tip_power(item) is .Some((key, rate, room)) {
+        let a: str = emc_format(prim.U128.from_u64(rate))
+        let b: str = emc_format(prim.U128.from_u64(room))
+        out.push("§5${tr1("emc.projecte.$key", "", "§9$a§5")}")
+        out.push("§5${tr1("emc.projecte.max_storage", "Maximum Storage: %1$$s EMC", "§9$b§5")}")
+    }
+    out
+}
+
+/// EMC lines of an item. The learned line needs shift, as upstream does by default.
+pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+    let out: Vec<str> = Vec.new<str>()
+    let v: u64 = emc_value(c.emc, item, meta_id)
+    if v > 0u64 {
+        let one: str = emc_format(prim.U128.from_u64(v))
+        out.push("§e${tr1("emc.projecte.tooltip", "EMC: %s", "§f$one")}")
+        if count > 1u32 {
+            let all: str = emc_format(prim.U128.mul_u64(v, count.to_u64()))
+            out.push("§e${tr1("emc.projecte.tooltip.stack", "Stack EMC: %s", "§f$all")}")
+        }
+        if shift_held() {
+            if client_knows(c, item) { out.push("§e${tr("emc.projecte.has_knowledge", "Learned")}") } else { out.push("§c${tr("emc.projecte.no_knowledge", "Unlearned")}") }
+        }
+    }
+    let have: u64 = star_stored(meta_id)
+    if have > 0u64 {
+        let text: str = emc_format(prim.U128.from_u64(have))
+        out.push("§e${tr1("emc.projecte.stored", "Stored EMC: %s", "§f$text")}")
+    }
+    out
+}
+
+/// Whether the player has learned an item.
+pub fn client_knows(c: ClientState, item: u64) -> bool {
+    for e in c.know {
+        let (known, _, _): (u64, u64, bool) = e
+        if known == item { return true }
+    }
+    false
+}
+
+/// The exact number behind a shortened one under the pointer, or `""`. `mx` and `my` count from the panel's corner.
+pub fn exact_emc(c: ClientState, mx: f32, my: f32) -> str needs { marrow.Assets } {
+    let v: prim.U128 = prim.U128.zero()
+    if c.kind == KIND_TRANSMUTE && mx > 0.0f32 && mx < 82.0f32 && my > 95.0f32 && my < 110.0f32 {
+        v = client_emc(c)
+    } else if c.kind == KIND_MACHINE && (c.extra == M_CONDENSER || c.extra == M_CONDENSER2) && c.data.len() >= 2u64 && mx > 140.0f32 && mx < 250.0f32 && my > 6.0f32 && my < 21.0f32 {
+        v = prim.U128.from_u64(if c.data[0u64] < c.data[1u64] { c.data[0u64] } else { c.data[1u64] })
+    }
+    if v.hi == 0u64 && v.lo < 1000000000000u64 { return "" }
+    tr1("emc.projecte.tooltip", "EMC: %s", emc_format(v))
+}
