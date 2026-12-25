@@ -30,6 +30,8 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     s[0u64].shots.clear()
     s[0u64].rings = rings_new()
     s[0u64].stands.clear()
+    s[0u64].flow = flow_new()
+    blasts_clear()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
     s[0u64].gear = gear_new()
@@ -109,6 +111,10 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
 /// Right click with an item in the air.
 pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
+    if (ev.flags & marrow.EV_FLAG_ENTITY_INTERACT) != 0u32 && shears_entity(ev, marrow.event_target_entity(ev)) {
+        marrow.Core.cancel_event()
+        return
+    }
     if tool_use(ev) {
         marrow.Core.cancel_event()
         return
@@ -121,6 +127,10 @@ pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if ev.face > 5u8 && is_shears(ev.item_hash) {
+        if shears_area(ev, mut s[0u64].rng) { marrow.Core.cancel_event() }
+        return
+    }
     let gear: bool = is_gear(s[0u64].rings, ev.item_hash)
     let hand: bool = bag_color(ev.item_hash).is_some()
     if !gear && (ev.face <= 5u8 || (!hand && ev.item_hash != pe_hash("transmutation_tablet"))) { return }
@@ -149,7 +159,8 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
 }
 
 /// Client tick.
-pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net, marrow.WorldRead } {
+pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.InputWrite, marrow.Data, marrow.Net, marrow.WorldRead } {
+    boots_client()
     let .Some(lease) = claim_client() else { return }
     defer marrow.state_release<ClientAnchor>(move lease)
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
@@ -250,7 +261,21 @@ pub fn on_block_event() needs { marrow.Core, marrow.Save, marrow.WorldRead, marr
 /// Chains explosives.
 pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(info) = marrow.WorldWrite.loot_info() else { return }
-    if nova_loot(info, marrow.Core.tick()) { let _ = marrow.loot_clear() }
+    if nova_loot(info, marrow.Core.tick()) {
+        let _ = marrow.loot_clear()
+        return
+    }
+    blast_take(info)
+}
+
+/// Marks where the drops of this mod's explosions go.
+pub fn on_explosion_detonate(ev: marrow.ExplosionDetonateEvent) needs { marrow.Core, marrow.WorldRead } { blast_start(ev) }
+
+/// Hits of homing arrows.
+pub fn on_living_damaged(ev: marrow.LivingDamagedEvent) needs { marrow.Core, marrow.WorldWrite } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    arrow_hit(std.Box.view_of<ServerState>(lease.value.inner)[0u64], ev)
 }
 
 /// Dispenses explosives lit.

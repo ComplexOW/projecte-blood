@@ -1,0 +1,185 @@
+namespace projecte_blood
+
+priv fn fallen(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, item: u64) -> i64 {
+    let n = 0i64
+    for d in marrow.sim_dropped_items_ex(s) { if d.stack.key.bits == item { n += d.stack.amount } }
+    n
+}
+
+priv fn loot(item: str, count: u32) -> marrow.LootStack { marrow.LootStack { item_hash: mc_hash(item), count: count, meta_id: 0u32 } }
+
+priv fn random_ticks(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(s, |mut st: marrow.SimState| -> u64 { st.crop_query.crop_ops.len() })
+}
+
+test "extra ticks reach vanilla block entities and random blocks, within the host's limit" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_register_block_state(s, 70u32, "minecraft:furnace[facing=north,lit=false]", true, marrow.BLOCK_ENTITY, 3.5f32, [])
+    let info = marrow.block_entity_info_empty()
+    info.kind = marrow.BE_KIND_FURNACE
+    marrow.sim_set_block_entity_info(s, 0i32, 1i32, 64i32, 1i32, info, "minecraft:furnace")
+    marrow.sim_register_block_state(s, 71u32, "minecraft:potatoes[age=1]", true, marrow.BLOCK_CROP | marrow.BLOCK_BONEMEALABLE, 0.0f32, [])
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.set_block(0i32, 1i32, 64i32, 1i32, 70u32)
+        let lo = marrow.Vec3d { x: 0.0f64, y: 60.0f64, z: 0.0f64 }
+        let hi = marrow.Vec3d { x: 4.0f64, y: 66.0f64, z: 4.0f64 }
+        flow_box(mut b[0u64], 0i32, lo, hi, 8u32)
+        let seen = std.sync.Shared.with_mutex<marrow.SimState, u64>(s, |mut st: marrow.SimState| -> u64 {
+            let n = 0u64
+            for e in st.world_ops.entity_ctrl.be_extra_ticks { if e.x == 1i32 && e.y == 64i32 && e.z == 1i32 { n += e.extra_ticks.to_u64() } }
+            n
+        })
+        assert seen == 8u64
+        let first = random_ticks(s)
+        // Crops belong to the harvest band, and flowing water is never sped up.
+        marrow.WorldWrite.set_block(0i32, 1i32, 64i32, 1i32, 71u32)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.frame += 1u64 })
+        flow_box(mut b[0u64], 0i32, lo, hi, 8u32)
+        assert random_ticks(s) == first
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 0i32, 4i32, 66i32, 4i32, T_STONE)
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.frame += 1u64 })
+        flow_box(mut b[0u64], 0i32, lo, hi, 16u32)
+        flow_box(mut b[0u64], 0i32, lo, hi, 16u32)
+        assert random_ticks(s) == first + 512u64
+        assert b[0u64].flow.at != 0u64
+    }
+}
+
+test "helmet and evertide refill air, and traits follow what is worn and carried" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let g = gear_new()
+    provide { marrow.SimHost(s) } {
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        v.flags = marrow.PLAYER_FLAG_IN_WATER
+        v.air = 40i32
+        v.max_air = 300i32
+        let me = marrow.player_entity(1u32).bits
+        stride_player(mut g, 1u32, v, true, false, false)
+        assert g.recs[0u64].traits == 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 40u16, st_to_handle(st_plain(pe_hash("evertide_amulet"), 1i32)))
+        stride_player(mut g, 1u32, v, true, false, false)
+        assert g.recs[0u64].traits == marrow.TRAIT_WALK_ON_WATER
+        let air = std.sync.Shared.with_mutex<marrow.SimState, i32>(s, |mut st: marrow.SimState| -> i32 { st.world_ops.entity_ctrl.air_supply.lookup(me) ?? 0i32 })
+        assert air == 300i32
+        assert marrow.WorldWrite.set_player_slot(1u32, 3u16, st_to_handle(st_plain(pe_hash("volcanite_amulet"), 1i32)))
+        stride_player(mut g, 1u32, v, true, false, true)
+        assert g.recs[0u64].traits == (marrow.TRAIT_WALK_ON_WATER | marrow.TRAIT_WALK_ON_LAVA | marrow.TRAIT_NO_FREEZE)
+        // Standing on water with the amulet is faster.
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, T_WATER)
+        v.flags = marrow.PLAYER_FLAG_ON_GROUND
+        stride_player(mut g, 1u32, v, true, false, false)
+        assert g.recs[0u64].fluid == 1u8 && sim_modifier(s, "projecte:fluid_speed") == 0.15f64
+        stride_player(mut g, 1u32, v, false, false, false)
+        assert g.recs[0u64].traits == 0u32 && sim_modifier(s, "projecte:fluid_speed") == 0.0f64
+    }
+}
+
+test "gem boots change motion as upstream" {
+    let still = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }
+    assert boots_velocity(still, true, false, false, false, false) is .None
+    assert boots_velocity(still, true, false, true, false, false) is .Some(a) && a.y == 0.1f64
+    let fall = marrow.Vec3d { x: 1.0f64, y: -1.0f64, z: 0.0f64 }
+    assert boots_velocity(fall, false, false, false, true, false) is .Some(b) && b.x == 1.1f64 && b.y == -0.9f64
+    assert boots_velocity(fall, false, false, false, false, true) is .Some(c) && c.x == 0.9f64
+    assert boots_velocity(fall, false, true, true, true, false) is .Some(d) && d.x == 1.0f64 && d.y == -0.9f64
+    let fast = marrow.Vec3d { x: 2.0f64, y: 0.5f64, z: 0.0f64 }
+    assert boots_velocity(fast, false, false, false, true, false) is .None
+}
+
+test "matter shears shear everything near for double drops, once" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let sheep = marrow.sim_add_entity(s, "minecraft:sheep", 0i32, marrow.Vec3d { x: 4.5f64, y: 64.0f64, z: 2.5f64 }, 0.9f32, 1.3f32, 8.0f32)
+    let far = marrow.sim_add_entity(s, "minecraft:sheep", 0i32, marrow.Vec3d { x: 14.5f64, y: 64.0f64, z: 2.5f64 }, 0.9f32, 1.3f32, 8.0f32)
+    let near = marrow.entity_details_empty()
+    near.flags = marrow.ED_FLAG_SHEARABLE
+    for id in [sheep, far] {
+        marrow.sim_set_entity_flags(s, id, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB)
+        marrow.sim_set_entity_details(s, id, .Some(near))
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+            let wool: Vec<marrow.LootStack> = [loot("white_wool", 3u32)]
+            let _ = st.world_ops.industry.shear_drops.insert(id.bits, move wool)
+        })
+    }
+    provide { marrow.SimHost(s) } {
+        let ev = give_gear(0u16, "projecte:dm_shears", 0u64, 0u8, 0u8)
+        ev.face = 255u8
+        let r = 7u64
+        assert shears_area(ev, mut r)
+        assert fallen(s, mc_hash("white_wool")) == 6i64
+        assert !shears_area(ev, mut r)
+        let wide = give_gear(0u16, "projecte:dm_shears", 0u64, 2u8, 0u8)
+        wide.face = 255u8
+        assert shears_area(wide, mut r)
+        assert fallen(s, mc_hash("white_wool")) == 12i64
+        let bad = give_gear(0u16, "projecte:dm_shears", 0u64, 9u8, 0u8)
+        bad.face = 255u8
+        assert !shears_area(bad, mut r)
+    }
+}
+
+priv fn lit_first() -> u64 needs { marrow.Core } {
+    let .Some(lease) = claim_blasts() else { return 0u64 }
+    defer marrow.state_release<BlastAnchor>(move lease)
+    let b = std.Box.view_of<Blasts>(lease.value.inner)
+    if b[0u64].lit.is_empty() { return 0u64 }
+    let (id, _) = b[0u64].lit[0u64]
+    id
+}
+
+test "drops of one explosion land together and only for this mod's explosives" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let tnt = ai.EntityId.null()
+    let ev = marrow.ExplosionDetonateEvent {
+        dim: 0i32, center: marrow.Vec3d { x: 30.0f64, y: 64.0f64, z: 30.0f64 }, radius: 16.0f32, source_entity: tnt, block_count: 2u32, entity_count: 0u32,
+    }
+    provide { marrow.SimHost(s) } {
+        blasts_clear()
+        assert blast_spawn(1u32, 0i32, ev.center, "fuse:0s")
+        tnt.bits = lit_first()
+        assert tnt.bits != 0u64 && blast_owner(tnt.bits) == .Some(1u32) && blast_owner(99u64) is .None
+        ev.source_entity = tnt
+        blast_start(ev)
+    }
+    let info = marrow.loot_context_info_empty()
+    info.entity_type_hash = mc_hash("tnt")
+    info.flags = marrow.LOOT_FLAG_HAS_BLOCK | marrow.LOOT_FLAG_HAS_ENTITY
+    info.stack_count = 1u16
+    for own in [true, true, false] {
+        marrow.sim_set_loot_actors(s, .Some(marrow.LootActors { this_entity: if own { tnt } else { ai.EntityId { bits: 99u64 } }, attacker_entity: ai.EntityId.null() }))
+        marrow.sim_begin_loot_modify(s, info, [loot("cobblestone", 50u32)])
+        provide { marrow.SimHost(s) } { blast_take(info) }
+        assert marrow.sim_finish_loot_modify(s).len() == (if own { 0u64 } else { 1u64 })
+    }
+    assert fallen(s, mc_hash("cobblestone")) == 0i64
+    provide { marrow.SimHost(s) } {
+        blasts_flush()
+        blasts_flush()
+        assert lit_first() == 0u64
+    }
+    assert fallen(s, mc_hash("cobblestone")) == 100i64
+    // They land at the player who lit it.
+    for d in marrow.sim_dropped_items_ex(s) { assert d.pos.x == 2.5f64 }
+}
+
+test "fuels of other mods burn and leave their remainder" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let tar = prim.id_hash_full("other:tar_bucket")
+    marrow.sim_set_registry_ids(s, prim.id_hash_full("minecraft:item"), ["minecraft:coal", "other:tar_bucket", "other:brick"])
+    marrow.sim_set_item_fuel(s, tar, marrow.FuelInfo { burn_ticks: 900i32, speed_mult: 1.0f32, remainder_hash: mc_hash("bucket"), remainder_meta_id: 0u32 })
+    provide { marrow.SimHost(s) } {
+        let t = smelt_table_new()
+        smelt_fuels_load(mut t, ["minecraft:coal", "other:tar_bucket", "other:brick"])
+        assert t.fuels.lookup(tar) == .Some(900u32) && is_fuel(t, tar) && !is_fuel(t, prim.id_hash_full("other:brick"))
+        assert fuel_left(t, st_plain(tar, 1i32)).item_hash == mc_hash("bucket")
+        assert fuel_left(t, st_plain(tar, 3i32)).count == 2i32
+        assert st_is_empty(fuel_left(t, st_plain(mc_hash("coal"), 1i32)))
+        assert fuel_left(t, st_plain(mc_hash("lava_bucket"), 1i32)).item_hash == mc_hash("bucket")
+    }
+}

@@ -205,12 +205,6 @@ priv fn ring_player(mut st: ServerState, player: u32) needs { marrow.Core, marro
 // Effects of items that must be in the hotbar or offhand.
 priv fn ring_near(mut st: ServerState, mut h: Held, k: u8, on: bool, b: Bearer) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let p = h.player
-    if k == R_EVERTIDE {
-        if (b.vit.flags & marrow.PLAYER_FLAG_IN_WATER) != 0u32 && (b.vit.air < b.vit.max_air || marrow.Core.tick() % 20u64 == 0u64) {
-            let _ = marrow.WorldWrite.player_effect(p.to_u64(), mc_hash("water_breathing"), 40i32, 0u8, true, false)
-        }
-        return
-    }
     if k == R_IGNITION && !on {
         let (lo, hi) = grown(b, 1.0f64, 1.0f64, 1.0f64)
         douse_box(p, b.dim, lo, hi)
@@ -264,7 +258,7 @@ priv fn ring_near(mut st: ServerState, mut h: Held, k: u8, on: bool, b: Bearer) 
         if !held_pay(st.emc, mut h, 2u64, false) { return }
         ring_drain(mut st, mut h, (c.to_f64() + 2.0f64) / 2.0f64)
         let (lo, hi) = grown(b, 8.0f64, 8.0f64, 8.0f64)
-        machine_bonus(mut st, b.dim, lo, hi, 8u32 + 4u32 * c.to_u32())
+        flow_box(mut st, b.dim, lo, hi, 8u32 + 4u32 * c.to_u32())
         slow_mobs(b.dim, lo, hi, if c == 0u8 { 0.25f64 } else if c == 1u8 { 0.16f64 } else { 0.12f64 })
     }
 }

@@ -1,0 +1,96 @@
+namespace projecte_blood
+
+/// Whether an item is a pair of matter shears.
+@budget(max_heap_allocs: 0)
+pub fn is_shears(h: u64) -> bool { h == prim.id_hash_full("projecte:dm_shears") || h == prim.id_hash_full("projecte:rm_shears") }
+
+// Entities that are shearable at all. The host only says which ones are ready.
+priv fn shearable_kind(h: u64) -> bool {
+    for n in ["sheep", "mooshroom", "snow_golem", "bogged", "copper_golem"] { if h == mc_hash(n) { return true } }
+    false
+}
+
+/// Shears one clicked entity as vanilla shears do. Its drops stay normal.
+pub fn shears_entity(ev: marrow.EventContext, target: ai.EntityId) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !is_shears(ev.item_hash) { return false }
+    let .Some(h) = held_event(ev) else { return false }
+    let (ok, _) = player_can_act(h.player)
+    let .Some(e) = marrow.WorldRead.entity_get(target) else { return false }
+    if !ok || e.dim != ev.dim || vec_len(vec_add(e.pos, marrow.WorldRead.player_pos(h.player), -1.0f64)) > 8.0f64 { return false }
+    let out: [marrow.LootStack; 1] = [marrow.loot_stack_empty(); 1]
+    if marrow.WorldWrite.entity_shear(target, h.stack.item_hash, h.stack.meta_id, false, mut out) < 0i32 { return false }
+    let _ = marrow.WorldWrite.emit_game_event(e.dim, e.pos, mc_hash("shear"), marrow.player_entity(h.player))
+    true
+}
+
+/// Shears everything around the player for twice the drops. Every shearable mob may leave a young copy behind.
+pub fn shears_area(ev: marrow.EventContext, mut rng: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if !is_shears(ev.item_hash) || (ev.flags & OTHER_USES) != 0u32 { return false }
+    let .Some(h) = held_event(ev) else { return false }
+    let (ok, _) = player_can_act(h.player)
+    let charge = item_charge(h.stack.meta_id)
+    if !ok || charge > tool_limit(h.stack.item_hash) { return false }
+    let r = (4i32 << charge.to_i32()).to_f64()
+    let p = marrow.WorldRead.player_pos(h.player)
+    let lo = marrow.Vec3d { x: p.x - 0.3f64 - r, y: p.y - r / 2.0f64, z: p.z - 0.3f64 - r }
+    let hi = marrow.Vec3d { x: p.x + 0.3f64 + r, y: p.y + 1.8f64 + r / 2.0f64, z: p.z + 0.3f64 + r }
+    let wool = Vec.new<storage.SlotStack>()
+    let any = false
+    let out: Vec<marrow.LootStack> = Vec.filled<marrow.LootStack>(marrow.LOOT_MAX_STACKS, marrow.loot_stack_empty())
+    for pair in near_entities(ev.dim, lo, hi) {
+        let (id, e) = pair
+        if (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        let .Some(d) = marrow.WorldRead.entity_details(id) else { continue }
+        let ready = (d.flags & marrow.ED_FLAG_SHEARABLE) != 0u32
+        if !ready && !shearable_kind(e.type_hash) { continue }
+        if ready {
+            let n = marrow.WorldWrite.entity_shear(id, h.stack.item_hash, h.stack.meta_id, true, mut out.view_of_mut())
+            if n >= 0i32 {
+                any = true
+                let _ = marrow.WorldWrite.emit_game_event(e.dim, e.pos, mc_hash("shear"), marrow.player_entity(h.player))
+                for i in 0u64..n.to_u64() {
+                    let s = st_from_handle(marrow.StackHandle { key: resource.key_from_bits(out[i].item_hash), amount: out[i].count.to_i64(), aux_val: out[i].meta_id.to_u64() })
+                    wool.push(s)
+                    wool.push(s)
+                }
+            }
+        }
+        if rnd_below(mut rng, 100u64) == 0u64 {
+            let nbt = if e.type_hash == mc_hash("sheep") { "{Age:-24000,Color:${rnd_below(mut rng, 16u64)}b}" } else if e.type_hash == mc_hash("mooshroom") { "{Age:-24000}" } else { "" }
+            let _ = marrow.WorldWrite.spawn_entity_nbt(e.dim, e.pos, e.type_hash, nbt)
+        }
+    }
+    drop_together(ev.dim, p, wool)
+    any
+}
+
+/// Merges stacks and drops them at one point.
+pub fn drop_together(dim: i32, at: marrow.Vec3d, list: Vec<storage.SlotStack>) needs { marrow.Core, marrow.WorldWrite } {
+    let sums = Vec.new<(storage.SlotStack, i64)>()
+    for s in list {
+        if st_is_empty(s) { continue }
+        let found = false
+        for i in 0u64..sums.len() {
+            let (a, n) = sums[i]
+            if st_same(a, s) {
+                sums[i] = (a, n + s.count.to_i64())
+                found = true
+                break
+            }
+        }
+        if !found { sums.push((s, s.count.to_i64())) }
+    }
+    for e in sums {
+        let (s, n) = e
+        let most = (if s.max_stack > 0i32 { s.max_stack } else { 1i32 }).to_i64() * 64i64
+        while n > 0i64 {
+            let k = if n < most { n } else { most }
+            let h = marrow.StackHandle { key: resource.key_from_bits(s.item_hash), amount: k, aux_val: s.meta_id.to_u64() }
+            if !marrow.WorldWrite.drop_item_ex(dim, at, marrow.Vec3d { x: 0.0f64, y: 0.1f64, z: 0.0f64 }, h, 10i32) {
+                marrow.Core.log(.Error, "[ProjectE] The host refused an item drop.")
+                break
+            }
+            n -= k
+        }
+    }
+}

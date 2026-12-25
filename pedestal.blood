@@ -194,7 +194,7 @@ pub fn pedestal_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, m
             if (e.flags & marrow.ENTITY_FLAG_ON_FIRE) != 0u32 { let _ = marrow.WorldWrite.entity_set_fire(id, 0i32) }
         }
     } else if k == R_WATCH {
-        machine_bonus(mut st, p.dim, lo, hi, WATCH_TICKS)
+        flow_box(mut st, p.dim, lo, hi, WATCH_TICKS)
         slow_mobs(p.dim, lo, hi, 0.1f64)
     } else if k == R_ARCHANGEL || k == R_IGNITION || k == R_SWRG { pedestal_strike(mut st, p, k, lo, hi) }
     // Evertide and volcanite change the weather upstream. Marrow keeps that behind the Host capability.

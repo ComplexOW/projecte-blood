@@ -325,7 +325,9 @@ priv fn furnace_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, m
             if !st_is_empty(fuel) && ticks > 0u32 {
                 st.machines.list[i].burn[0u64] = ticks
                 st.machines.list[i].burn[1u64] = ticks
-                st.machines.list[i].slots[0u64] = if fuel.count == 1i32 && fuel.item_hash == mc_hash("lava_bucket") { st_plain(mc_hash("bucket"), 1i32) } else { st_with_count(fuel, fuel.count - 1i32) }
+                let left: storage.SlotStack = fuel_left(st.smelt, fuel)
+                st_pin(left)
+                st.machines.list[i].slots[0u64] = left
                 changed = true
             }
         }

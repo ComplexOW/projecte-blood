@@ -21,8 +21,10 @@ pub struct GearRec {
     pub step: bool
     /// Whether night vision was granted by the helmet.
     pub night: bool
-    /// Whether the chestplate keeps freezing off.
-    pub warm: bool
+    /// Fluid and frost traits currently granted.
+    pub traits: u32
+    /// Fluid whose amulet speeds the player up: 1 water, 2 lava, 0 none.
+    pub fluid: u8
     /// Ticks until the helmet may heal again.
     pub heal_wait: u8
     /// Ticks until the chestplate may feed again.
@@ -33,8 +35,12 @@ pub struct GearRec {
     pub fall: f64
     /// Height at the last tick.
     pub last_y: f64
-    /// Gravity change currently granted.
+    /// Gravity change of the leggings currently granted.
     pub gravity: f64
+    /// Whether one block breaks faster for a morning star, and which one.
+    pub star: bool
+    /// Its dimension and position.
+    pub star_at: (i32, i32, i32, i32)
     /// Tick of the player's own gem explosion.
     pub blast_tick: u64
 }
@@ -87,8 +93,8 @@ pub fn gear_index(mut g: GearState, player: u32) -> u64 {
     }
     g.recs.push(GearRec {
         player: player, eff: 0.0f64, brk: 0.0f64, dmg: 0.0f64, attack_tick: 0u64, armed: false,
-        fast: false, step: false, night: false, warm: false, heal_wait: 0u8, feed_wait: 0u8, grounded: true, fall: 0.0f64,
-        last_y: 0.0f64, gravity: 0.0f64, blast_tick: 0u64,
+        fast: false, step: false, night: false, traits: 0u32, fluid: 0u8, heal_wait: 0u8, feed_wait: 0u8, grounded: true, fall: 0.0f64,
+        last_y: 0.0f64, gravity: 0.0f64, star: false, star_at: (0i32, 0i32, 0i32, 0i32), blast_tick: 0u64,
     })
     g.recs.len() - 1u64
 }

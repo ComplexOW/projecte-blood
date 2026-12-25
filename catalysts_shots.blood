@@ -379,6 +379,12 @@ pub fn place_fluid(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8, wate
         return marrow.WorldWrite.set_block_flags(dim, x, y, z, id, 3u32)
     }
     let (sx, sy, sz) = face_step(face)
+    // A tank of another mod takes one bucket, and nothing is placed when it is full.
+    let back = if face % 2u8 == 0u8 { face + 1u8 } else { face - 1u8 }
+    if marrow.port_view_is_present(marrow.WorldRead.port_query_neighbor(dim, x + sx, y + sy, z + sz, back, marrow.PORT_DOMAIN_FLUID)) {
+        return may_edit(player, dim, x, y, z)
+            && marrow.WorldWrite.port_insert(dim, x, y, z, face, marrow.PORT_DOMAIN_FLUID, prim.id_hash_full(fluid), 0u32, 1000i64, false) > 0i64
+    }
     for i in 0i32..2i32 {
         let px = x + sx * i
         let py = y + sy * i
@@ -490,14 +496,8 @@ priv fn shot_hit_block(mut st: ServerState, s: Shot, b: marrow.BlockHit) needs {
 }
 
 // Vanilla TNT with a zero fuse and a set power gives the blast, drops and game rules.
-priv fn lens_explode(s: Shot) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let nbt = "{fuse:0s,explosion_power:${s.charge}.0f"
-    if marrow.WorldRead.player_uuid(s.owner) is .Some(u) {
-        nbt.push(",owner:")
-        nbt.push(snbt_uuid(u))
-    }
-    nbt.push("}")
-    let _ = marrow.WorldWrite.spawn_entity_nbt(s.dim, s.pos, mc_hash("tnt"), nbt)
+priv fn lens_explode(s: Shot) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let _ = blast_spawn(s.owner, s.dim, s.pos, "fuse:0s,explosion_power:${s.charge}.0f")
 }
 
 priv fn randomizer_puff(s: Shot) needs { marrow.WorldWrite } {
@@ -604,6 +604,16 @@ pub fn steer(motion: marrow.Vec3d, want: marrow.Vec3d) -> marrow.Vec3d {
     let l = vec_len(p)
     if l < 0.000001f64 { return a }
     marrow.Vec3d { x: p.x / l, y: p.y / l, z: p.z / l }
+}
+
+/// Lets the next arrow hurt a mob that an arrow of the archangel's ring just hit.
+pub fn arrow_hit(st: ServerState, ev: marrow.LivingDamagedEvent) needs { marrow.WorldWrite } {
+    if ai.EntityId.is_null(ev.direct_entity) { return }
+    for s in st.shots {
+        if s.kind != SHOT_ARROW || s.id.bits != ev.direct_entity.bits { continue }
+        let _ = marrow.WorldWrite.entity_set_invulnerable_time(ev.victim.bits, 0i32)
+        return
+    }
 }
 
 priv fn arrow_tick(mut s: Shot) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {

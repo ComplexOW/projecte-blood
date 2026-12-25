@@ -36,6 +36,8 @@ pub struct ServerState {
     pub rings: RingState
     /// What each player was told about pedestals.
     pub stands: Vec<StandView>
+    /// Extra ticks of the watch of flowing time.
+    pub flow: FlowState
 }
 
 /// Boxed server state.
@@ -64,6 +66,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         shots: Vec.new<Shot>()
         rings: rings_new()
         stands: Vec.new<StandView>()
+        flow: flow_new()
     }) }
 }
 
@@ -73,11 +76,12 @@ pub fn claim_server() -> Option<marrow.StateLease<ServerAnchor>> needs { marrow.
 }
 
 /// Adds pack data to the EMC table once.
-pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data } {
+pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead } {
     if st.emc_loaded { return }
     st.emc_loaded = true
     emc_table_load(mut st.emc)
     smelt_table_load(mut st.smelt)
+    smelt_fuels_load(mut st.smelt, item_ids().view_of())
     st.items = registered_items()
 }
 

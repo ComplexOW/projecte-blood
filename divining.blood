@@ -1,152 +1,8 @@
 namespace projecte_blood
 
-// Loot tables nest entries and conditions. Deeper ones count as no drop.
-priv const LOOT_DEPTH: u32 = 12u32
-
-/// Reads the winning copy of a server data file, or `.None` when there is none.
-pub fn data_file(id: str) -> Option<Vec<u8>> needs { marrow.Data } {
-    let probe: [u8; 0] = []
-    let top = 0u32
-    while top < 64u32 && marrow.Data.read_data_resource(0u8, id, top, mut probe) >= 0i64 { top += 1u32 }
-    if top == 0u32 { return .None }
-    let n = marrow.Data.read_data_resource(0u8, id, top - 1u32, mut probe)
-    if n <= 0i64 || n > 1048576i64 { return .None }
-    let raw = Vec.filled<u8>(n.to_u64(), 0u8)
-    if marrow.Data.read_data_resource(0u8, id, top - 1u32, mut raw.view_of_mut()) != n { return .None }
-    .Some(move raw)
-}
-
-priv fn plain_id(id: str) -> str { if id.starts_with("minecraft:") { id[10u64..id.len()].clone() } else { id.clone() } }
-
-// Whether `props` such as `[age=7,half=upper]` hold every value a table asks for.
-priv fn loot_state(c: std.json.Cursor, props: str) -> bool fails { std.json.Bad } {
-    let fields = c
-    while fields.next_field()? is .Some(f) {
-        let key = f.key_str()?
-        let want = f.value.as_str()?
-        let pair = "$key=$want"
-        if !props.contains("[$pair]") && !props.contains("[$pair,") && !props.contains(",$pair,") && !props.contains(",$pair]") { return false }
-    }
-    true
-}
-
-// Whether a condition holds for a plain hand tool and no explosion. Conditions that need live context fail.
-priv fn loot_test(c: std.json.Cursor, props: str, mut rng: u64, depth: u32) -> bool needs { marrow.Core } fails { std.json.Bad } {
-    if depth > LOOT_DEPTH { return false }
-    let kind = c.kind()?
-    if kind == .Array {
-        let list = c
-        while list.next_elem()? is .Some(e) {
-            if !loot_test(e, props, mut rng, depth + 1u32)? { return false }
-        }
-        return true
-    }
-    // Named predicates in vanilla tables only ask about shears and silk touch.
-    if kind != .Object { return false }
-    let name = plain_id(c.opt_str("type")? ?? (c.opt_str("condition")? ?? ""))
-    if name == "survives_explosion" { return true }
-    if name == "inverted" {
-        let .Some(t) = c.opt_field("term")? else { return false }
-        return !loot_test(t, props, mut rng, depth + 1u32)?
-    }
-    if name == "any_of" || name == "all_of" {
-        let .Some(list) = c.opt_field("terms")? else { return false }
-        while list.next_elem()? is .Some(e) {
-            if loot_test(e, props, mut rng, depth + 1u32)? != (name == "all_of") { return name == "any_of" }
-        }
-        return name == "all_of"
-    }
-    if name == "match_block" || name == "block_state_property" {
-        let .Some(want) = c.opt_field(if name == "match_block" { "state" } else { "properties" })? else { return true }
-        return loot_state(want, props)?
-    }
-    if name == "table_bonus" {
-        let .Some(list) = c.opt_field("chances")? else { return false }
-        return rnd_unit(mut rng) < list.index(0u64)?.as_f64()?
-    }
-    if name == "random_chance" {
-        let .Some(v) = c.opt_field("chance")? else { return false }
-        return v.kind()? == .Number && rnd_unit(mut rng) < v.as_f64()?
-    }
-    false
-}
-
-priv fn loot_allows(c: std.json.Cursor, props: str, mut rng: u64, depth: u32) -> bool needs { marrow.Core } fails { std.json.Bad } {
-    for key in ["condition", "conditions"] {
-        if c.opt_field(key)? is .Some(t) {
-            // An older entry names its own condition type under `condition` only inside a condition.
-            if !loot_test(t, props, mut rng, depth + 1u32)? { return false }
-        }
-    }
-    true
-}
-
-// First item an entry gives, or zero.
-priv fn loot_entry(c: std.json.Cursor, props: str, mut rng: u64, depth: u32) -> u64 needs { marrow.Core, marrow.Data } fails { std.json.Bad } {
-    if depth > LOOT_DEPTH || !loot_allows(c, props, mut rng, depth)? { return 0u64 }
-    let kind = plain_id(c.opt_str("type")? ?? "")
-    if kind == "item" {
-        let name = c.opt_str("name")? ?? ""
-        return if name.is_empty() || name == "minecraft:air" { 0u64 } else { prim.id_hash_full(name) }
-    }
-    if kind == "alternatives" || kind == "group" || kind == "sequence" {
-        let .Some(list) = c.opt_field("children")? else { return 0u64 }
-        while list.next_elem()? is .Some(e) {
-            let hit = loot_entry(e, props, mut rng, depth + 1u32)?
-            if hit != 0u64 { return hit }
-            if kind == "sequence" { return 0u64 }
-        }
-        return 0u64
-    }
-    if kind == "loot_table" {
-        let .Some(v) = c.opt_field("value")? else { return 0u64 }
-        if v.kind()? != .Str { return 0u64 }
-        let id = v.as_str()?
-        return loot_first(loot_path(id), props, mut rng, depth + 1u32)
-    }
-    0u64
-}
-
-priv fn loot_path(id: str) -> str {
-    let i = id.find(":") catch { NotFound => return "minecraft:loot_table/$id.json" }
-    "${id[0u64..i]}:loot_table/${id[(i + 1u64)..id.len()]}.json"
-}
-
-priv fn loot_table(c: std.json.Cursor, props: str, mut rng: u64, depth: u32) -> u64 needs { marrow.Core, marrow.Data } fails { std.json.Bad } {
-    let .Some(pools) = c.opt_field("pools")? else { return 0u64 }
-    while pools.next_elem()? is .Some(pool) {
-        if !loot_allows(pool, props, mut rng, depth)? { continue }
-        let .Some(list) = pool.opt_field("entries")? else { continue }
-        while list.next_elem()? is .Some(e) {
-            let hit = loot_entry(e, props, mut rng, depth + 1u32)?
-            if hit != 0u64 { return hit }
-        }
-    }
-    0u64
-}
-
-priv fn loot_first(path: str, props: str, mut rng: u64, depth: u32) -> u64 needs { marrow.Core, marrow.Data } {
-    if depth > LOOT_DEPTH { return 0u64 }
-    let .Some(raw) = data_file(path) else { return 0u64 }
-    (try loot_table(std.json.Cursor.new(raw.view_of()), props, mut rng, depth)).ok() ?? 0u64
-}
-
-/// First item a block drops when mined by hand, from its loot table, or zero for none.
-/// Blocks of mods without a readable table count as dropping themselves.
-pub fn first_drop(state: u32, mut rng: u64) -> u64 needs { marrow.Core, marrow.Data, marrow.WorldRead } {
-    let (base, props) = philo_split(philo_name(state))
-    let i = base.find(":") catch { NotFound => return 0u64 }
-    let path = loot_path("${base[0u64..i]}:blocks/${base[(i + 1u64)..base.len()]}")
-    let probe: [u8; 0] = []
-    if marrow.Data.read_data_resource(0u8, path, 0u32, mut probe) < 0i64 {
-        return if base.starts_with("minecraft:") { 0u64 } else { marrow.WorldRead.block_to_item(state) }
-    }
-    loot_first(path, props, mut rng, 0u32)
-}
-
 /// Value a rod reads from one item: its own, or that of its furnace result.
-pub fn divining_value(st: ServerState, item: u64) -> u64 needs { marrow.Data } {
-    let own = emc_base(st.emc, item)
+pub fn divining_value(st: ServerState, item: u64, meta: u32) -> u64 needs { marrow.Data, marrow.WorldRead } {
+    let own = emc_value(st.emc, item, meta)
     if own != 0u64 { return own }
     if smelt_match(st.smelt, [item]) is .Some((out, _)) { return emc_base(st.emc, out) }
     0u64
@@ -157,8 +13,9 @@ pub fn divining_value(st: ServerState, item: u64) -> u64 needs { marrow.Data } {
 pub fn divining_range(mode: u8) -> i32 { if mode == 0u8 { 3i32 } else if mode == 1u8 { 16i32 } else { 64i32 } }
 
 /// Blocks with drops in the box, their summed value and the three highest different values.
-pub fn divining_scan(mut st: ServerState, dim: i32, b: [i32; 6]) -> (u64, u64, [u64; 3]) needs { marrow.Core, marrow.Data, marrow.WorldRead } {
-    let seen = Vec.new<(u32, u64, bool)>()
+/// The game rolls every block's loot for this player and rod, and the first stack counts.
+pub fn divining_scan(st: ServerState, h: Held, dim: i32, b: [i32; 6]) -> (u64, u64, [u64; 3]) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let seen = Map.new<u64, u64>()
     let vals = Vec.new<u64>()
     let count = 0u64
     let total = 0u64
@@ -168,19 +25,15 @@ pub fn divining_scan(mut st: ServerState, dim: i32, b: [i32; 6]) -> (u64, u64, [
             for y in b[1u64]..(b[4u64] + 1i32) {
                 let id = marrow.WorldRead.get_block(dim, x, y, z)
                 if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
-                let hit: Option<(u64, bool)> = .None
-                for e in seen {
-                    let (k, v, drops) = e
-                    if k == id { hit = .Some((v, drops)) }
+                let first: [marrow.LootStack; 1] = [marrow.loot_stack_empty(); 1]
+                if marrow.WorldWrite.roll_block_loot(dim, x, y, z, id, h.player, h.stack.item_hash, h.stack.meta_id, marrow.ROLL_LOOT_INCLUDE_BE, mut first) == 0u32 { continue }
+                let s = first[0u64]
+                if s.meta_id == marrow.META_ID_INVALID { s.meta_id = 0u32 }
+                let v = match seen.lookup(s.item_hash) {
+                    .Some(old) if s.meta_id == 0u32 => old,
+                    _ => divining_value(st, s.item_hash, s.meta_id),
                 }
-                if hit is .None {
-                    let item = first_drop(id, mut st.rng)
-                    let v = if item == 0u64 { 0u64 } else { divining_value(st, item) }
-                    seen.push((id, v, item != 0u64))
-                    hit = .Some((v, item != 0u64))
-                }
-                let .Some((v, drops)) = hit else { continue }
-                if !drops { continue }
+                if s.meta_id == 0u32 { let _ = seen.insert(s.item_hash, v) }
                 count += 1u64
                 total = if v > std.u64.MAX - total { std.u64.MAX } else { total + v }
                 if v > 0u64 && !vals.contains(v) { vals.push(v) }
@@ -201,7 +54,7 @@ pub fn divining_use(mut st: ServerState, h: Held, ev: marrow.EventContext) -> bo
     let tier = gear_modes(h.stack.item_hash)
     if ev.face > 5u8 || tier == 0u8 || mode >= tier || !may_edit(h.player, ev.dim, ev.x, ev.y, ev.z) { return false }
     ensure_emc(mut st)
-    let (count, total, top) = divining_scan(mut st, ev.dim, deep_box(ev.x, ev.y, ev.z, ev.face, 1i32, divining_range(mode)))
+    let (count, total, top) = divining_scan(st, h, ev.dim, deep_box(ev.x, ev.y, ev.z, ev.face, 1i32, divining_range(mode)))
     if count == 0u64 { return true }
     say_json(h.player, "{\"translate\":\"divining_rod.projecte.avg_emc\",\"with\":[\"$count\",\"${total / count}\"]}")
     if tier >= 2u8 { say_json(h.player, "{\"translate\":\"divining_rod.projecte.max_emc\",\"with\":[\"${top[0u64]}\"]}") }

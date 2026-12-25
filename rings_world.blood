@@ -128,7 +128,7 @@ pub fn douse_box(player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d) need
 }
 
 /// Uses a fire starter on a block: lights campfires and candles, primes explosives, or sets fire in front of it.
-pub fn ignite_block(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn ignite_block(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     if face > 5u8 || !may_edit(player, dim, x, y, z) { return false }
     let id = marrow.WorldRead.get_block(dim, x, y, z)
     let name = philo_name(id)

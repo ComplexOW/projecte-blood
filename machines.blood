@@ -375,7 +375,8 @@ pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
 }
 
 /// Saves machines and players with the world.
-pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    blasts_flush()
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)

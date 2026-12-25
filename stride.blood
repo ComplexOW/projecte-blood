@@ -1,0 +1,83 @@
+namespace projecte_blood
+
+// Which fluid an entity's feet rest on: 1 water, 2 lava.
+priv fn fluid_under(dim: i32, p: marrow.Vec3d) -> u8 needs { marrow.WorldRead } {
+    let x = block_of(p.x)
+    let z = block_of(p.z)
+    if marrow.WorldRead.get_block(dim, x, block_of(p.y + 0.01f64), z) != 0u32 { return 0u8 }
+    let id = marrow.WorldRead.get_block(dim, x, block_of(p.y - 0.01f64), z)
+    if id == 0u32 || id == marrow.BLOCK_UNLOADED { return 0u8 }
+    let f = facts_of(id).flags
+    if (f & marrow.BLOCK_FLUID_WATER) != 0u32 { return 1u8 }
+    if (f & marrow.BLOCK_FLUID_LAVA) != 0u32 { return 2u8 }
+    0u8
+}
+
+/// Walking on fluids, air under water and frost: gem helmet and chestplate, and amulets in the hotbar or offhand.
+pub fn stride_player(mut g: GearState, player: u32, v: marrow.PlayerVitals, live: bool, helm: bool, chest: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let gi = gear_index(mut g, player)
+    let me = marrow.player_entity(player)
+    let again = marrow.Core.tick() % 20u64 == 0u64
+    let water = false
+    let lava = false
+    if live {
+        for i in 0u16..10u16 {
+            let raw = marrow.WorldRead.player_slot_get(player, if i == 9u16 { 40u16 } else { i })
+            if raw.amount <= 0i64 { continue }
+            if raw.key.bits == prim.id_hash_full("projecte:evertide_amulet") { water = true }
+            if raw.key.bits == prim.id_hash_full("projecte:volcanite_amulet") { lava = true }
+        }
+    }
+    let want = (if chest { marrow.TRAIT_NO_FREEZE } else { 0u32 })
+        | (if water || helm { marrow.TRAIT_WALK_ON_WATER } else { 0u32 })
+        | (if lava || chest { marrow.TRAIT_WALK_ON_LAVA } else { 0u32 })
+    let old = g.recs[gi].traits
+    if want != old || (want != 0u32 && again) {
+        let all = marrow.TRAIT_NO_FREEZE | marrow.TRAIT_WALK_ON_WATER | marrow.TRAIT_WALK_ON_LAVA
+        let _ = marrow.WorldWrite.entity_set_traits(me, want, all & (want ^ all), 0i16, 0i16)
+        g.recs[gi].traits = want
+    }
+    if (water || helm) && (v.flags & marrow.PLAYER_FLAG_IN_WATER) != 0u32 && v.air < v.max_air { let _ = marrow.WorldWrite.entity_set_air_supply(me, v.max_air) }
+    // Only the amulets add speed, and only on their own fluid.
+    let fast = 0u8
+    if (water || lava) && (v.flags & marrow.PLAYER_FLAG_ON_GROUND) != 0u32 {
+        let on = fluid_under(marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player))
+        if (on == 1u8 && water) || (on == 2u8 && lava) { fast = on }
+    }
+    let was = g.recs[gi].fluid
+    let speed = prim.id_hash_full("minecraft:movement_speed")
+    set_modifier(me, speed, "projecte:fluid_speed", if fast != 0u8 { 0.15f64 } else { 0.0f64 }, if was != 0u8 { 0.15f64 } else { 0.0f64 }, again)
+    g.recs[gi].fluid = fast
+}
+
+/// Velocity change of worn gem boots for one client tick, or `.None` when they do nothing.
+@budget(max_heap_allocs: 0)
+pub fn boots_velocity(vel: marrow.Vec3d, ground: bool, flying: bool, jump: bool, forward: bool, back: bool) -> Option<marrow.Vec3d> {
+    let v = vel
+    if !flying && jump { v.y += 0.1f64 }
+    if !ground {
+        if v.y <= 0.0f64 { v.y = v.y * 0.9f64 }
+        if !flying {
+            if back && !forward {
+                v.x = v.x * 0.9f64
+                v.z = v.z * 0.9f64
+            } else if forward && !back && v.x * v.x + v.y * v.y + v.z * v.z < 3.0f64 {
+                v.x = v.x * 1.1f64
+                v.z = v.z * 1.1f64
+            }
+        }
+    }
+    if v.x == vel.x && v.y == vel.y && v.z == vel.z { return .None }
+    .Some(v)
+}
+
+/// Moves the local player with gem boots. The client owns its own motion, as in vanilla.
+pub fn boots_client() needs { marrow.Input, marrow.InputWrite, marrow.WorldRead } {
+    let p = marrow.LOCAL_PLAYER_ID
+    if marrow.WorldRead.player_slot_get(p, 36u16).key.bits != prim.id_hash_full("projecte:gem_boots") { return }
+    let .Some(v) = marrow.WorldRead.player_vitals(p) else { return }
+    if v.health <= 0.0f32 || v.game_mode == marrow.GAME_MODE_SPECTATOR { return }
+    let to = boots_velocity(marrow.Vec3d { x: v.vx, y: v.vy, z: v.vz }, (v.flags & marrow.PLAYER_FLAG_ON_GROUND) != 0u32, (v.flags & marrow.PLAYER_FLAG_FLYING) != 0u32,
+        marrow.Input.action_down(marrow.ACTION_JUMP), marrow.Input.action_down(marrow.ACTION_FORWARD), marrow.Input.action_down(marrow.ACTION_BACK))
+    if to is .Some(n) { let _ = marrow.InputWrite.local_player_set_velocity(n.x.to_f32(), n.y.to_f32(), n.z.to_f32(), marrow.LOCAL_VEL_SET) }
+}

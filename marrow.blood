@@ -10,7 +10,7 @@ Mod {
     sdk: "^0.3.10"
     mc: ["26.4.1"]
     namespaces: ["projecte"]
-    caps: [.Machine, .Render, .WorldRead, .WorldWrite, .Hud, .Input, .Assets, .Net, .Save]
+    caps: [.Machine, .Render, .WorldRead, .WorldWrite, .Hud, .Input, .InputWrite, .Assets, .Net, .Save]
     hooks: [
         .Init,
         .Shutdown,
@@ -31,6 +31,8 @@ Mod {
         .ItemAction,
         .BlockEvent,
         .LootModify,
+        .ExplosionDetonate,
+        .LivingDamaged,
         .Dispense,
         .CombatDamage,
         .CraftEval,

@@ -18,6 +18,8 @@ pub struct SmeltTable {
     priv rows: Vec<SmeltRow>
     /// Vanilla burn ticks by fuel item.
     pub fuels: Map<u64, u32>
+    /// What a burned fuel leaves in its slot, as item and components.
+    pub ashes: Map<u64, (u64, u32)>
 }
 
 /// The vanilla recipes, without consulting the host.
@@ -30,7 +32,7 @@ pub fn smelt_table_new() -> SmeltTable {
         rows.push(SmeltRow { input, tag, output, count: 1i64, recipe, xp: xps.lookup(output) ?? 0u32, time: 200u32 })
         i += 1u64
     }
-    SmeltTable { rows: move rows, fuels: fuel_table() }
+    SmeltTable { rows: move rows, fuels: fuel_table(), ashes: Map.new<u64, (u64, u32)>() }
 }
 
 /// Adds the furnace recipes of other mods in the pack.
@@ -61,6 +63,26 @@ pub fn smelt_table_load(mut t: SmeltTable) needs { marrow.Data } {
             j += 1u16
         }
     }
+}
+
+/// Adds the fuels of other mods in the pack. The host reads their burn times.
+pub fn smelt_fuels_load(mut t: SmeltTable, ids: [str]) needs { marrow.WorldRead } {
+    for id in ids {
+        if id.starts_with("minecraft:") || id.starts_with("projecte:") { continue }
+        let h = prim.id_hash_full(id)
+        let .Some(f) = marrow.WorldRead.item_fuel_info(0i32, h, 0u32) else { continue }
+        if f.burn_ticks <= 0i32 { continue }
+        let _ = t.fuels.insert(h, f.burn_ticks.to_u32())
+        if f.remainder_hash != 0u64 && f.remainder_meta_id != marrow.META_ID_INVALID { let _ = t.ashes.insert(h, (f.remainder_hash, f.remainder_meta_id)) }
+    }
+}
+
+/// The stack a fuel slot holds after one item of `fuel` starts to burn. Leftovers are lost while more fuel is in the slot, as upstream.
+pub fn fuel_left(t: SmeltTable, fuel: storage.SlotStack) -> storage.SlotStack needs { marrow.WorldRead } {
+    if fuel.count > 1i32 { return st_with_count(fuel, fuel.count - 1i32) }
+    if fuel.item_hash == mc_hash("lava_bucket") { return st_plain(mc_hash("bucket"), 1i32) }
+    let .Some((item, meta)) = t.ashes.lookup(fuel.item_hash) else { return st_empty() }
+    storage.SlotStack { item_hash: item, count: 1i32, max_stack: item_max_stack(item, meta), meta_id: meta }
 }
 
 @budget(max_heap_allocs: 0)

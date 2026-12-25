@@ -212,11 +212,6 @@ priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Wo
             if marrow.player_add_food(player, 2i32, 40.0f32) { r.feed_wait = 20u8 }
         }
     }
-    if chest != r.warm || (chest && again) {
-        let bit = marrow.TRAIT_NO_FREEZE
-        let _ = marrow.WorldWrite.entity_set_traits(me, if chest { bit } else { 0u32 }, if chest { 0u32 } else { bit }, 0i16, 0i16)
-        r.warm = chest
-    }
     if boots { let _ = marrow.WorldWrite.player_set_move(player, marrow.MOVE_NO_FALL_DAMAGE, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32) }
     let step = false
     if boots {
@@ -235,17 +230,13 @@ priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Wo
     let ground = (v.flags & marrow.PLAYER_FLAG_ON_GROUND) != 0u32
     let sneak = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
     let jump = (v.flags & marrow.PLAYER_FLAG_JUMPING) != 0u32
-    let gravity = 0.0f64
-    if (v.flags & marrow.PLAYER_FLAG_FLYING) == 0u32 {
-        if boots && jump { gravity = -0.1f64 }
-        else if boots && !ground && moved < 0.0f64 { gravity = -0.06f64 }
-        if legs && sneak && !ground && !jump { gravity += 0.32f64 }
-    }
+    let gravity = if legs && sneak && !ground && !jump && (v.flags & marrow.PLAYER_FLAG_FLYING) == 0u32 { 0.32f64 } else { 0.0f64 }
     set_modifier(me, prim.id_hash_full("minecraft:gravity"), "projecte:gem_gravity", gravity, r.gravity, again)
     r.gravity = gravity
     r.grounded = ground
     r.fall = moved
     g.recs[gi] = r
+    stride_player(mut g, player, v, live, helm, chest)
     if legs && sneak { gem_slam(mut g, player, p, moved) }
 }
 

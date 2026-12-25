@@ -1,30 +1,15 @@
 namespace projecte_blood
 
-priv const ORE_LOOT: str = "{\"type\":\"minecraft:block\",\"pools\":[{\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[{\"type\":\"minecraft:item\",\"condition\":\"minecraft:tool/can_silk_touch\",\"name\":\"minecraft:diamond_ore\"},{\"type\":\"minecraft:item\",\"name\":\"minecraft:diamond\"}]}],\"rolls\":1}]}"
-priv const WHEAT_LOOT: str = "{\"pools\":[{\"entries\":[{\"type\":\"minecraft:alternatives\",\"children\":[{\"type\":\"minecraft:item\",\"condition\":{\"type\":\"minecraft:match_block\",\"blocks\":\"minecraft:wheat\",\"state\":{\"age\":\"7\"}},\"name\":\"minecraft:wheat\"},{\"type\":\"minecraft:item\",\"name\":\"minecraft:wheat_seeds\"}]}],\"rolls\":1}]}"
-priv const SAND_LOOT: str = "{\"pools\":[{\"conditions\":[{\"condition\":\"minecraft:inverted\",\"term\":{\"condition\":\"minecraft:any_of\",\"terms\":[{\"condition\":\"minecraft:match_tool\"}]}}],\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:sand\"}]}]}"
-
-test "rods read real loot tables and never the silk touch item" {
+test "rods roll real drops for the player and report the best values" {
     let s = gear_sim()
     defer marrow.sim_close(move s)
     marrow.sim_register_block_state(s, 60u32, "minecraft:diamond_ore", true, 0u32, 3.0f32, [])
     marrow.sim_register_block_state(s, 61u32, "minecraft:wheat[age=7]", false, 0u32, 0.0f32, [])
-    marrow.sim_register_block_state(s, 62u32, "minecraft:wheat[age=0]", true, 0u32, 0.0f32, [])
-    marrow.sim_register_block_state(s, 63u32, "minecraft:gravel", true, 0u32, 0.6f32, [])
-    marrow.sim_push_data_resource(s, 0u8, "minecraft:loot_table/blocks/diamond_ore.json", std.bytes.of_str(ORE_LOOT).view_of())
-    marrow.sim_push_data_resource(s, 0u8, "minecraft:loot_table/blocks/wheat.json", std.bytes.of_str(WHEAT_LOOT).view_of())
-    marrow.sim_push_data_resource(s, 0u8, "minecraft:loot_table/blocks/sand.json", std.bytes.of_str(SAND_LOOT).view_of())
-    marrow.sim_push_data_resource(s, 0u8, "minecraft:loot_table/blocks/gravel.json", std.bytes.of_str("{\"pools\":[{\"entries\":").view_of())
+    marrow.sim_set_roll_block_loot(s, 60u32, false, [marrow.LootStack { item_hash: mc_hash("diamond"), count: 1u32, meta_id: 0u32 }])
+    marrow.sim_set_roll_block_loot(s, 61u32, false, [
+        marrow.LootStack { item_hash: mc_hash("wheat"), count: 1u32, meta_id: 0u32 }, marrow.LootStack { item_hash: mc_hash("wheat_seeds"), count: 2u32, meta_id: 0u32 },
+    ])
     provide { marrow.SimHost(s) } {
-        let r = 7u64
-        assert first_drop(60u32, mut r) == mc_hash("diamond")
-        assert first_drop(61u32, mut r) == mc_hash("wheat")
-        assert first_drop(62u32, mut r) == mc_hash("wheat_seeds")
-        assert first_drop(27u32, mut r) == mc_hash("sand")
-        // Bedrock has no table and the gravel table is damaged.
-        assert first_drop(T_BEDROCK, mut r) == 0u64
-        assert first_drop(63u32, mut r) == 0u64
-
         let a = gear_state()
         let b = std.Box.view_of_mut<ServerState>(mut a.inner)
         marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 60u32)
@@ -36,7 +21,11 @@ test "rods read real loot tables and never the silk touch item" {
         let gem = emc_base(b[0u64].emc, mc_hash("diamond"))
         let crop = emc_base(b[0u64].emc, mc_hash("wheat"))
         assert gem == 8192u64 && crop > 0u64
-        let (count, total, top) = divining_scan(mut b[0u64], 0i32, deep_box(2i32, 63i32, 2i32, 1u8, 1i32, 3i32))
+        let .Some(h) = held_event(ev) else {
+            assert false
+            return
+        }
+        let (count, total, top) = divining_scan(b[0u64], h, 0i32, deep_box(2i32, 63i32, 2i32, 1u8, 1i32, 3i32))
         assert count == 3u64 && total == gem * 2u64 + crop
         assert top == [gem, crop, 1u64]
         assert gear_use(mut b[0u64], ev)

@@ -1,0 +1,111 @@
+namespace projecte_blood
+
+/// Random ticks the host gives one mod in a server tick.
+priv const RANDOM_MAX: u32 = 512u32
+// Ticks after which the state cache starts over, since a refused call can also mean that the host's budget ran out.
+priv const FLOW_FRESH: u64 = 600u64
+priv const FLOW_TICKS: u8 = 1u8
+priv const FLOW_NEVER: u8 = 2u8
+
+/// What the watch of flowing time knows about blocks.
+pub struct FlowState {
+    /// Whether a block state takes random ticks.
+    pub states: Map<u32, u8>
+    /// Tick the cache was started.
+    pub since: u64
+    /// Current tick.
+    pub tick: u64
+    /// Random ticks given in it.
+    pub used: u32
+    /// Next cell to start from, so a full box is served in turns.
+    pub at: u64
+}
+
+/// New state.
+pub fn flow_new() -> FlowState { FlowState { states: Map.new<u32, u8>(), since: 0u64, tick: 0u64, used: 0u32, at: 0u64 } }
+
+// Upstream leaves plants to the harvest goddess band, and skips flowing fluids and tagged blocks.
+priv fn flow_never(id: u32) -> bool needs { marrow.WorldRead, marrow.Data } {
+    let f = facts_of(id).flags
+    if (f & marrow.BLOCK_FLUID_ANY) != 0u32 && (f & marrow.BLOCK_FLUID_SOURCE) == 0u32 { return true }
+    let h = block_hash_of(id)
+    if in_tag("projecte:blacklist/time_watch", h) { return true }
+    let (base, _) = philo_split(philo_name(id))
+    if base == "minecraft:grass_block" || base.ends_with("_nylium") || base.ends_with("moss_block") { return false }
+    (f & marrow.BLOCK_BONEMEALABLE) != 0u32 || marrow.WorldRead.block_plant_info(id).is_some() || in_tag("projecte:override/plantable", h)
+        || base == "minecraft:sugar_cane" || base == "minecraft:cactus" || base == "minecraft:nether_wart"
+}
+
+/// Gives every block in a box extra ticks: the mod's machines, other block entities and random ticks.
+pub fn flow_box(mut st: ServerState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    machine_bonus(mut st, dim, lo, hi, ticks)
+    flow_entities(st, dim, lo, hi, ticks)
+    flow_random(mut st.flow, dim, lo, hi, ticks)
+}
+
+priv fn flow_entities(st: ServerState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    for cx in (block_of(lo.x) >> 4i32)..((block_of(hi.x) >> 4i32) + 1i32) {
+        for cz in (block_of(lo.z) >> 4i32)..((block_of(hi.z) >> 4i32) + 1i32) {
+            let page: [marrow.BlockEntityPos; 64] = [marrow.BlockEntityPos { x: 0i32, y: 0i32, z: 0i32, state_id: 0u32 }; 64]
+            let from = 0u32
+            loop {
+                let n = marrow.WorldRead.block_entities(dim, cx, cz, from, mut page)
+                if n > 64u32 { n = 64u32 }
+                for i in 0u64..n.to_u64() {
+                    let b = page[i]
+                    if b.x < block_of(lo.x) || b.x > block_of(hi.x) || b.y < block_of(lo.y) || b.y > block_of(hi.y) || b.z < block_of(lo.z) || b.z > block_of(hi.z) { continue }
+                    // Machines of this mod already ran.
+                    if machine_find(st.machines, block_at(dim, b.x, b.y, b.z)).is_some() || in_tag("projecte:blacklist/time_watch", block_hash_of(b.state_id)) { continue }
+                    let _ = marrow.WorldWrite.tick_block_entity(dim, b.x, b.y, b.z, ticks.to_u16())
+                }
+                if n < 64u32 { break }
+                from += n
+            }
+        }
+    }
+}
+
+priv fn flow_random(mut f: FlowState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let now = marrow.Core.tick()
+    if now != f.tick {
+        f.tick = now
+        f.used = 0u32
+    }
+    if now < f.since || now - f.since >= FLOW_FRESH {
+        f.since = now
+        f.states.clear()
+    }
+    if f.used >= RANDOM_MAX { return }
+    let c = cells_in(dim, lo, hi)
+    let n = c.ids.len()
+    if n == 0u64 { return }
+    let start = f.at % n
+    for k in 0u64..n {
+        let i = (start + k) % n
+        let id = c.ids[i]
+        if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
+        let known = f.states.lookup(id) ?? 0u8
+        if known == 0u8 && flow_never(id) {
+            known = FLOW_NEVER
+            let _ = f.states.insert(id, known)
+        }
+        if known == FLOW_NEVER { continue }
+        let (x, y, z) = cell_at(c, i)
+        for t in 0u32..ticks {
+            if f.used >= RANDOM_MAX {
+                f.at = i
+                return
+            }
+            if !marrow.WorldWrite.random_tick_block(dim, x, y, z) {
+                if t == 0u32 && known == 0u8 { let _ = f.states.insert(id, FLOW_NEVER) }
+                break
+            }
+            f.used += 1u32
+            if known == 0u8 {
+                known = FLOW_TICKS
+                let _ = f.states.insert(id, known)
+            }
+        }
+    }
+    f.at = start
+}
