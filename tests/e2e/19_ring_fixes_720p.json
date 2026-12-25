@@ -29,7 +29,7 @@
     "ALSOFT_DRIVERS": "null"
   },
   "gui_scale": 2,
-  "id": "19_ring_fixes",
+  "id": "19_ring_fixes_720p",
   "max_unloaded_server_data": 0,
   "mc_versions": [
     "26.4.1"
@@ -196,6 +196,21 @@
       "method": "POST",
       "path": "/act",
       "body": {
+        "type": "teleport",
+        "dim": 0,
+        "pos": [
+          0.5,
+          64,
+          0.5
+        ],
+        "yaw": 0,
+        "pitch": 20
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
         "type": "cmd",
         "text": "/clear @p"
       }
@@ -247,6 +262,272 @@
       "type": "item_total_eq"
     },
     {
+      "expect_content_type": "image/png",
+      "expect_status": 200,
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "save": "19_repair.png"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/clear @p"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/gamerule random_tick_speed 0"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -5 63 2 5 66 6 glass"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 63 3 4 63 5 stone"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 64 3 4 66 5 water"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 64 3 4 64 3 kelp"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 64 4 4 64 4 seagrass"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/item replace entity @p hotbar.0 with projecte:harvest_goddess_band"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/give @p projecte:aeternalis_fuel 16"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 100
+      }
+    },
+    {
+      "expect_content_type": "image/png",
+      "expect_status": 200,
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "save": "19_growth.png"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block -3 65 3 kelp_plant run setblock 7 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 0 65 3 kelp_plant run setblock 7 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 3 65 3 kelp_plant run setblock 7 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block -3 65 4 tall_seagrass run setblock 8 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 0 65 4 tall_seagrass run setblock 8 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 3 65 4 tall_seagrass run setblock 8 64 0 emerald_block"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 7 64 0 emerald_block if block 8 64 0 emerald_block run give @p minecraft:lime_dye"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 5
+      }
+    },
+    {
+      "expected": 1,
+      "include_carried": false,
+      "include_dropped": false,
+      "include_inventory": true,
+      "item": "minecraft:lime_dye",
+      "type": "item_total_eq"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/clear @p minecraft:lime_dye"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 66 3 4 66 5 glass"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill -4 64 4 4 65 4 water"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 4 tall_seagrass[half=lower]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 65 4 tall_seagrass[half=upper]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/setblock 0 64 5 sea_pickle[pickles=3,waterlogged=true]"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "key",
+        "action": "tap",
+        "key": "G"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 12
+      }
+    },
+    {
+      "expect_content_type": "image/png",
+      "expect_status": 200,
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "save": "19_harvest.png"
+    },
+    {
+      "expected": 3,
+      "include_carried": false,
+      "include_dropped": true,
+      "include_inventory": true,
+      "item": "minecraft:sea_pickle",
+      "type": "item_total_eq"
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute if block 0 64 5 water[level=0] if block 0 64 4 water[level=0] if block 0 65 4 water[level=0] run give @p minecraft:lime_dye"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
+      "body": {
+        "ticks": 5
+      }
+    },
+    {
+      "expected": 1,
+      "include_carried": false,
+      "include_dropped": false,
+      "include_inventory": true,
+      "item": "minecraft:lime_dye",
+      "type": "item_total_eq"
+    },
+    {
       "method": "POST",
       "path": "/act",
       "body": {
@@ -267,7 +548,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/fill 1 63 2 3 63 4 minecraft:sand"
+        "text": "/fill -5 64 2 5 66 6 air"
       }
     },
     {
@@ -275,7 +556,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/fill 1 64 2 3 65 4 minecraft:water"
+        "text": "/item replace entity @p hotbar.0 with projecte:void_ring"
       }
     },
     {
@@ -283,7 +564,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/setblock 2 64 3 minecraft:tall_seagrass[half=lower]"
+        "text": "/fill -5 64 8 5 64 8 grass_block"
       }
     },
     {
@@ -291,7 +572,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/setblock 2 65 3 minecraft:tall_seagrass[half=upper]"
+        "text": "/setblock 0 65 8 short_grass"
       }
     },
     {
@@ -299,15 +580,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/item replace entity @p hotbar.0 with projecte:harvest_goddess_band"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/act",
-      "body": {
-        "type": "cmd",
-        "text": "/give @p projecte:aeternalis_fuel 16"
+        "text": "/fill -3 64 -35 3 64 -29 glass"
       }
     },
     {
@@ -329,23 +602,23 @@
       "method": "POST",
       "path": "/wait",
       "body": {
-        "ticks": 5
+        "ticks": 6
       }
     },
     {
-      "method": "POST",
-      "path": "/act",
       "body": {
-        "type": "key",
         "action": "tap",
-        "key": "G"
-      }
+        "key": "C",
+        "type": "key"
+      },
+      "method": "POST",
+      "path": "/act"
     },
     {
       "method": "POST",
       "path": "/wait",
       "body": {
-        "ticks": 40
+        "ticks": 2
       }
     },
     {
@@ -353,7 +626,7 @@
       "path": "/act",
       "body": {
         "type": "cmd",
-        "text": "/execute if block 2 64 3 minecraft:water[level=0] run give @p minecraft:lime_dye 1"
+        "text": "/execute positioned 0.0 65.0 8.0 if entity @p[distance=..0.15] run give @p minecraft:lime_dye"
       }
     },
     {
@@ -380,66 +653,33 @@
       }
     },
     {
+      "expect_content_type": "image/png",
+      "expect_status": 200,
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "save": "19_void_hit.png"
+    },
+    {
       "method": "POST",
       "path": "/act",
       "body": {
-        "type": "cmd",
-        "text": "/fill 1 64 2 3 65 4 minecraft:air"
-      }
-    },
-    {
-      "body": {
-        "text": "/clear @p",
-        "type": "cmd"
-      },
-      "method": "POST",
-      "path": "/act"
-    },
-    {
-      "body": {
-        "text": "/effect clear @p",
-        "type": "cmd"
-      },
-      "method": "POST",
-      "path": "/act"
-    },
-    {
-      "body": {
-        "text": "/item replace entity @p hotbar.0 with projecte:void_ring",
-        "type": "cmd"
-      },
-      "method": "POST",
-      "path": "/act"
-    },
-    {
-      "body": {
-        "text": "/fill -5 64 8 5 70 8 minecraft:stone",
-        "type": "cmd"
-      },
-      "method": "POST",
-      "path": "/act"
-    },
-    {
-      "body": {
+        "type": "teleport",
         "dim": 0,
-        "pitch": 0,
         "pos": [
           0.5,
           64,
           0.5
         ],
-        "type": "teleport",
-        "yaw": 0
-      },
-      "method": "POST",
-      "path": "/act"
+        "yaw": 180,
+        "pitch": 0
+      }
     },
     {
-      "body": {
-        "ticks": 5
-      },
       "method": "POST",
-      "path": "/wait"
+      "path": "/wait",
+      "body": {
+        "ticks": 12
+      }
     },
     {
       "body": {
@@ -451,33 +691,26 @@
       "path": "/act"
     },
     {
-      "body": {
-        "ticks": 4
-      },
       "method": "POST",
-      "path": "/wait"
+      "path": "/wait",
+      "body": {
+        "ticks": 2
+      }
     },
     {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/execute positioned 0.0 65.0 -32.0 if entity @p[distance=..0.15] run give @p minecraft:lime_dye"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/wait",
       "body": {
         "ticks": 5
-      },
-      "method": "POST",
-      "path": "/wait"
-    },
-    {
-      "body": {
-        "text": "/execute if entity @p[x=-0.01,y=65,z=7.99,dx=0.02,dy=1,dz=0.02] run give @p minecraft:lime_dye 1",
-        "type": "cmd"
-      },
-      "method": "POST",
-      "path": "/act"
-    },
-    {
-      "body": {
-        "ticks": 10
-      },
-      "method": "POST",
-      "path": "/wait"
+      }
     },
     {
       "expected": 1,
@@ -488,26 +721,19 @@
       "type": "item_total_eq"
     },
     {
-      "body": {
-        "text": "/clear @p minecraft:lime_dye",
-        "type": "cmd"
-      },
       "method": "POST",
-      "path": "/act"
-    },
-    {
+      "path": "/act",
       "body": {
-        "ticks": 2
-      },
-      "method": "POST",
-      "path": "/wait"
+        "type": "cmd",
+        "text": "/clear @p minecraft:lime_dye"
+      }
     },
     {
       "expect_content_type": "image/png",
       "expect_status": 200,
       "method": "GET",
       "path": "/screenshot?stage=final",
-      "save": "08_void_ring.png"
+      "save": "19_void_miss.png"
     },
     {
       "field": "trap_count",
