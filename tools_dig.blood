@@ -68,9 +68,9 @@ pub fn can_dig(player: u32, slot: u16, state: u32) -> bool needs { marrow.WorldR
 }
 
 /// Remove one block and drop its loot once. The block stays when its loot cannot be queued.
-pub fn dig_block(player: u32, slot: u16, dim: i32, x: i32, y: i32, z: i32, state: u32, to_player: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn dig_block(player: u32, slot: u16, dim: i32, x: i32, y: i32, z: i32, state: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if !marrow.WorldRead.player_may_interact(player, dim, x, y, z) || marrow.WorldRead.get_block(dim, x, y, z) != state { return false }
-    let flags = marrow.DROP_LOOT_INCLUDE_BE | (if to_player { marrow.DROP_LOOT_TO_PLAYER_INV } else { 0u32 })
+    let flags = marrow.DROP_LOOT_INCLUDE_BE
     let (_, facts) = state_facts(state)
     if (facts & marrow.BLOCK_ENTITY) != 0u32 {
         // Loot can read the block entity, so both steps wait in the same queue.
@@ -84,10 +84,10 @@ pub fn dig_block(player: u32, slot: u16, dim: i32, x: i32, y: i32, z: i32, state
     false
 }
 
-/// Dig every block of a box that the tool can harvest. Returns the number removed.
-pub fn dig_box(player: u32, slot: u16, dim: i32, b: DigBox) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+/// Dig every block of a box that the tool can harvest. Drops fall together at `at`. Returns the number removed.
+pub fn dig_box(player: u32, slot: u16, dim: i32, b: DigBox, at: marrow.Vec3d) -> u32 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let ok = Map.new<u32, bool>()
-    let n = 0u32
+    let cells = Vec.new<(i32, i32, i32)>()
     for (x, y, z, s) in box_blocks(dim, b) {
         let good = match ok.lookup(s) {
             .Some(v) => v,
@@ -97,12 +97,13 @@ pub fn dig_box(player: u32, slot: u16, dim: i32, b: DigBox) -> u32 needs { marro
                 v
             },
         }
-        if good && dig_block(player, slot, dim, x, y, z, s, false) { n += 1u32 }
+        if good && dig_block(player, slot, dim, x, y, z, s) { cells.push((x, y, z)) }
     }
-    n
+    gather_drops(dim, at, cells.view_of())
+    cells.len().to_u32()
 }
 
-/// Remove every block of a tag around the player. Needs a charge. Drops go to the player.
+/// Remove every block of a tag around the player. Needs a charge. Drops fall together at the player.
 pub fn clear_tag(player: u32, slot: u16, dim: i32, charge: u8, tag: str) -> u32 needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     if charge == 0u8 { return 0u32 }
     let p = marrow.WorldRead.player_pos(player)
@@ -114,6 +115,7 @@ pub fn clear_tag(player: u32, slot: u16, dim: i32, charge: u8, tag: str) -> u32 
     let ok = Map.new<u32, bool>()
     let n = 0u32
     let seed = marrow.Core.tick()
+    let cells = Vec.new<(i32, i32, i32)>()
     for (x, y, z, s) in box_blocks(dim, b) {
         let good = match ok.lookup(s) {
             .Some(v) => v,
@@ -123,36 +125,40 @@ pub fn clear_tag(player: u32, slot: u16, dim: i32, charge: u8, tag: str) -> u32 
                 v
             },
         }
-        if !good || !dig_block(player, slot, dim, x, y, z, s, true) { continue }
+        if !good || !dig_block(player, slot, dim, x, y, z, s) { continue }
         n += 1u32
+        cells.push((x, y, z))
         if (seed + n.to_u64()) % 5u64 == 0u64 {
             let _ = marrow.WorldWrite.spawn_particle(dim, prim.id_hash_full("minecraft:large_smoke"), marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() },
                 marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.0f32, 2u32, 0u64, 0u32)
         }
     }
+    gather_drops(dim, p, cells.view_of())
     n
 }
 
 /// Mine connected blocks, starting from every match in a box. `block` 0 matches every ore. Stops at `MAX_VEIN`.
-pub fn vein_mine(player: u32, slot: u16, dim: i32, b: DigBox, block: u64) -> u32 needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+/// Drops fall together at `drop`.
+pub fn vein_mine(player: u32, slot: u16, dim: i32, b: DigBox, block: u64, drop: marrow.Vec3d) -> u32 needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let seen = Set.new<(i32, i32, i32)>()
     let queue = Vec.new<(i32, i32, i32, u32)>()
     for (x, y, z, s) in box_blocks(dim, b) {
         if vein_match(player, slot, s, block) && seen.insert((x, y, z)) { queue.push((x, y, z, s)) }
     }
-    let n = 0u32
+    let cells = Vec.new<(i32, i32, i32)>()
     let at = 0u64
-    while at < queue.len() && n < MAX_VEIN {
+    while at < queue.len() && cells.len() < MAX_VEIN.to_u64() {
         let (x, y, z, s) = queue[at]
         at += 1u64
-        if !dig_block(player, slot, dim, x, y, z, s, false) { continue }
-        n += 1u32
+        if !dig_block(player, slot, dim, x, y, z, s) { continue }
+        cells.push((x, y, z))
         let near = DigBox { x0: x - 1i32, y0: y - 1i32, z0: z - 1i32, x1: x + 1i32, y1: y + 1i32, z1: z + 1i32 }
         for (nx, ny, nz, ns) in box_blocks(dim, near) {
             if vein_match(player, slot, ns, block) && seen.insert((nx, ny, nz)) { queue.push((nx, ny, nz, ns)) }
         }
     }
-    n
+    gather_drops(dim, drop, cells.view_of())
+    cells.len().to_u32()
 }
 
 priv fn vein_match(player: u32, slot: u16, state: u32, block: u64) -> bool needs { marrow.Data, marrow.WorldRead } {

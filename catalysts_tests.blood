@@ -152,6 +152,20 @@ test "charge and mode keys stay in range and use the right hand" {
     }
 }
 
+/// Runs shots for some ticks and moves their entities as the game does.
+pub fn fly_shots(mut st: ServerState, ticks: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    for _i in 0u32..ticks {
+        for s in st.shots {
+            if s.done > 0u8 { continue }
+            let .Some(e) = marrow.WorldRead.entity_get(s.id) else { continue }
+            let v = if s.seen { e.vel } else { s.vel }
+            let _ = marrow.WorldWrite.entity_set_velocity(s.id, (v.x * 0.99f64).to_f32(), (v.y * 0.99f64).to_f32(), (v.z * 0.99f64).to_f32())
+            if s.seen { let _ = marrow.WorldWrite.entity_set_pose(s.id, e.pos.x + v.x * 0.99f64, e.pos.y + v.y * 0.99f64, e.pos.z + v.z * 0.99f64, 0.0f32, 0.0f32) }
+        }
+        shots_tick(mut st)
+    }
+}
+
 test "lens costs its blast and explodes where it lands" {
     let s = gear_sim()
     defer marrow.sim_close(move s)
@@ -165,7 +179,7 @@ test "lens costs its blast and explodes where it lands" {
         assert slot_emc(0u16) == 32u64
         assert !gear_use(mut b[0u64], ev)
         assert b[0u64].shots.len() == 1u64
-        for _i in 0u32..12u32 { shots_tick(mut b[0u64]) }
+        fly_shots(mut b[0u64], 12u32)
         assert b[0u64].shots.is_empty()
         let made = spawned(s)
         assert made.len() == 2u64
@@ -188,7 +202,7 @@ test "water shots cool lava but not in protected blocks, and place water once" {
         marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 9i32, 5i32, 70i32, 9i32, T_STONE)
         let at = marrow.Vec3d { x: 2.5f64, y: 65.5f64, z: 3.5f64 }
         assert shot_spawn(mut b[0u64], 1u32, 0i32, at, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 1.5f64 }, SHOT_WATER, 0u8)
-        for _i in 0u32..8u32 { shots_tick(mut b[0u64]) }
+        fly_shots(mut b[0u64], 9u32)
         assert marrow.WorldRead.get_block(0i32, 3i32, 64i32, 5i32) == 25u32
         assert marrow.WorldRead.get_block(0i32, 1i32, 64i32, 5i32) == 26u32
         assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 5i32) == T_LAVA
@@ -234,13 +248,13 @@ test "randomizer swaps a listed mob for EMC and leaves others alone" {
         let push = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 1.5f64 }
         // No fuel: the cow stays.
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
-        for _i in 0u32..7u32 { shots_tick(mut b[0u64]) }
+        fly_shots(mut b[0u64], 8u32)
         assert b[0u64].shots.is_empty()
         assert marrow.WorldRead.entity_get(cow) is .Some(_)
         assert marrow.WorldWrite.set_player_slot(1u32, 9u16, st_to_handle(st_plain(mc_hash("coal"), 4i32)))
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 8.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
-        for _i in 0u32..7u32 { shots_tick(mut b[0u64]) }
+        fly_shots(mut b[0u64], 8u32)
         assert marrow.WorldRead.entity_get(zombie) is .Some(_)
         assert marrow.WorldRead.entity_get(cow) is .None
         assert marrow.WorldRead.player_slot_get(1u32, 9u16).amount == 1i64
@@ -277,5 +291,95 @@ test "only players count as players, whatever their live ID looks like" {
         assert player_of(live, e) is .None
         e.type_hash = mc_hash("player")
         assert player_of(live, e) == .Some(77u32)
+    }
+}
+
+priv fn set_uuid(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, player: u32, uuid: (u64, u64)) {
+    let (hi, lo) = uuid
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| {
+        for i in 0u64..st.players.len() {
+            if st.players[i].id != player { continue }
+            st.players[i].uuid_hi = hi
+            st.players[i].uuid_lo = lo
+        }
+    })
+}
+
+test "a shot comes back after a reload with its owner, kind and charge, and only once" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let at = marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 1.0f64 }
+    let old = marrow.sim_add_entity(s, "projecte:lens_projectile", 0i32, at, 0.25f32, 0.5f32, 1.0f32)
+    let arrow = marrow.sim_add_entity(s, "minecraft:arrow", 0i32, at, 0.25f32, 0.5f32, 1.0f32)
+    let bare = marrow.sim_add_entity(s, "projecte:lens_projectile", 0i32, marrow.Vec3d { x: 9.5f64, y: 65.0f64, z: 1.0f64 }, 0.25f32, 0.5f32, 1.0f32)
+    let me = (7u64, 9u64)
+    set_uuid(s, 1u32, me)
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 8i32, 6i32, 70i32, 8i32, T_STONE)
+        assert marrow.WorldWrite.entity_set_velocity(old, 0.0f32, 0.0f32, 1.0f32)
+        assert marrow.WorldWrite.entity_set_velocity(arrow, 0.0f32, 0.0f32, 1.0f32)
+        assert marrow.WorldWrite.entity_set_velocity(bare, 0.0f32, 0.0f32, 1.0f32)
+        let data: [u8; 20] = [0u8; 20]
+        data[0u64] = 1u8
+        data[1u64] = SHOT_LENS
+        data[2u64] = 12u8
+        let (hi, lo) = me
+        wire.put_u64_le(mut data, 4u64, hi)
+        wire.put_u64_le(mut data, 12u64, lo)
+        assert marrow.WorldWrite.entity_data_set(old, data)
+        // A new state knows nothing, as after loading a world.
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        shots_tick(mut b[0u64])
+        assert b[0u64].shots.len() == 2u64
+        for i in 0u64..2u64 {
+            let sh = b[0u64].shots[i]
+            assert sh.kind == SHOT_LENS && sh.vel.z == 1.0f64
+            if sh.id.bits == old.bits { assert sh.owner == 1u32 && sh.charge == 12u8 && sh.who == me } else { assert sh.owner == 0u32 && sh.charge == 4u8 }
+        }
+        // It waits while its entity does, however long that takes.
+        for _i in 0u32..500u32 { shots_tick(mut b[0u64]) }
+        assert b[0u64].shots.len() == 2u64 && b[0u64].shots[0u64].age == 1u32 && spawned(s).is_empty()
+        // Its chunk leaves: the shot is dropped without an effect.
+        assert marrow.WorldWrite.entity_despawn(bare)
+        shots_tick(mut b[0u64])
+        shots_tick(mut b[0u64])
+        assert b[0u64].shots.len() == 1u64 && spawned(s).is_empty()
+        fly_shots(mut b[0u64], 7u32)
+        let made = spawned(s)
+        let (kind, nbt) = made[0u64]
+        assert made.len() == 1u64 && kind == mc_hash("tnt") && nbt.starts_with("{fuse:0s,explosion_power:12.0f")
+        // Saved after the hit, it must not explode again.
+        let c = gear_state()
+        let d = std.Box.view_of_mut<ServerState>(mut c.inner)
+        shots_tick(mut d[0u64])
+        assert d[0u64].shots.is_empty() && marrow.WorldRead.entity_get(old) is .None && spawned(s).len() == 1u64
+        assert marrow.WorldRead.entity_get(arrow) is .Some(_)
+    }
+}
+
+test "a shot of an offline owner does nothing until they are back" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let at = marrow.Vec3d { x: 2.5f64, y: 65.5f64, z: 5.0f64 }
+    let id = marrow.sim_add_entity(s, "projecte:water_projectile", 0i32, at, 0.25f32, 0.5f32, 1.0f32)
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 8i32, 6i32, 70i32, 8i32, T_STONE)
+        assert marrow.WorldWrite.entity_set_velocity(id, 0.0f32, 0.0f32, 1.0f32)
+        let data: [u8; 20] = [0u8; 20]
+        data[0u64] = 1u8
+        data[1u64] = SHOT_WATER
+        data[4u64] = 77u8
+        assert marrow.WorldWrite.entity_data_set(id, data)
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        shots_tick(mut b[0u64])
+        assert b[0u64].shots.len() == 1u64 && b[0u64].shots[0u64].owner == 0u32
+        set_uuid(s, 1u32, (77u64, 0u64))
+        shots_tick(mut b[0u64])
+        assert b[0u64].shots[0u64].owner == 1u32
+        set_uuid(s, 1u32, (78u64, 0u64))
+        fly_shots(mut b[0u64], 8u32)
+        assert b[0u64].shots.is_empty() && marrow.WorldRead.get_block(0i32, 2i32, 65i32, 7i32) == 0u32
     }
 }

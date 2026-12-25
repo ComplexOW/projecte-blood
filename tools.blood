@@ -406,7 +406,7 @@ priv fn use_campfire(ev: marrow.EventContext) -> bool needs { marrow.WorldRead, 
 }
 
 /// Mines every ore vein near the player. Only runs when the server turns on area vein mining.
-pub fn tool_use_air(ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+pub fn tool_use_air(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     let h = ev.item_hash
     if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 || tool_modes(h) != 4u8 { return false }
     if !cfg_on(CFG_PICK_AREA_VEINS) || cfg_on(CFG_NO_RADIUS_MINING) { return false }
@@ -423,7 +423,7 @@ pub fn tool_use_air(ev: marrow.EventContext) -> bool needs { marrow.Data, marrow
         x0: std.f64.floor(at.x - 0.3f64 - r).to_i32(), y0: std.f64.floor(at.y - r).to_i32(), z0: std.f64.floor(at.z - 0.3f64 - r).to_i32(),
         x1: std.f64.floor(at.x + 0.3f64 + r).to_i32(), y1: std.f64.floor(at.y + 1.8f64 + r).to_i32(), z1: std.f64.floor(at.z + 0.3f64 + r).to_i32(),
     }
-    vein_mine(p, slot, marrow.WorldRead.player_dim(p), b, 0u64) > 0u32
+    vein_mine(p, slot, marrow.WorldRead.player_dim(p), b, 0u64, at) > 0u32
 }
 
 /// Right click with a matter tool on a block.
@@ -465,7 +465,7 @@ pub fn tool_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Dat
     let gravel = shovel && in_tag("projecte:vein/shovel", block)
     let vein = (gravel && !(star && whole)) || ((star || pick) && !whole && in_tag("c:ores", block))
     if vein && can_dig(p, slot, state)
-        && vein_mine(p, slot, ev.dim, broad_box(ev.x, ev.y, ev.z, ev.face, charge.to_i32(), 2i32 * charge.to_i32()), block) > 0u32 {
+        && vein_mine(p, slot, ev.dim, broad_box(ev.x, ev.y, ev.z, ev.face, charge.to_i32(), 2i32 * charge.to_i32()), block, block_center(ev.x, ev.y, ev.z)) > 0u32 {
         player_sound(p, "destruct")
         return true
     }
@@ -474,13 +474,13 @@ pub fn tool_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Dat
     let deep = hammer || (star && !gravel && block != prim.id_hash_full("minecraft:grass_block") && !in_tag("minecraft:sand", block) && !in_tag("minecraft:dirt", block))
     let r = charge.to_i32()
     let b = if deep { broad_box(ev.x, ev.y, ev.z, ev.face, r, 2i32 * r) } else { broad_box(ev.x, ev.y, ev.z, 1u8, r, 0i32) }
-    if dig_box(p, slot, ev.dim, b) == 0u32 { return false }
+    if dig_box(p, slot, ev.dim, b, block_center(ev.x, ev.y, ev.z)) == 0u32 { return false }
     player_sound(p, "destruct")
     true
 }
 
 /// Breaks the extra blocks of a tall, wide or long pickaxe mode.
-pub fn tool_break(ev: marrow.EventContext) needs { marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+pub fn tool_break(ev: marrow.EventContext) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     let h = ev.item_hash
     if ev.player_id == 0u32 || tool_modes(h) != 4u8 { return }
     let p = ev.player_id
@@ -496,7 +496,9 @@ pub fn tool_break(ev: marrow.EventContext) needs { marrow.Save, marrow.WorldRead
     let .Some((_, yaw, _)) = marrow.WorldRead.player_pose(p) else { return }
     let look = look_dir(yaw, 0.0f32)
     let faces_x = std.f64.abs(look.x) > std.f64.abs(look.z)
+    let cells = Vec.new<(i32, i32, i32)>()
     for (x, y, z, s) in box_blocks(ev.dim, mode_box(ev.x, ev.y, ev.z, hit.face, mode, faces_x)) {
-        if (x != ev.x || y != ev.y || z != ev.z) && can_dig(p, slot, s) { let _ = dig_block(p, slot, ev.dim, x, y, z, s, false) }
+        if (x != ev.x || y != ev.y || z != ev.z) && can_dig(p, slot, s) && dig_block(p, slot, ev.dim, x, y, z, s) { cells.push((x, y, z)) }
     }
+    gather_drops(ev.dim, block_center(ev.x, ev.y, ev.z), cells.view_of())
 }

@@ -280,8 +280,10 @@ pub fn facts_of(state: u32) -> marrow.BlockFacts needs { marrow.WorldRead } {
 /// Removes a block and drops its loot as if mined with the item in `tool_slot`.
 pub fn break_block(player: u32, tool_slot: u16, dim: i32, x: i32, y: i32, z: i32, state: u32, facts: marrow.BlockFacts) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if (facts.flags & marrow.BLOCK_ENTITY) != 0u32 {
+        // Loot can read the block entity, so both steps wait in the same queue.
         if !marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, player, tool_slot, 0u64, 0u32, marrow.DROP_LOOT_INCLUDE_BE) { return false }
-        return marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32)
+        marrow.WorldWrite.set_block(dim, x, y, z, 0u32)
+        return true
     }
     if !marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) { return false }
     marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, player, tool_slot, 0u64, 0u32, 0u32)
@@ -300,6 +302,7 @@ priv fn catalyst_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) 
     let (sx, sy, sz) = face_step(ev.face)
     let depth = catalyst_depth(lens, charge)
     let broke = false
+    let cells = Vec.new<(i32, i32, i32)>()
     for d in 0i32..depth {
         let ox = 0i32 - sx * d
         let oy = 0i32 - sy * d
@@ -323,6 +326,7 @@ priv fn catalyst_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) 
                 }
                 if !break_block(h.player, h.slot, ev.dim, x, y, z, id, f) { continue }
                 acted = true
+                cells.push((x, y, z))
                 if rnd_below(mut st.rng, 8u64) == 0u64 {
                     let kind = if rnd_below(mut st.rng, 2u64) == 0u64 { mc_hash("poof") } else { mc_hash("large_smoke") }
                     let at = marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() }
@@ -331,6 +335,7 @@ priv fn catalyst_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) 
             }
         }
     }
+    gather_drops(ev.dim, center_of(ev.x, ev.y, ev.z), cells.view_of())
     if acted { sound_at(h.player, pe_hash("destruct"), 1.0f32, 1.0f32) }
     true
 }

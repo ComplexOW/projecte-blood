@@ -384,9 +384,9 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|
 |Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, and vanilla cauldrons|done|
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
-|Shots in flight are lost when the world closes|todo|
+|Shots in flight are saved with their chunk and fly on with owner, kind, charge and speed. A shot of an offline player flies on, but only a lens shot does something when it lands, as upstream. A shot that lands in the very first tick after loading has no effect, because the mod sees loaded entities one tick later|done, differs|
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|
-|Catalysts drop items at each broken block instead of one place|todo|
+|Catalysts, the Mercurial Eye and area mining of matter tools drop everything at one place, merged into stacks. Contents of chests still fall out at the chest, as upstream|done|
 |Divining rods roll the real loot of each block, with loot changes of other mods|done|
 |The harvest band grows plants by its own rules. It harvests tall seagrass but skips other water plants and open water growth|todo|
 |The repair talisman skips the main hand only while the player is swinging|done|

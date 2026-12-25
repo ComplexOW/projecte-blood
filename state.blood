@@ -32,6 +32,8 @@ pub struct ServerState {
     pub rng: u64
     /// Projectiles in flight.
     pub shots: Vec<Shot>
+    /// Entities already checked for shots that came back with their chunk.
+    pub shot_seen: Set<u64>
     /// Carried rings.
     pub rings: RingState
     /// What each player was told about pedestals.
@@ -66,6 +68,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         buf: Vec.filled<u8>(MAX_C2S, 0u8)
         rng: 0u64
         shots: Vec.new<Shot>()
+        shot_seen: Set.new<u64>()
         rings: rings_new()
         stands: Vec.new<StandView>()
         flow: flow_new()

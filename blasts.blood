@@ -1,11 +1,13 @@
 namespace projecte_blood
 
 priv const BLASTS_MAX: u64 = 4096u64
+// Ticks a pile waits for the game to roll the loot of its blocks.
+priv const PILE_WAIT: u8 = 5u8
 priv const LIVE_SPAWN_BYTES: u64 = 16384u64
 
-/// Items of one explosion, waiting to drop together.
+/// Items of one explosion or one area tool, waiting to drop together.
 pub struct Pile {
-    /// The primed explosive.
+    /// The primed explosive, 0 for a tool.
     pub source: u64
     /// Dimension.
     pub dim: i32
@@ -13,9 +15,13 @@ pub struct Pile {
     pub at: marrow.Vec3d
     /// Item, components and count.
     pub items: Vec<(u64, u32, u64)>
+    /// Broken blocks whose loot has not been rolled yet. Explosions leave this empty.
+    pub cells: Set<(i32, i32, i32)>
+    /// Ticks left to wait for `cells`.
+    pub wait: u8
 }
 
-/// This mod's primed explosives and what they mined.
+/// This mod's primed explosives, and what they and the area tools mined.
 pub struct Blasts {
     /// Explosives as entity and the player who lit them.
     pub lit: Vec<(u64, u32)>
@@ -97,25 +103,55 @@ pub fn blast_start(ev: marrow.ExplosionDetonateEvent) needs { marrow.Core, marro
     let .Some(lease) = claim_blasts() else { return }
     defer marrow.state_release<BlastAnchor>(move lease)
     let b = std.Box.view_of_mut<Blasts>(mut lease.value.inner)
-    b[0u64].piles.push(Pile { source: ev.source_entity.bits, dim: ev.dim, at: at, items: Vec.new<(u64, u32, u64)>() })
+    b[0u64].piles.push(Pile { source: ev.source_entity.bits, dim: ev.dim, at: at, items: Vec.new<(u64, u32, u64)>(), cells: Set.new<(i32, i32, i32)>(), wait: 0u8 })
 }
 
-/// Takes the drops of one block from the game and adds them to the pile of its explosion.
-/// Blocks keep their own drops when anything about them cannot be moved safely.
-pub fn blast_take(info: marrow.LootContextInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
-    if info.entity_type_hash != prim.id_hash_full("minecraft:tnt") || (info.flags & marrow.LOOT_FLAG_HAS_BLOCK) == 0u32 || info.stack_count == 0u16 || info.stack_count >= 256u16 { return }
-    let .Some(who) = marrow.WorldWrite.loot_actors() else { return }
+/// Makes the loot of blocks that were just broken with `drop_block_loot` fall together at `at`, merged into stacks.
+/// The game rolls that loot after the hook. What it has not rolled a few ticks later drops at its own block.
+pub fn gather_drops(dim: i32, at: marrow.Vec3d, cells: [(i32, i32, i32)]) needs { marrow.Core } {
+    if cells.len() == 0u64 { return }
     let .Some(lease) = claim_blasts() else { return }
     defer marrow.state_release<BlastAnchor>(move lease)
     let b = std.Box.view_of_mut<Blasts>(mut lease.value.inner)
-    let at = b[0u64].piles.len()
-    for i in 0u64..b[0u64].piles.len() { if b[0u64].piles[i].source == who.this_entity.bits { at = i } }
-    if at == b[0u64].piles.len() { return }
+    let left = Set.new<(i32, i32, i32)>()
+    for c in cells { let _ = left.insert(c) }
+    b[0u64].piles.push(Pile { source: 0u64, dim: dim, at: at, items: Vec.new<(u64, u32, u64)>(), cells: move left, wait: PILE_WAIT })
+}
+
+// Pile that waits for a block's loot, or `piles.len()`.
+priv fn pile_of(b: Blasts, info: marrow.LootContextInfo, source: u64) -> u64 {
+    if info.entity_type_hash == prim.id_hash_full("minecraft:tnt") {
+        for i in 0u64..b.piles.len() { if source != 0u64 && b.piles[i].source == source { return i } }
+        return b.piles.len()
+    }
+    if (info.flags & marrow.LOOT_FLAG_HAS_ORIGIN) == 0u32 { return b.piles.len() }
+    let cell = (block_of(info.origin_x), block_of(info.origin_y), block_of(info.origin_z))
+    for i in 0u64..b.piles.len() { if b.piles[i].dim == info.dim && b.piles[i].cells.contains(cell) { return i } }
+    b.piles.len()
+}
+
+/// Takes the drops of one block from the game and adds them to the pile of its explosion or tool.
+/// Blocks keep their own drops when anything about them cannot be moved safely.
+pub fn blast_take(info: marrow.LootContextInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if (info.flags & marrow.LOOT_FLAG_HAS_BLOCK) == 0u32 || info.stack_count == 0u16 || info.stack_count >= 256u16 { return }
+    let tnt = info.entity_type_hash == prim.id_hash_full("minecraft:tnt")
+    let source = 0u64
+    if tnt {
+        let .Some(who) = marrow.WorldWrite.loot_actors() else { return }
+        source = who.this_entity.bits
+    }
+    let .Some(lease) = claim_blasts() else { return }
+    defer marrow.state_release<BlastAnchor>(move lease)
+    let b = std.Box.view_of_mut<Blasts>(mut lease.value.inner)
+    if b[0u64].piles.is_empty() { return }
+    let at = pile_of(b[0u64], info, source)
+    if at == b[0u64].piles.len() || !(marrow.WorldRead.game_rule_bool(info.dim, prim.id_hash_full("minecraft:block_drops")) ?? true) { return }
     let raw = Vec.filled<marrow.LootStack>(256u64, marrow.loot_stack_empty())
     let n = marrow.WorldWrite.loot_stacks(mut raw.view_of_mut()).to_u64()
     if n != info.stack_count.to_u64() { return }
     for i in 0u64..n { if raw[i].item_hash == 0u64 || raw[i].meta_id == marrow.META_ID_INVALID { return } }
     if !marrow.loot_clear() { return }
+    if !tnt { let _ = b[0u64].piles[at].cells.remove((block_of(info.origin_x), block_of(info.origin_y), block_of(info.origin_z))) }
     for i in 0u64..n {
         let s = raw[i]
         let found = false
@@ -133,14 +169,20 @@ pub fn blast_take(info: marrow.LootContextInfo) needs { marrow.Core, marrow.Worl
     }
 }
 
-/// Drops the piles of finished explosions. What the host refuses waits for the next tick.
+/// Drops the piles of finished explosions and tools. What the host refuses waits for the next tick.
 pub fn blasts_flush() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(lease) = claim_blasts() else { return }
     defer marrow.state_release<BlastAnchor>(move lease)
     let b = std.Box.view_of_mut<Blasts>(mut lease.value.inner)
     if b[0u64].piles.is_empty() { return }
     let piles = std.mem.take(mut b[0u64].piles)
-    for p in piles {
+    while !piles.is_empty() {
+        let .Some(p) = (try piles.remove(0u64)).ok() else { break }
+        if p.wait > 0u8 && !p.cells.is_empty() {
+            p.wait -= 1u8
+            b[0u64].piles.push(move p)
+            continue
+        }
         for i in 0u64..b[0u64].lit.len() {
             let (id, _) = b[0u64].lit[i]
             if id == p.source {
@@ -162,6 +204,6 @@ pub fn blasts_flush() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite }
             }
             if rest > 0u64 { left.push((item, meta, rest)) }
         }
-        if !left.is_empty() { b[0u64].piles.push(Pile { source: 0u64, dim: p.dim, at: p.at, items: move left }) }
+        if !left.is_empty() { b[0u64].piles.push(Pile { source: 0u64, dim: p.dim, at: p.at, items: move left, cells: Set.new<(i32, i32, i32)>(), wait: 0u8 }) }
     }
 }

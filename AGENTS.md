@@ -47,7 +47,12 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 `blasts.blood`
 - `blast_spawn(player, dim, at, nbt) -> bool`: primed TNT whose drops are gathered. Use it for every ProjectE explosion.
 - `spawn_live(dim, at, type_hash, nbt) -> EntityId`: use it when a later event must match the entity. Plain `spawn_entity_nbt` returns a temporary ID that events never carry, and the test host hides that.
+- `gather_drops(dim, at, cells)`: call it once after breaking many blocks with `drop_block_loot`. Their loot falls together at `at`. The game rolls that loot after the hook, so other mods can still change it.
 - Its state is a third box in `STATE_DOMAIN_SHARED`, because loot hooks run while the server state may be claimed.
+
+`catalysts_shots.blood`
+- `shot_spawn` and `shot_fire` start a shot. The game entity flies and is saved with its chunk. Kind, charge and owner UUID are in its entity data (`entity_data_set`), and `shots_tick` picks up entities it has not seen. Kind 0 marks a shot that already hit.
+- `Shot.owner` is zero while the owner is offline. `Shot.who` is the UUID.
 
 `flow.blood`
 - `flow_box(mut st, dim, lo, hi, ticks)`: extra ticks for machines, vanilla block entities and random blocks, at most 512 random ticks per server tick.

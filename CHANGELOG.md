@@ -4,6 +4,10 @@
 
 - The harvest band cuts tall seagrass without removing its water.
 - The void ring lands at the target block coordinates.
+- Shots in flight fly on after the world or their chunk is loaded again. They keep their owner, kind, charge and speed.
+- Shots wait at the edge of the running chunks instead of flying on unseen, and also hit boats, minecarts, end crystals and item frames.
+- Catalysts, the Mercurial Eye, hammers, shovels, axes, shears, vein mining and pickaxe modes drop everything in one place, merged into stacks. Tree felling and leaf clearing drop at the player instead of filling the inventory.
+- Shulker boxes broken by a catalyst keep their contents.
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits. It covers tooltips, cooldowns, covalence loss, the watch, tools and rings.
 - Repair talismans mend the main hand when the player is not swinging.
 - Shows the name and EMC of the block you look at. `misc.lookingAtDisplay` turns it off.

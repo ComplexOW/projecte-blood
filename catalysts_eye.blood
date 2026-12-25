@@ -135,6 +135,7 @@ priv struct EyeJob {
     priv denied: bool
     priv hits: u64
     priv start: (i32, i32, i32)
+    priv cells: Vec<(i32, i32, i32)>
 }
 
 priv fn eye_block_value(t: EmcTable, state: u32) -> u64 needs { marrow.WorldRead } {
@@ -177,8 +178,7 @@ priv fn eye_place(mut j: EyeJob, t: EmcTable, x: i32, y: i32, z: i32) -> bool ne
         j.held += if back - j.cost < room { back - j.cost } else { room }
     } else { j.held -= j.cost - back }
     if back == 0u64 && gone != 0u64 {
-        let (sx, sy, sz) = j.start
-        let _ = marrow.WorldWrite.drop_block_loot(j.dim, sx, sy, sz, old, j.player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32)
+        if marrow.WorldWrite.drop_block_loot(j.dim, x, y, z, old, j.player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32) { j.cells.push((x, y, z)) }
     }
     j.hits += 1u64
     true
@@ -282,7 +282,7 @@ pub fn eye_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> boo
     }
     let j = EyeJob {
         player: h.player, dim: ev.dim, face: if air { 1u8 } else { ev.face }, item: item, cost: cost,
-        star: star, held: star_stored(star.meta_id), denied: false, hits: 0u64, start: start,
+        star: star, held: star_stored(star.meta_id), denied: false, hits: 0u64, start: start, cells: Vec.new<(i32, i32, i32)>(),
     }
     let solid = from != 0u32 && facts_of(from).box_count > 0u32
     if mode == 0u8 {
@@ -299,6 +299,7 @@ pub fn eye_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> boo
     }
     if j.denied { sound_at(h.player, pe_hash("uncharge"), 1.0f32, 1.0f32) }
     if j.hits == 0u64 { return true }
+    gather_drops(ev.dim, center_of(x, y, z), j.cells.view_of())
     if j.held != star_stored(star.meta_id) {
         let .Some(sid) = star_with_stored(star.meta_id, j.held) else { return true }
         star.meta_id = sid

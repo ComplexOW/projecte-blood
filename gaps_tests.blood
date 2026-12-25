@@ -167,6 +167,49 @@ test "drops of one explosion land together and only for this mod's explosives" {
     for d in marrow.sim_dropped_items_ex(s) { assert d.pos.x == 2.5f64 }
 }
 
+test "drops of an area tool land together, and late or foreign loot stays at its block" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let at = marrow.Vec3d { x: 5.5f64, y: 64.5f64, z: 5.5f64 }
+    provide { marrow.SimHost(s) } {
+        blasts_clear()
+        gather_drops(0i32, at, [(5i32, 64i32, 5i32), (-6i32, 60i32, 5i32), (7i32, 64i32, 5i32)])
+    }
+    let info = marrow.loot_context_info_empty()
+    info.flags = marrow.LOOT_FLAG_HAS_BLOCK | marrow.LOOT_FLAG_HAS_ORIGIN
+    info.stack_count = 1u16
+    info.origin_y = 60.5f64
+    info.origin_z = 5.5f64
+    // The second roll of one block, another dimension and a block nobody broke keep their own drops.
+    for want in [(-5.5f64, 0i32, true), (-5.5f64, 0i32, false), (7.5f64, 0i32, false), (5.5f64, 1i32, false)] {
+        let (x, dim, taken) = want
+        info.origin_x = x
+        info.dim = dim
+        marrow.sim_begin_loot_modify(s, info, [loot("cobblestone", 40u32)])
+        provide { marrow.SimHost(s) } { blast_take(info) }
+        assert marrow.sim_finish_loot_modify(s).len() == (if taken { 0u64 } else { 1u64 })
+    }
+    info.origin_x = 5.5f64
+    info.origin_y = 64.5f64
+    info.dim = 0i32
+    marrow.sim_set_game_rule_bool(s, 0i32, prim.id_hash_full("minecraft:block_drops"), .Some(false))
+    marrow.sim_begin_loot_modify(s, info, [loot("cobblestone", 40u32)])
+    provide { marrow.SimHost(s) } { blast_take(info) }
+    assert marrow.sim_finish_loot_modify(s).len() == 1u64
+    marrow.sim_set_game_rule_bool(s, 0i32, prim.id_hash_full("minecraft:block_drops"), .Some(true))
+    marrow.sim_begin_loot_modify(s, info, [loot("cobblestone", 40u32)])
+    provide { marrow.SimHost(s) } {
+        blast_take(info)
+        blasts_flush()
+    }
+    assert marrow.sim_finish_loot_modify(s).is_empty()
+    // One block never rolled, so the pile waited. It lets go after a few ticks.
+    assert fallen(s, mc_hash("cobblestone")) == 0i64
+    provide { marrow.SimHost(s) } { for _i in 0u32..8u32 { blasts_flush() } }
+    assert fallen(s, mc_hash("cobblestone")) == 80i64
+    for d in marrow.sim_dropped_items_ex(s) { assert d.pos.x == at.x && d.pos.y == at.y && d.pos.z == at.z }
+}
+
 test "fuels of other mods burn and leave their remainder" {
     let s = gear_sim()
     defer marrow.sim_close(move s)

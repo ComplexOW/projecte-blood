@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 Release tags use the version of Marrow they were built and tested with. `v0.3.10` is for Marrow 0.3.10. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -27,6 +27,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - Alchemical chest, bags, condensers, collectors, relays and matter furnaces
 - Philosopher's stone, catalysts, lenses, divining rods, rings, amulets and the dark matter pedestal
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
+- Shots in flight fly on after the world or their chunk is loaded again, and area mining drops everything in one place
 - Repair talismans mend the held item when the player is not swinging
 - Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
 - World transmutations and collector fuel upgrades for the JEI and EMI ports, and filling the stone's crafting grid from JEI. The mod does not need a viewer
@@ -53,8 +54,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 
 - The settings `craftableTome` and `fullKleinStars` do nothing yet. The Tome of Knowledge can always be crafted.
 - `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
-- Shots in flight are lost when the world closes.
-- Catalysts drop items at each broken block instead of in one place.
 - The harvest band skips some water plants and does not grow plants in open water.
 - Items from a world made with the original ProjectE have not been tested.
 

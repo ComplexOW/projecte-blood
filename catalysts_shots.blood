@@ -18,8 +18,10 @@ pub const SHOT_ARROW: u8 = 7u8
 pub const SHOT_SNOWBALL: u8 = 8u8
 priv const SHOT_LIFE: u32 = 400u32
 priv const SHOT_MAX: u64 = 1024u64
+priv const SHOT_DATA_VERSION: u8 = 1u8
+priv const ENTITY_SCAN_MAX: u64 = 65536u64
 
-/// One projectile in flight. The server moves it and decides what it hits. The game entity shows it.
+/// One projectile in flight. The game entity moves and is saved with its chunk. The server decides what it does.
 @derive(Copy)
 pub struct Shot {
     /// Game entity.
@@ -28,8 +30,10 @@ pub struct Shot {
     pub kind: u8
     /// Meaning depends on the kind.
     pub charge: u8
-    /// Player who fired it, or zero.
+    /// Player who fired it, or zero while they are offline.
     pub owner: u32
+    /// UUID of that player, or zeros. It stays the same after a reload.
+    pub who: (u64, u64)
     /// Dimension.
     pub dim: i32
     /// Position.
@@ -44,6 +48,8 @@ pub struct Shot {
     pub wait: u8
     /// Ticks until a shot that hit is forgotten. Zero while it flies.
     pub done: u8
+    /// Whether the entity was visible in an earlier tick.
+    pub seen: bool
 }
 
 /// `v` with six decimals and no exponent.
@@ -128,8 +134,10 @@ pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, v
 } {
     if st.shots.len() >= SHOT_MAX { return false }
     let nbt = "Motion:[${fixed6(vel.x)}d,${fixed6(vel.y)}d,${fixed6(vel.z)}d]"
+    let who = (0u64, 0u64)
     if owner != 0u32 {
         if marrow.WorldRead.player_uuid(owner) is .Some(u) {
+            who = u
             nbt.push(",Owner:")
             nbt.push(snbt_uuid(u))
         }
@@ -138,10 +146,8 @@ pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, v
     let id = spawn_live(dim, at, shot_entity(kind), nbt)
     if ai.EntityId.is_null(id) { return false }
     if kind == SHOT_SNOWBALL { return true }
-    st.shots.push(Shot {
-        id: id, kind: kind, charge: charge, owner: owner, dim: dim, pos: at, vel: vel, age: 0u32,
-        target: ai.EntityId.null(), wait: 0u8, done: 0u8,
-    })
+    shot_mark(id, kind, charge, who)
+    st.shots.push(shot_new(id, kind, charge, owner, who, dim, at, vel))
     true
 }
 
@@ -192,8 +198,11 @@ pub fn box_around(p: marrow.Vec3d, r: f64) -> (marrow.Vec3d, marrow.Vec3d) {
 @budget(max_heap_allocs: 0)
 pub fn block_of(v: f64) -> i32 { std.f64.floor(v).to_i32() }
 
-/// Moves every shot by one tick.
+/// Follows every shot for one tick, and picks up shots that came back with their chunk.
+///
+/// The game entity flies by itself. This looks one step ahead of it and acts on what it is about to hit.
 pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    shots_adopt(mut st)
     let i = 0u64
     while i < st.shots.len() {
         let s = st.shots[i]
@@ -210,67 +219,208 @@ pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, ma
             continue
         }
         s.age += 1u32
-        let keep = if s.kind == SHOT_ARROW { arrow_tick(mut s) } else { shot_tick(mut st, mut s) }
-        if keep && s.age <= SHOT_LIFE {
+        s.owner = shot_owner(s)
+        let keep = if s.kind == SHOT_ARROW { arrow_tick(mut s) } else { shot_tick(mut st, mut s) && s.age <= SHOT_LIFE }
+        if keep {
+            // Unload and save can come at any time, so a shot that hit must not look alive.
+            if s.done > 0u8 { shot_mark(s.id, 0u8, 0u8, (0u64, 0u64)) }
             st.shots[i] = s
             i += 1u64
-        } else {
-            if s.kind != SHOT_ARROW && marrow.WorldRead.entity_details(s.id) is .Some(_) { let _ = marrow.WorldWrite.entity_despawn(s.id) }
-            let _ = try st.shots.remove(i)
+            continue
         }
+        // This does nothing to an entity that left with its chunk. That one keeps its data and is picked up again.
+        if s.kind == SHOT_ARROW {
+            let _ = marrow.WorldWrite.entity_data_set(s.id, [])
+            let _ = try st.shots.remove(i)
+            continue
+        }
+        shot_mark(s.id, 0u8, 0u8, (0u64, 0u64))
+        s.done = 1u8
+        st.shots[i] = s
     }
 }
 
+// What a shot needs after a reload, kept in the entity's own data. Kind 0 marks a shot that already hit.
+priv fn shot_mark(id: ai.EntityId, kind: u8, charge: u8, who: (u64, u64)) needs { marrow.WorldWrite } {
+    let (hi, lo) = who
+    let b: [u8; 20] = [0u8; 20]
+    b[0u64] = SHOT_DATA_VERSION
+    b[1u64] = kind
+    b[2u64] = charge
+    wire.put_u64_le(mut b, 4u64, hi)
+    wire.put_u64_le(mut b, 12u64, lo)
+    let _ = marrow.WorldWrite.entity_data_set(id, b)
+}
+
+// Player ID of the owner, zero while they are offline. IDs change when a player joins again, the UUID does not.
+priv fn shot_owner(s: Shot) -> u32 needs { marrow.WorldRead } {
+    if s.who == (0u64, 0u64) { return 0u32 }
+    if player_online(s.owner) && marrow.WorldRead.player_uuid(s.owner) == .Some(s.who) { return s.owner }
+    let ids: Vec<u32> = Vec.filled<u32>(NEAR_MAX, 0u32)
+    let n = marrow.WorldRead.player_list(mut ids.view_of_mut()).to_u64()
+    for i in 0u64..(if n < NEAR_MAX { n } else { NEAR_MAX }) {
+        if marrow.WorldRead.player_uuid(ids[i]) == .Some(s.who) && player_online(ids[i]) { return ids[i] }
+    }
+    0u32
+}
+
+// Looks at entities that were not there before and takes over the shots among them.
+priv fn shots_adopt(mut st: ServerState) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let dims = Vec.new<i32>()
+    for d in [0i32, -1i32, 1i32] { dims.push(d) }
+    let players: Vec<u32> = Vec.filled<u32>(NEAR_MAX, 0u32)
+    let n = marrow.WorldRead.player_list(mut players.view_of_mut()).to_u64()
+    for i in 0u64..(if n < NEAR_MAX { n } else { NEAR_MAX }) {
+        let d = marrow.WorldRead.player_dim(players[i])
+        if !dims.contains(d) { dims.push(d) }
+    }
+    let far = 100000000.0f64
+    let lo = marrow.Vec3d { x: 0.0f64 - far, y: 0.0f64 - far, z: 0.0f64 - far }
+    let hi = marrow.Vec3d { x: far, y: far, z: far }
+    let total = 0u64
+    let cap = 1024u64
+    for d in dims {
+        let ids: Vec<ai.EntityId> = Vec.filled<ai.EntityId>(cap, ai.EntityId.null())
+        let got = marrow.WorldRead.entity_query_box(d, lo, hi, mut ids.view_of_mut()).to_u64()
+        while got >= cap && cap < ENTITY_SCAN_MAX {
+            cap *= 4u64
+            ids = Vec.filled<ai.EntityId>(cap, ai.EntityId.null())
+            got = marrow.WorldRead.entity_query_box(d, lo, hi, mut ids.view_of_mut()).to_u64()
+        }
+        for i in 0u64..(if got < cap { got } else { cap }) {
+            if st.shot_seen.insert(ids[i].bits) { shot_adopt(mut st, ids[i]) }
+        }
+        total += got
+    }
+    // Forget removed entities now and then. The rest is looked at once more.
+    if st.shot_seen.len() > total * 2u64 + 1024u64 { st.shot_seen.clear() }
+}
+
+priv fn shot_adopt(mut st: ServerState, id: ai.EntityId) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(e) = marrow.WorldRead.entity_get(id) else { return }
+    let kind = 0u8
+    for k in SHOT_LENS..SHOT_SNOWBALL { if shot_entity(k) == e.type_hash { kind = k } }
+    if kind == 0u8 { return }
+    for s in st.shots { if s.id.bits == id.bits { return } }
+    let b: [u8; 20] = [0u8; 20]
+    let known = marrow.WorldRead.entity_data_get(id, mut b) == 20i64 && b[0u64] == SHOT_DATA_VERSION
+    if !known && kind == SHOT_ARROW { return }
+    if known && b[1u64] == 0u8 {
+        let _ = marrow.WorldWrite.entity_despawn(id)
+        return
+    }
+    if known && b[1u64] != kind { return }
+    if st.shots.len() >= SHOT_MAX {
+        let _ = marrow.WorldWrite.entity_despawn(id)
+        return
+    }
+    // A summoned lens shot has no data and gets the smallest blast, as upstream.
+    let (smallest, _) = lens_blast(0u8)
+    let (largest, _) = lens_blast(3u8)
+    let charge = if known { b[2u64] } else if kind == SHOT_LENS { smallest } else { 0u8 }
+    let who = (wire.get_u64_le(b, 4u64), wire.get_u64_le(b, 12u64))
+    st.shots.push(shot_new(id, kind, if charge > largest { largest } else { charge }, 0u32, who, e.dim, e.pos, e.vel))
+}
+
+priv fn shot_new(id: ai.EntityId, kind: u8, charge: u8, owner: u32, who: (u64, u64), dim: i32, at: marrow.Vec3d, vel: marrow.Vec3d) -> Shot {
+    Shot {
+        id: id, kind: kind, charge: charge, owner: owner, who: who, dim: dim, pos: at, vel: vel, age: 0u32,
+        target: ai.EntityId.null(), wait: 0u8, done: 0u8, seen: false,
+    }
+}
+
+// What a flying shot can hit. The game also stops shots at boats, minecarts, crystals and hanging things.
+priv fn shot_can_hit(e: marrow.EntityInfo) -> bool needs { marrow.Data } {
+    if (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { return false }
+    if (e.flags & marrow.ENTITY_FLAG_LIVING) != 0u32 { return true }
+    for name in [
+        "end_crystal", "minecart", "chest_minecart", "furnace_minecart", "hopper_minecart", "tnt_minecart", "spawner_minecart",
+        "command_block_minecart", "item_frame", "glow_item_frame", "painting", "leash_knot", "shulker_bullet", "fireball", "interaction",
+    ] {
+        if e.type_hash == mc_hash(name) { return true }
+    }
+    in_tag("minecraft:boat", e.type_hash)
+}
+
 priv fn shot_tick(mut st: ServerState, mut s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    let live = marrow.WorldRead.entity_get(s.id)
     let bx = block_of(s.pos.x)
     let by = block_of(s.pos.y)
     let bz = block_of(s.pos.z)
-    if !marrow.WorldRead.is_loaded(s.dim, bx >> 4i32, bz >> 4i32) { return false }
+    if live is .Some(e) {
+        let first = !s.seen
+        if !first && vec_len(vec_add(e.pos, s.pos, -1.0f64)) == 0.0f64 {
+            // It waits at the edge of the chunks that run.
+            s.age -= 1u32
+            return vec_len(e.vel) > 0.0001f64
+        }
+        s.seen = true
+        s.pos = e.pos
+        s.vel = e.vel
+        s.dim = e.dim
+        bx = block_of(s.pos.x)
+        by = block_of(s.pos.y)
+        bz = block_of(s.pos.z)
+        if !marrow.WorldRead.is_loaded(s.dim, bx >> 4i32, bz >> 4i32) { return true }
+        if s.kind == SHOT_WIND && !first {
+            // Wind keeps its speed, so give back what the last step took.
+            let back = 1.0f64 / (if (e.flags & marrow.ENTITY_FLAG_IN_WATER) != 0u32 { 0.8f64 } else { 0.99f64 })
+            s.vel = marrow.Vec3d { x: s.vel.x * back, y: s.vel.y * back, z: s.vel.z * back }
+            let _ = marrow.WorldWrite.entity_set_velocity(s.id, s.vel.x.to_f32(), s.vel.y.to_f32(), s.vel.z.to_f32())
+        }
+    } else if !marrow.WorldRead.is_loaded(s.dim, bx >> 4i32, bz >> 4i32) || (!s.seen && s.age > 5u32) { return false }
+    // Gone since the last look: something moved into its way, or its chunk was unloaded.
+    let gone = live is .None && s.seen
     let here = facts_of(marrow.WorldRead.get_block(s.dim, bx, by, bz))
-    if s.kind != SHOT_WIND {
-        let drag = if (here.flags & marrow.BLOCK_FLUID_WATER) != 0u32 { 0.8f64 } else { 0.99f64 }
-        s.vel = marrow.Vec3d { x: s.vel.x * drag, y: s.vel.y * drag, z: s.vel.z * drag }
-    }
-    let len = vec_len(s.vel)
+    let drag = if (here.flags & marrow.BLOCK_FLUID_WATER) != 0u32 { 0.8f64 } else { 0.99f64 }
+    let step = marrow.Vec3d { x: s.vel.x * drag, y: s.vel.y * drag, z: s.vel.z * drag }
+    let len = vec_len(step)
     if !(len > 0.0001f64) || len > 100.0f64 { return false }
-    let dir = marrow.Vec3d { x: s.vel.x / len, y: s.vel.y / len, z: s.vel.z / len }
+    let dir = marrow.Vec3d { x: step.x / len, y: step.y / len, z: step.z / len }
     let best = 1.0f64
     let hit_block: Option<marrow.BlockHit> = .None
     if marrow.WorldRead.raycast_shapes(s.dim, s.pos, dir, len.to_f32(), marrow.RAYCAST_COLLISION) is .Some(b) {
         hit_block = .Some(b)
         best = b.dist.to_f64() / len
     }
-    let to = vec_add(s.pos, s.vel, 1.0f64)
+    let to = vec_add(s.pos, step, 1.0f64)
     let lo = marrow.Vec3d { x: std.f64.min(s.pos.x, to.x) - 1.0f64, y: std.f64.min(s.pos.y, to.y) - 1.0f64, z: std.f64.min(s.pos.z, to.z) - 1.0f64 }
     let hi = marrow.Vec3d { x: std.f64.max(s.pos.x, to.x) + 1.0f64, y: std.f64.max(s.pos.y, to.y) + 1.0f64, z: std.f64.max(s.pos.z, to.z) + 1.0f64 }
     let hit_ent: Option<(ai.EntityId, marrow.EntityInfo)> = .None
+    let wide = if gone { 0.9f64 } else { 0.3f64 }
     for pair in near_entities(s.dim, lo, hi) {
         let (id, e) = pair
-        if id.bits == s.id.bits || (e.flags & marrow.ENTITY_FLAG_LIVING) == 0u32 || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        if id.bits == s.id.bits || !shot_can_hit(e) { continue }
         if s.owner != 0u32 && marrow.entity_player_id(id) is .Some(pid) {
             if pid == s.owner { continue }
         }
-        let a = marrow.Vec3d { x: e.bb_min.x - 0.3f64, y: e.bb_min.y - 0.3f64, z: e.bb_min.z - 0.3f64 }
-        let b = marrow.Vec3d { x: e.bb_max.x + 0.3f64, y: e.bb_max.y + 0.3f64, z: e.bb_max.z + 0.3f64 }
-        if seg_box(s.pos, s.vel, a, b) is .Some(t) {
+        let a = marrow.Vec3d { x: e.bb_min.x - wide, y: e.bb_min.y - wide, z: e.bb_min.z - wide }
+        let b = marrow.Vec3d { x: e.bb_max.x + wide, y: e.bb_max.y + wide, z: e.bb_max.z + wide }
+        if seg_box(s.pos, step, a, b) is .Some(t) {
             if t < best {
                 best = t
                 hit_ent = .Some((id, e))
             }
         }
     }
-    s.pos = vec_add(s.pos, s.vel, best)
+    let next = s
+    next.pos = vec_add(s.pos, step, best)
     if hit_ent is .Some((id, e)) {
-        shot_hit_entity(mut st, s, id, e)
+        shot_hit_entity(mut st, next, id, e)
         s.done = 3u8
         return true
     }
     if hit_block is .Some(b) {
-        shot_hit_block(mut st, s, b)
+        shot_hit_block(mut st, next, b)
         s.done = 3u8
         return true
     }
-    shot_fly(mut st, s)
+    if gone { return false }
+    if live is .None {
+        s.pos = next.pos
+        if s.kind != SHOT_WIND { s.vel = step }
+    }
+    shot_fly(mut st, next)
 }
 
 priv fn shot_fly(mut st: ServerState, s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
@@ -523,7 +673,7 @@ priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow
             let ev = marrow.WorldWrite.apply_damage(id, mc_hash("in_fire"), 5.0f32, from)
             if !ev.cancelled { let _ = marrow.WorldWrite.entity_set_fire(id, 100i32) }
         }
-    } else if s.kind == SHOT_WIND && shot_pay(mut st, s, "swiftwolf_rending_gale", 64u64) {
+    } else if s.kind == SHOT_WIND && (e.flags & marrow.ENTITY_FLAG_LIVING) != 0u32 && shot_pay(mut st, s, "swiftwolf_rending_gale", 64u64) {
         let _ = marrow.WorldWrite.apply_damage(id, mc_hash("player_attack"), 1.0f32, from)
         let h = std.f64.sqrt(s.vel.x * s.vel.x + s.vel.z * s.vel.z)
         if h < 0.0001f64 { return }
