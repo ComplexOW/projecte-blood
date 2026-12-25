@@ -24,6 +24,7 @@ Permission level 2 is required.
 
 - `/projecte emc add|remove|set|test <player> <value>` and `/projecte emc get <player>`
 - `/projecte knowledge learn|unlearn|test <player> <item>` and `/projecte knowledge clear <player>`
+- `/projecte showbag <color> <player>` for online players
 
 ## License
 

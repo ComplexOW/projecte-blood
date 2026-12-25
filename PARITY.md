@@ -183,7 +183,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 
 |Surface|Status|
 |---|---|
-|Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|todo|
+|Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|done|
 |Alchemical chest: contents, viewers, quick moves, hoppers, comparator, save and drops|done|
 |Alchemical chest and carried bags run an active Gem of Eternal Density inside them|done|
 |16 bag colors, stored per player and color, opened from either hand|done|
