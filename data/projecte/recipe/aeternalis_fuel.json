@@ -1,15 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "projecte:mobius_fuel",
-    "projecte:mobius_fuel",
-    "projecte:mobius_fuel",
-    "projecte:mobius_fuel"
-  ],
-  "result": {
-    "count": 1,
-    "id": "projecte:aeternalis_fuel"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:aeternalis_fuel"
 }

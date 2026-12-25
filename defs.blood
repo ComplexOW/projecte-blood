@@ -411,18 +411,6 @@ priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
     pack.add_item_in_tab(PE_NS, "interdiction_torch", pe_item(64u16, content.RARITY_COMMON, 0u32, 19u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "nova_catalyst", pe_item(64u16, content.RARITY_COMMON, 0u32, 20u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "nova_cataclysm", pe_item(64u16, content.RARITY_COMMON, 0u32, 21u32), PE_NS, "projecte")
-    let volcanite_amulet_ex: content.ItemExtras = content.item_extras_empty()
-    volcanite_amulet_ex.craft_remainder = "projecte:volcanite_amulet"
-    let _ = pack.set_item_extras(PE_NS, "volcanite_amulet", volcanite_amulet_ex)
-    let evertide_amulet_ex: content.ItemExtras = content.item_extras_empty()
-    evertide_amulet_ex.craft_remainder = "projecte:evertide_amulet"
-    let _ = pack.set_item_extras(PE_NS, "evertide_amulet", evertide_amulet_ex)
-    let arcana_ring_ex: content.ItemExtras = content.item_extras_empty()
-    arcana_ring_ex.craft_remainder = "projecte:arcana_ring"
-    let _ = pack.set_item_extras(PE_NS, "arcana_ring", arcana_ring_ex)
-    let zero_ring_ex: content.ItemExtras = content.item_extras_empty()
-    zero_ring_ex.craft_remainder = "projecte:zero_ring"
-    let _ = pack.set_item_extras(PE_NS, "zero_ring", zero_ring_ex)
 }
 
 priv fn pe_projectile(mut pack: content.ContentPackBuilder, path: str, item: u64) {
@@ -487,9 +475,6 @@ pub fn register_content(mut pack: content.ContentPackBuilder) {
     pe_register_blocks(mut pack)
     pe_register_items(mut pack)
     pe_register_events(mut pack)
-    let stone: content.ItemExtras = content.item_extras_empty()
-    stone.craft_remainder = "projecte:philosophers_stone"
-    let _ = pack.set_item_extras(PE_NS, "philosophers_stone", stone)
 }
 
 /// Serializes the same registration used by fuse for content tests.

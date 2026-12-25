@@ -24,6 +24,7 @@ Mod {
         .PlayerLeave,
         .BlockInteract,
         .ItemAction,
+        .CraftEval,
         .NetC2s,
         .NetS2c,
         .CommandExec,

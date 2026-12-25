@@ -1,0 +1,321 @@
+namespace projecte_blood
+
+// Match only the requested recipe. Each occupied slot pays one item, regardless
+// of its stack size. A reusable catalyst must occupy a single unstacked slot.
+priv fn craft_stack(h: u64, count: i64, meta: u32) -> marrow.StackHandle {
+    marrow.StackHandle { key: resource.key_from_bits(h), amount: count, aux_val: meta.to_u64() }
+}
+
+priv fn catalyst(h: u64) -> bool {
+    h == prim.id_hash_full("projecte:philosophers_stone")
+        || h == prim.id_hash_full("projecte:volcanite_amulet")
+        || h == prim.id_hash_full("projecte:evertide_amulet")
+        || h == prim.id_hash_full("projecte:zero_ring")
+        || h == prim.id_hash_full("projecte:arcana_ring")
+}
+
+priv fn craft_damage(meta: u32, damage: u32) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let overlay = component.ComponentPatch.new()
+    let raw: [u8; 4] = [0u8; 4]
+    wire.put_u32_le(mut raw, 0u64, damage)
+    overlay.set_key(component.KEY_DAMAGE, raw)
+    let .Some(encoded) = component.encode_patch_checked(overlay) else { return .None }
+    let out = marrow.WorldWrite.component_merge(meta, encoded.view_of())
+    if out == marrow.META_ID_INVALID || out == 0u32 { return .None }
+    .Some(out)
+}
+
+priv fn craft_repair(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let tool = marrow.stack_handle_empty()
+    let i = 0u64
+    while i < grid.len() {
+        let slot = grid[i]
+        if slot.key.bits != 0u64 && !marrow.Data.tag_has(prim.id_hash_full("projecte:covalence_dust"), slot.key) {
+            if tool.key.bits != 0u64 || slot.amount != 1i64 { return }
+            tool = slot
+        }
+        i += 1u64
+    }
+    if tool.key.bits == 0u64 { return }
+    let h = tool.key.bits
+    let mid = tool.aux_val.to_u32()
+    let .Some(info) = marrow.WorldRead.item_details_for(h, mid) else { return }
+    if info.damage == 0u32 || info.damage > info.max_damage || (info.flags & marrow.ITEM_FLAG_UNBREAKABLE) != 0u32 { return }
+    let .Some(clean) = craft_damage(mid, 0u32) else { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let st = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    ensure_emc(mut st[0u64])
+    let value = emc_value(st[0u64].emc, h, clean)
+    let cost = if value == 0u64 { 1u64 } else { 1u64 + (value - 1u64) / info.max_damage.to_u64() }
+    let dust = 0u64
+    i = 0u64
+    while i < grid.len() {
+        let slot = grid[i]
+        if slot.key.bits != 0u64 && slot.key.bits != h {
+            dust = dust.saturating_add(emc_value(st[0u64].emc, slot.key.bits, slot.aux_val.to_u32()))
+        }
+        i += 1u64
+    }
+    if dust < cost { return }
+    let repaired = dust / cost
+    let result = clean
+    if repaired < info.damage.to_u64() {
+        let .Some(partial) = craft_damage(mid, info.damage - repaired.to_u32()) else { return }
+        result = partial
+    }
+    let _ = marrow.WorldWrite.set_craft_output(craft_stack(h, 1i64, result), [])
+}
+
+// A tag and a pair of alternative items are distinct ingredient kinds.
+@derive(Copy)
+priv struct CraftIngredient {
+    priv first: u64
+    priv second: u64
+    priv tag: bool
+}
+
+priv fn exact(id: str) -> CraftIngredient {
+    CraftIngredient { first: prim.id_hash_full(id), second: 0u64, tag: false }
+}
+
+priv fn either(a: str, b: str) -> CraftIngredient {
+    CraftIngredient { first: prim.id_hash_full(a), second: prim.id_hash_full(b), tag: false }
+}
+
+priv fn craft_tag(id: str) -> CraftIngredient {
+    CraftIngredient { first: prim.id_hash_full(id), second: 0u64, tag: true }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn accepts(ing: CraftIngredient, h: u64) -> bool needs { marrow.Data } {
+    if h == 0u64 { return false }
+    if ing.tag { return marrow.Data.tag_has(ing.first, resource.key_from_bits(h)) }
+    h == ing.first || h == ing.second
+}
+
+// All four shaped recipes fill a 3x3 grid. Match normal and mirrored layouts.
+@budget(max_heap_allocs: 0)
+priv fn craft_matches(grid: [marrow.StackHandle], needs_grid: [CraftIngredient], shaped: bool) -> bool needs { marrow.Data } {
+    if shaped {
+        if grid.len() != 9u64 || needs_grid.len() != 9u64 { return false }
+        let forward = true
+        let reverse = true
+        let i = 0u64
+        while i < 9u64 {
+            let mirror = (i / 3u64) * 3u64 + 2u64 - i % 3u64
+            forward = forward && accepts(needs_grid[i], grid[i].key.bits)
+            reverse = reverse && accepts(needs_grid[mirror], grid[i].key.bits)
+            if !forward && !reverse { return false }
+            i += 1u64
+        }
+        return true
+    }
+    let used: [bool; 9] = [false; 9]
+    let found = 0u64
+    let i = 0u64
+    while i < grid.len() {
+        let h = grid[i].key.bits
+        if h != 0u64 {
+            let j = 0u64
+            while j < needs_grid.len() && (used[j] || !accepts(needs_grid[j], h)) { j += 1u64 }
+            if j == needs_grid.len() { return false }
+            used[j] = true
+            found += 1u64
+        }
+        i += 1u64
+    }
+    found == needs_grid.len()
+}
+
+priv fn craft_finish(grid: [marrow.StackHandle], ingredients: [CraftIngredient], shaped: bool, output: str, count: i64) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    if !craft_matches(grid, ingredients, shaped) { return }
+    let result = prim.id_hash_full(output)
+    let capacity = star_capacity(result)
+    let stored = 0u64
+    let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+    let i = 0u64
+    while i < grid.len() {
+        let input = grid[i]
+        let h = input.key.bits
+        if catalyst(h) {
+            if input.amount != 1i64 { return }
+            rem[i] = input
+        } else if h == prim.id_hash_full("minecraft:lava_bucket") || h == prim.id_hash_full("minecraft:water_bucket") {
+            rem[i] = craft_stack(prim.id_hash_full("minecraft:bucket"), 1i64, 0u32)
+        }
+        if capacity > 0u64 && h != 0u64 {
+            if input.amount != 1i64 { return }
+            let charge = star_stored(input.aux_val.to_u32())
+            if charge > star_capacity(h) || charge > capacity - stored { return }
+            stored += charge
+        }
+        i += 1u64
+    }
+    let meta = 0u32
+    if stored > 0u64 {
+        let .Some(id) = star_with_stored(0u32, stored) else { return }
+        meta = id
+    }
+    let _ = marrow.WorldWrite.set_craft_output(craft_stack(result, count, meta), rem[0u64..grid.len()])
+}
+
+/// Evaluates catalyst, star and repair recipes against the server's grid.
+pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(input) = marrow.WorldWrite.craft_input() else { return }
+    if input.width == 0u8 || input.width > 3u8 || input.height == 0u8 || input.height > 3u8 { return }
+    let grid = input.slots.view_of()
+    if grid.len() != input.width.to_u64() * input.height.to_u64() { return }
+    let i = 0u64
+    while i < grid.len() {
+        let stack = grid[i]
+        if stack.key.bits == 0u64 {
+            if stack.amount != 0i64 || stack.aux_val != 0u64 { return }
+        } else if stack.amount < 1i64 || stack.amount > 99i64 || stack.aux_val >= 0xFFFF_FFFFu64 {
+            return
+        }
+        i += 1u64
+    }
+    let recipe = input.recipe_hash
+    if recipe == prim.id_hash_full("projecte:covalence_repair") {
+        craft_repair(grid)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:aeternalis_fuel") {
+        let material = exact("projecte:mobius_fuel")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "projecte:aeternalis_fuel", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:alchemical_coal") {
+        let material = exact("minecraft:coal")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "projecte:alchemical_coal", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:arcana_ring") {
+        let h = exact("projecte:harvest_goddess_band")
+        let i = exact("projecte:ignition_ring")
+        let m = exact("projecte:red_matter")
+        let s = exact("projecte:swiftwolf_rending_gale")
+        let z = exact("projecte:zero_ring")
+        craft_finish(grid, [z, i, h, s, m, m, m, m, m], true, "projecte:arcana_ring", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/aeternalis_fuel_to_mobius_fuel") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), exact("projecte:aeternalis_fuel")], false, "projecte:mobius_fuel", 4i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/alchemical_coal_to_coal") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), exact("projecte:alchemical_coal")], false, "minecraft:coal", 4i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/charcoal_to_coal") {
+        let material = exact("minecraft:charcoal")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "minecraft:coal", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/coal_to_charcoal") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), exact("minecraft:coal")], false, "minecraft:charcoal", 4i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/diamond_to_emerald") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), craft_tag("c:gems/diamond"), craft_tag("c:gems/diamond")], false, "minecraft:emerald", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/diamond_to_gold_ingot") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), craft_tag("c:gems/diamond")], false, "minecraft:gold_ingot", 4i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/dirt_to_grass") {
+        craft_finish(grid, [exact("projecte:arcana_ring"), exact("minecraft:dirt")], false, "minecraft:grass_block", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/emerald_to_diamond") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), craft_tag("c:gems/emerald")], false, "minecraft:diamond", 2i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/gold_ingot_to_diamond") {
+        let material = craft_tag("c:ingots/gold")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "minecraft:diamond", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/gold_ingot_to_iron_ingot") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), craft_tag("c:ingots/gold")], false, "minecraft:iron_ingot", 8i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/iron_ingot_to_ender_pearl") {
+        let material = craft_tag("c:ingots/iron")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "minecraft:ender_pearl", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/iron_ingot_to_gold_ingot") {
+        let material = craft_tag("c:ingots/iron")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material, material, material, material, material], false, "minecraft:gold_ingot", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/mobius_fuel_to_alchemical_coal") {
+        craft_finish(grid, [exact("projecte:philosophers_stone"), exact("projecte:mobius_fuel")], false, "projecte:alchemical_coal", 4i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/redstone_to_lava") {
+        craft_finish(grid, [exact("projecte:volcanite_amulet"), exact("minecraft:bucket"), craft_tag("c:dusts/redstone")], false, "minecraft:lava_bucket", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:conversions/water_to_ice") {
+        craft_finish(grid, [either("projecte:arcana_ring", "projecte:zero_ring"), either("minecraft:water_bucket", "projecte:evertide_amulet")], false, "minecraft:ice", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:gem_chestplate") {
+        craft_finish(grid, [exact("projecte:rm_chestplate"), exact("projecte:volcanite_amulet"), exact("projecte:body_stone"), exact("projecte:klein_star_omega")], false, "projecte:gem_chestplate", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:gem_helmet") {
+        craft_finish(grid, [exact("projecte:rm_helmet"), exact("projecte:evertide_amulet"), exact("projecte:soul_stone"), exact("projecte:klein_star_omega")], false, "projecte:gem_helmet", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:interdiction_torch") {
+        let d = craft_tag("c:gems/diamond")
+        let g = craft_tag("c:dusts/glowstone")
+        let p = exact("projecte:philosophers_stone")
+        let r = exact("minecraft:redstone_torch")
+        craft_finish(grid, [r, d, r, d, p, d, g, g, g], true, "projecte:interdiction_torch", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:iron_band") {
+        let i = craft_tag("c:ingots/iron")
+        let l = either("minecraft:lava_bucket", "projecte:volcanite_amulet")
+        craft_finish(grid, [i, i, i, i, l, i, i, i, i], true, "projecte:iron_band", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:klein_star_drei") {
+        craft_finish(grid, [exact("projecte:klein_star_zwei"); 4], false, "projecte:klein_star_drei", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:klein_star_omega") {
+        craft_finish(grid, [exact("projecte:klein_star_sphere"); 4], false, "projecte:klein_star_omega", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:klein_star_sphere") {
+        craft_finish(grid, [exact("projecte:klein_star_vier"); 4], false, "projecte:klein_star_sphere", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:klein_star_vier") {
+        craft_finish(grid, [exact("projecte:klein_star_drei"); 4], false, "projecte:klein_star_vier", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:klein_star_zwei") {
+        craft_finish(grid, [exact("projecte:klein_star_ein"); 4], false, "projecte:klein_star_zwei", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:mobius_fuel") {
+        let material = exact("projecte:alchemical_coal")
+        craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "projecte:mobius_fuel", 1i64)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:transmutation_table") {
+        let o = craft_tag("c:obsidians/normal")
+        let p = exact("projecte:philosophers_stone")
+        let s = craft_tag("c:stones")
+        craft_finish(grid, [o, s, o, s, p, s, o, s, o], true, "projecte:transmutation_table", 1i64)
+        return
+    }
+}

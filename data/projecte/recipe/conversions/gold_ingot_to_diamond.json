@@ -1,15 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "#c:ingots/gold",
-    "#c:ingots/gold",
-    "#c:ingots/gold",
-    "#c:ingots/gold"
-  ],
-  "result": {
-    "count": 1,
-    "id": "minecraft:diamond"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:conversions/gold_ingot_to_diamond"
 }

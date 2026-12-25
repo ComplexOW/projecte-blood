@@ -1,13 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "#c:gems/diamond",
-    "#c:gems/diamond"
-  ],
-  "result": {
-    "count": 1,
-    "id": "minecraft:emerald"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:conversions/diamond_to_emerald"
 }

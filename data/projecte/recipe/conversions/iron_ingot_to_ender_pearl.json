@@ -1,15 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "#c:ingots/iron",
-    "#c:ingots/iron",
-    "#c:ingots/iron",
-    "#c:ingots/iron"
-  ],
-  "result": {
-    "count": 1,
-    "id": "minecraft:ender_pearl"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:conversions/iron_ingot_to_ender_pearl"
 }

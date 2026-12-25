@@ -1,15 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "projecte:alchemical_coal",
-    "projecte:alchemical_coal",
-    "projecte:alchemical_coal",
-    "projecte:alchemical_coal"
-  ],
-  "result": {
-    "count": 1,
-    "id": "projecte:mobius_fuel"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:mobius_fuel"
 }

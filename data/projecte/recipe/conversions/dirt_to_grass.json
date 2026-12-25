@@ -1,12 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:arcana_ring",
-    "minecraft:dirt"
-  ],
-  "result": {
-    "count": 1,
-    "id": "minecraft:grass_block"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:conversions/dirt_to_grass"
 }

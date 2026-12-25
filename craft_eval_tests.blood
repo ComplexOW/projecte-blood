@@ -1,0 +1,88 @@
+namespace projecte_blood
+
+priv fn run_craft(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, path: str, w: u8, h: u8, grid: [marrow.StackHandle]) -> Option<marrow.CraftOutput> {
+    let slots = Vec.new<marrow.StackHandle>()
+    let i = 0u64
+    while i < grid.len() {
+        slots.push(grid[i])
+        i += 1u64
+    }
+    marrow.sim_set_craft_input(sim, .Some(marrow.CraftInput {
+        recipe_hash: pe_hash(path), width: w, height: h, slots: move slots
+    }))
+    provide { marrow.SimHost(sim) } { on_craft_eval() }
+    marrow.sim_take_craft_output(sim)
+}
+
+test "crafting keeps catalyst components and refuses extra or invalid slots" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p = craft_stack(pe_hash("philosophers_stone"), 1i64, 33u32)
+    let c = craft_stack(mc_hash("coal"), 64i64, 0u32)
+    let .Some(out) = run_craft(sim, "conversions/coal_to_charcoal", 2u8, 1u8, [c, p]) else { assert false; return }
+    assert out.result.key.bits == mc_hash("charcoal") && out.result.amount == 4i64
+    assert out.remainders[1u64].aux_val == 33u64 && out.remainders[1u64].key.bits == p.key.bits
+    assert marrow.stack_handle_is_empty(out.remainders[0u64])
+    assert run_craft(sim, "conversions/coal_to_charcoal", 3u8, 1u8, [c, p, c]) is .None
+    assert run_craft(sim, "alchemical_coal", 2u8, 1u8, [c, p]) is .None
+    assert run_craft(sim, "unknown", 2u8, 1u8, [c, p]) is .None
+    let bad = craft_stack(p.key.bits, 2i64, 33u32)
+    assert run_craft(sim, "conversions/coal_to_charcoal", 2u8, 1u8, [c, bad]) is .None
+}
+
+test "table recipe respects tags and returns the same philosopher stone" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p = craft_stack(pe_hash("philosophers_stone"), 1i64, 42u32)
+    let o = craft_stack(mc_hash("obsidian"), 1i64, 0u32)
+    let s = craft_stack(mc_hash("stone"), 1i64, 0u32)
+    marrow.sim_add_tag(sim, prim.id_hash_full("c:obsidians/normal"), o.key)
+    marrow.sim_add_tag(sim, prim.id_hash_full("c:stones"), s.key)
+    let .Some(out) = run_craft(sim, "transmutation_table", 3u8, 3u8, [o,s,o,s,p,s,o,s,o]) else { assert false; return }
+    assert out.result.key.bits == pe_hash("transmutation_table")
+    assert out.remainders[4u64].aux_val == 42u64
+    assert run_craft(sim, "transmutation_table", 3u8, 3u8, [o,s,o,s,s,p,o,s,o]) is .None
+}
+
+test "Klein upgrades conserve charge and refuse overfilled inputs" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let mid = 0u32
+    let invalid = 0u32
+    provide { marrow.SimHost(sim) } {
+        mid = star_with_stored(0u32, 50000u64) ?? 0u32
+        invalid = star_with_stored(0u32, 50001u64) ?? 0u32
+    }
+    assert mid != 0u32 && invalid != 0u32
+    let star = craft_stack(pe_hash("klein_star_ein"), 1i64, mid)
+    let .Some(out) = run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star; 4]) else { assert false; return }
+    assert out.result.key.bits == pe_hash("klein_star_zwei")
+    provide { marrow.SimHost(sim) } { assert star_stored(out.result.aux_val.to_u32()) == 200000u64 }
+    let bad = craft_stack(star.key.bits, 1i64, invalid)
+    assert run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star,star,star,bad]) is .None
+}
+
+test "repair consumes one dust per slot and never repairs two tools" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let mid = 0u32
+    provide { marrow.SimHost(sim) } { mid = craft_damage(0u32, 40u32) ?? 0u32 }
+    assert mid != 0u32
+    let tool = craft_stack(mc_hash("iron_pickaxe"), 1i64, mid)
+    let dust = craft_stack(pe_hash("high_covalence_dust"), 64i64, 0u32)
+    marrow.sim_add_tag(sim, pe_hash("covalence_dust"), dust.key)
+    let info = marrow.item_details_empty()
+    info.damage = 40u32
+    info.max_damage = 250u32
+    info.max_stack = 1u32
+    marrow.sim_set_item_details_for(sim, tool.key.bits, mid, move info)
+    let .Some(out) = run_craft(sim, "covalence_repair", 2u8, 1u8, [tool,dust]) else { assert false; return }
+    assert out.result.key.bits == tool.key.bits && out.result.amount == 1i64
+    let raw: [u8; 4] = [0u8; 4]
+    provide { marrow.SimHost(sim) } {
+        assert marrow.WorldRead.component_read(out.result.aux_val.to_u32(), mc_hash("damage"), mut raw) == 4i64
+    }
+    assert wire.get_u32_le(raw, 0u64) < 40u32
+    assert run_craft(sim, "covalence_repair", 3u8, 1u8, [tool,tool,dust]) is .None
+}
+

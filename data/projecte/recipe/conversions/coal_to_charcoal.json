@@ -1,12 +1,4 @@
 {
-  "type": "minecraft:crafting_shapeless",
-  "category": "misc",
-  "ingredients": [
-    "projecte:philosophers_stone",
-    "minecraft:coal"
-  ],
-  "result": {
-    "count": 4,
-    "id": "minecraft:charcoal"
-  }
+  "type": "marrow:custom_crafting",
+  "id": "projecte:conversions/coal_to_charcoal"
 }
