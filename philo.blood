@@ -91,7 +91,7 @@ priv fn philo_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.W
     let .Some((origin, target)) = philo_rule(name, sneak) else { return false }
     let .Some(result) = philo_result(name, origin, target) else { return false }
     let changed = false
-    let roll = marrow.Core.tick() * 6364136223846793005u64 + 1442695040888963407u64
+    let roll = 0u64
     for x in (ax - rx)..(ax + rx + 1i32) {
         for z in (az - rz)..(az + rz + 1i32) {
             if !marrow.WorldRead.is_loaded(ev.dim, x >> 4i32, z >> 4i32) { continue }
