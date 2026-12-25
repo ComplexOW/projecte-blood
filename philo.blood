@@ -1,0 +1,98 @@
+namespace projecte_blood
+
+// A rule applies to the clicked block type only. Water and lava require the
+// exact source state. Signs need a sign data transfer before they can change.
+priv fn philo_split(name: str) -> (str, str) {
+    let i = try { name.find("[")? } catch { NotFound { .. } => name.len() }
+    (name[0u64..i].clone(), name[i..name.len()].clone())
+}
+
+priv fn philo_rule(name: str, sneak: bool) -> Option<(str, str)> {
+    let (base, _) = philo_split(name)
+    if base.ends_with("_sign") { return .None }
+    for i in 0u64..363u64 {
+        let (origin, normal, alt) = PHILO_RULES[i]
+        if origin == base || origin == name {
+            return .Some((origin.clone(), if sneak { alt.clone() } else { normal.clone() }))
+        }
+    }
+    .None
+}
+
+priv fn philo_name(id: u32) -> str needs { marrow.WorldRead } {
+    let buf = [0u8; 512]
+    let n = marrow.WorldRead.block_state_name(id, mut buf)
+    if n <= 0i64 || n > 512i64 { return "" }
+    std.text.from_utf8_slice(buf[0u64..n.to_u64()]) ?? ""
+}
+
+priv fn philo_result(name: str, origin: str, target: str) -> Option<u32> needs { marrow.WorldRead } {
+    let (base, props) = philo_split(name)
+    if base != origin && name != origin { return .None }
+    if base == "minecraft:grass_block" || base == "minecraft:water" || base == "minecraft:lava" {
+        return marrow.WorldRead.block_state_id(target)
+    }
+    if base == "minecraft:mangrove_propagule" {
+        let stage = if props.contains("stage=1") { 1u8 } else { 0u8 }
+        return marrow.WorldRead.block_state_id("$target[stage=$stage]")
+    }
+    marrow.WorldRead.block_state_id("$target$props")
+}
+
+@budget(max_heap_allocs: 0)
+priv fn philo_area(mode: u8, charge: u8, face: u8, yaw: f32) -> Option<(i32, i32, i32)> {
+    if mode > 2u8 || charge > 4u8 || face > 5u8 || !std.f32.is_finite(yaw) { return .None }
+    let d = charge.to_i32()
+    if mode == 0u8 { return .Some((d, d, d)) }
+    if mode == 1u8 {
+        if face <= 1u8 { return .Some((d, 0i32, d)) }
+        if face <= 3u8 { return .Some((d, d, 0i32)) }
+        return .Some((0i32, d, d))
+    }
+    let rad = yaw.to_f64() * 0.017453292519943295f64
+    if std.f64.abs(std.f64.sin(rad)) > std.f64.abs(std.f64.cos(rad)) { return .Some((d, 0i32, 0i32)) }
+    .Some((0i32, 0i32, d))
+}
+
+priv fn philo_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let p = ev.player_id
+    if p == 0u32 || ev.face > 5u8 || ev.hand > 1u8 || ev.dim != marrow.WorldRead.player_dim(p) { return false }
+    let (alive, creative) = player_can_act(p)
+    if !alive || !marrow.WorldRead.player_may_interact(p, ev.dim, ev.x, ev.y, ev.z) { return false }
+    let slot = if ev.hand == 1u8 { 40u32 } else { marrow.WorldRead.player_selected_slot(p.to_u64()) }
+    if slot > 8u32 && ev.hand == 0u8 { return false }
+    let stack = st_from_handle(marrow.WorldRead.player_slot_get(p, slot.to_u16()))
+    if stack.count != 1i32 || stack.item_hash != pe_hash("philosophers_stone") { return false }
+    let .Some((pos, yaw, _)) = marrow.WorldRead.player_pose(p) else { return false }
+    let eye = marrow.WorldRead.player_eye_height(p) ?? 1.62f32
+    let dx = std.f64.max(0.0f64, std.f64.abs(pos.x - ev.x.to_f64() - 0.5f64) - 0.5f64)
+    let dy = std.f64.max(0.0f64, std.f64.abs(pos.y + eye.to_f64() - ev.y.to_f64() - 0.5f64) - 0.5f64)
+    let dz = std.f64.max(0.0f64, std.f64.abs(pos.z - ev.z.to_f64() - 0.5f64) - 0.5f64)
+    let limit = if creative { 25.0f64 } else { 20.25f64 }
+    if !(dx * dx + dy * dy + dz * dz <= limit) { return false }
+    let .Some((rx, ry, rz)) = philo_area(item_mode(stack.meta_id), item_charge(stack.meta_id), ev.face, yaw) else { return false }
+    let first = marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)
+    let name = philo_name(first)
+    let .Some((origin, target)) = philo_rule(name, (ev.flags & FLAG_SNEAK) != 0u32) else { return false }
+    let .Some(result) = philo_result(name, origin, target) else { return false }
+    let changed = false
+    for x in (ev.x - rx)..(ev.x + rx + 1i32) {
+        for z in (ev.z - rz)..(ev.z + rz + 1i32) {
+            if !marrow.WorldRead.is_loaded(ev.dim, x >> 4i32, z >> 4i32) { continue }
+            for y in (ev.y - ry)..(ev.y + ry + 1i32) {
+                let id = marrow.WorldRead.get_block(ev.dim, x, y, z)
+                if id == 0u32 { continue }
+                let dst = result
+                if id != first {
+                    let .Some(other) = philo_result(philo_name(id), origin, target) else { continue }
+                    dst = other
+                }
+                if dst == 0u32 || !marrow.WorldRead.player_may_interact(p, ev.dim, x, y, z) { continue }
+                marrow.WorldWrite.set_block(ev.dim, x, y, z, dst)
+                changed = true
+            }
+        }
+    }
+    if changed { marrow.WorldWrite.play_sound(pe_hash("transmute"), 0u64, ev.dim, pos, 1.0f32, 1.0f32, 0u16) }
+    changed
+}

@@ -79,8 +79,14 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
 /// Right click with an item in the air.
 pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    if tool_use(ev) { marrow.Core.cancel_event()
-        return }
+    if tool_use(ev) {
+        marrow.Core.cancel_event()
+        return
+    }
+    if ev.item_hash == pe_hash("philosophers_stone") && (ev.flags & OTHER_USES) == 0u32 && philo_use(ev) {
+        marrow.Core.cancel_event()
+        return
+    }
     if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 || ev.face <= 5u8 { return }
     if ev.item_hash != pe_hash("transmutation_tablet") { return }
     let .Some(lease) = claim_server() else { return }

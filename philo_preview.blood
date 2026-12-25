@@ -1,0 +1,44 @@
+namespace projecte_blood
+
+/// Draw the held stone's area in camera-relative coordinates.
+@budget(max_heap_allocs: 0)
+pub fn on_world_render_instanced() needs { marrow.Gpu, marrow.WorldRead } {
+    let p = marrow.LOCAL_PLAYER_ID
+    let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
+    if slot > 8u32 { return }
+    let h = marrow.WorldRead.player_slot_get(p, slot.to_u16())
+    let stone = prim.id_hash_full("projecte:philosophers_stone")
+    if h.key.bits != stone { h = marrow.WorldRead.player_slot_get(p, 40u16) }
+    if h.key.bits != stone || h.amount != 1i64 { return }
+    let .Some(v) = marrow.WorldRead.player_vitals(p) else { return }
+    if v.target_kind != marrow.TARGET_BLOCK || v.health <= 0.0f32 { return }
+    let .Some((_, yaw, _)) = marrow.WorldRead.player_pose(p) else { return }
+    let meta = (h.aux_val & 0xFFFF_FFFFu64).to_u32()
+    let .Some((rx, ry, rz)) = philo_area(item_mode(meta), item_charge(meta), v.target_face, yaw) else { return }
+    let cam = marrow.Gpu.camera_pose()
+    let low = [(v.target_bx.to_f64() - cam.x).to_f32() - rx.to_f32() - 0.003f32,
+               (v.target_by.to_f64() - cam.y).to_f32() - ry.to_f32() - 0.003f32,
+               (v.target_bz.to_f64() - cam.z).to_f32() - rz.to_f32() - 0.003f32]
+    let high = [low[0u64] + 2.0f32 * rx.to_f32() + 1.006f32,
+                low[1u64] + 2.0f32 * ry.to_f32() + 1.006f32,
+                low[2u64] + 2.0f32 * rz.to_f32() + 1.006f32]
+    let edge = marrow.BeamSegment {
+        rel_start: low, rel_end: high, width: 2.0f32, glow_or_dash: 0.0f32,
+        rgba_start: 0xD04444FFu32, rgba_end: 0xD04444FFu32,
+        uv_flags: [marrow.BEAM_PIXEL_WIDTH | marrow.BEAM_NO_DEPTH, 0u16, 0u16, 0u16]
+    }
+    let lines = [edge; 12]
+    for axis in 0u64..3u64 {
+        for i in 0u64..4u64 {
+            let a = (axis + 1u64) % 3u64
+            let b = (axis + 2u64) % 3u64
+            edge.rel_start = low
+            if i >= 2u64 { edge.rel_start[a] = high[a] }
+            if i % 2u64 != 0u64 { edge.rel_start[b] = high[b] }
+            edge.rel_end = edge.rel_start
+            edge.rel_end[axis] = high[axis]
+            lines[axis * 4u64 + i] = edge
+        }
+    }
+    marrow.Gpu.line_draw(lines, false)
+}

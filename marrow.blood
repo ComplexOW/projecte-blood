@@ -19,6 +19,7 @@ Mod {
         .ClientTick,
         .Input,
         .Hud2d,
+        .WorldRenderInstanced,
         .ItemTooltip,
         .PlayerLeave,
         .BlockInteract,

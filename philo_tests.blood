@@ -1,0 +1,60 @@
+namespace projecte_blood
+
+test "all upstream conversions and alternate results resolve without cycling other blocks" {
+    for i in 0u64..363u64 {
+        let (a, b, c) = PHILO_RULES[i]
+        if a.ends_with("_sign") { assert philo_rule(a, false) is .None; continue }
+        let (_, normal) = philo_rule(a, false) ?? ("", "")
+        let (_, alt) = philo_rule(a, true) ?? ("", "")
+        assert normal == b && alt == c
+    }
+    assert philo_rule("minecraft:water[level=1]", false) is .None
+    assert philo_rule("minecraft:diamond_block", false) is .None
+    assert philo_area(3u8, 1u8, 0u8, 0.0f32) is .None
+    assert philo_area(1u8, 5u8, 0u8, 0.0f32) is .None
+    assert philo_area(1u8, 0u8, 6u8, 0.0f32) is .None
+}
+
+test "stone panel protects denied cells and rejects stale hands and remote targets" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 })
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+    marrow.sim_set_chunk_loaded(s, 0i32, 0i32, 0i32, true)
+    marrow.sim_register_block_state(s, 21u32, "minecraft:stone", true, 0u32, 1.0f32, [])
+    marrow.sim_register_block_state(s, 22u32, "minecraft:cobblestone", true, 0u32, 1.0f32, [])
+    marrow.sim_register_block_state(s, 23u32, "minecraft:grass_block[snowy=false]", true, 0u32, 1.0f32, [])
+    marrow.sim_deny_interact(s, 0i32, 3i32, 63i32, 2i32)
+    provide { marrow.SimHost(s) } {
+        let ev = marrow.event_context_empty()
+        ev.player_id = 1u32
+        ev.item_hash = pe_hash("philosophers_stone")
+        ev.x = 2i32
+        ev.y = 63i32
+        ev.z = 2i32
+        ev.face = 1u8
+        marrow.WorldWrite.fill_box(0i32, 1i32, 62i32, 1i32, 3i32, 63i32, 3i32, 21u32)
+        assert !philo_use(ev)
+        let st = st_plain(ev.item_hash, 1i32)
+        st.meta_id = item_with_charge(0u32, 1u8) ?? 0u32
+        st.meta_id = item_with_mode(st.meta_id, 1u8) ?? 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st))
+        assert philo_use(ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 22u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 2i32) == 22u32
+        assert marrow.WorldRead.get_block(0i32, 3i32, 63i32, 2i32) == 21u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 62i32, 2i32) == 21u32
+        ev.flags = 1u32
+        assert philo_use(ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 23u32
+        ev.x = 14i32
+        marrow.WorldWrite.set_block(0i32, 14i32, 63i32, 2i32, 21u32)
+        assert !philo_use(ev)
+        ev.x = 2i32
+        ev.dim = -1i32
+        assert !philo_use(ev)
+    }
+}
