@@ -425,6 +425,15 @@ priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
     let _ = pack.set_item_extras(PE_NS, "zero_ring", zero_ring_ex)
 }
 
+priv fn pe_projectile(mut pack: content.ContentPackBuilder, path: str, item: u64) {
+    let base: content.EntityBaseDef = content.entity_base_none()
+    base.kind = content.ENT_BASE_THROWN_ITEM
+    base.flags = content.ENT_BASE_FLAG_NO_GRAVITY | content.ENT_BASE_FLAG_NO_DISPENSE
+    base.flags = base.flags | content.ENT_BASE_FLAG_FULL_BRIGHT
+    base.default_item_hash = item
+    let _ = pack.set_entity_base(PE_NS, path, base)
+}
+
 priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
     let sound: content.SoundDef = content.SoundDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32, subtitle_off: 0u32, subtitle_len: 0u32,
@@ -450,10 +459,17 @@ priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
     pe_entity(mut pack, "lava_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
     pe_entity(mut pack, "lens_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
     pe_entity(mut pack, "mob_randomizer", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
-    pe_entity(mut pack, "nova_catalyst_primed", 0.98f32, 0.15f32, 10u16, 10u8, content.ENT_FIRE_IMMUNE)
-    pe_entity(mut pack, "nova_cataclysm_primed", 0.98f32, 0.15f32, 10u16, 10u8, content.ENT_FIRE_IMMUNE)
+    pe_entity(mut pack, "nova_primed", 0.98f32, 0.15f32, 10u16, 10u8, content.ENT_FIRE_IMMUNE)
     pe_entity(mut pack, "swrg_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
     pe_entity(mut pack, "water_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+
+    let _ = pack.set_entity_thrown_item(PE_NS, "homing_arrow", mc_hash("arrow"), 0.0f32, 0u64, 0u8, 0.05f32)
+    pe_projectile(mut pack, "fire_projectile", mc_hash("fire_charge"))
+    pe_projectile(mut pack, "lava_projectile", mc_hash("magma_cream"))
+    pe_projectile(mut pack, "lens_projectile", pe_hash("hyperkinetic_lens"))
+    pe_projectile(mut pack, "mob_randomizer", pe_hash("philosophers_stone"))
+    pe_projectile(mut pack, "swrg_projectile", mc_hash("wind_charge"))
+    pe_projectile(mut pack, "water_projectile", mc_hash("heart_of_the_sea"))
 
     pack.add_damage_type(PE_NS, "player_attack", content.DamageTypeDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32, exhaustion: 0.1f32,

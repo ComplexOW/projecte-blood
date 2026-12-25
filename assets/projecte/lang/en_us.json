@@ -701,5 +701,6 @@
   "transmutation.projecte.unlearned.7": "n",
   "transmutation.projecte.unlearned.8": "e",
   "transmutation.projecte.unlearned.9": "d",
-  "key.category.projecte.main": "ProjectE"
+  "key.category.projecte.main": "ProjectE",
+  "entity.projecte.nova_primed": "Primed Nova"
 }

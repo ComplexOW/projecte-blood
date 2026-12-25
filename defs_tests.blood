@@ -216,16 +216,15 @@ test "all 8 sound IDs resolve once in the serialized pack" {
     assert content.sound_at(bytes.view_of(), 8u32) is .None
 }
 
-test "all 9 entity IDs resolve once in the serialized pack" {
+test "all 8 entity IDs resolve once in the serialized pack" {
     let bytes: Vec<u8> = build_content_defs()
-    let paths: [str; 9] = [
+    let paths: [str; 8] = [
         "fire_projectile",
         "homing_arrow",
         "lava_projectile",
         "lens_projectile",
         "mob_randomizer",
-        "nova_catalyst_primed",
-        "nova_cataclysm_primed",
+        "nova_primed",
         "swrg_projectile",
         "water_projectile",
     ]
@@ -240,7 +239,24 @@ test "all 9 entity IDs resolve once in the serialized pack" {
         }
         i += 1u64
     }
-    assert content.entity_at(bytes.view_of(), 9u32) is .None
+    assert content.entity_at(bytes.view_of(), 8u32) is .None
+    let .Ok(view) = content.ContentPackView.open(bytes.view_of()) else { assert false; return }
+    assert view.entity_base_count() == 7u32
+    let idx: u32 = 0u32
+    while idx < 8u32 {
+        let .Some(ent) = content.entity_at(bytes.view_of(), idx) else { assert false; return }
+        if ent.id_hash == pe_hash("nova_primed") {
+            assert view.entity_base(bytes.view_of(), idx) is .None
+        } else {
+            let .Some(base) = view.entity_base(bytes.view_of(), idx) else { assert false; return }
+            assert base.kind == content.ENT_BASE_THROWN_ITEM
+            if ent.id_hash != pe_hash("homing_arrow") {
+                assert (base.flags & content.ENT_BASE_FLAG_NO_GRAVITY) != 0u8
+                assert (base.flags & content.ENT_BASE_FLAG_FULL_BRIGHT) != 0u8
+            }
+        }
+        idx += 1u32
+    }
 }
 
 test "all 1 creative_tab IDs resolve once in the serialized pack" {

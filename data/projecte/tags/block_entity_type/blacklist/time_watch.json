@@ -1,5 +1,8 @@
 {
   "values": [
-    "projecte:dm_pedestal"
+    {
+      "id": "projecte:dm_pedestal",
+      "required": false
+    }
   ]
 }

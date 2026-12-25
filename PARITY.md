@@ -222,10 +222,14 @@ All 15 upstream Ogg files are included. Eight have events. Default volume and pi
 |lava_projectile|0.5 cube|no gravity|done|
 |lens_projectile|0.5 cube|no gravity|done|
 |mob_randomizer|0.5 cube|no gravity|done|
-|nova_catalyst_primed|0.98 cube|gravity|done|
-|nova_cataclysm_primed|0.98 cube|gravity|done|
+|nova_primed|0.98 cube|gravity|done|
 |swrg_projectile|0.5 cube|no gravity|done|
 |water_projectile|0.5 cube|no gravity|done|
+
+Marrow 0.3.7 reuses the same NoopRenderer provider for every plain entity. A second registration crashes client startup.
+Both Nova types share nova_primed. The owner of the fuse must store catalyst or cataclysm in mod state.
+Seven projectiles use the thrown item base. Their default item sprites differ from upstream entity textures.
+Homing logic, exact lighting and Nova variant persistence are todo.
 
 ## Commands and networking
 
