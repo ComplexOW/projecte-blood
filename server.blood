@@ -101,7 +101,10 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             let .Some(si) = session_index(st, player_id) else { return }
             if st.sessions[si].sid == sid { close_menu(mut st, player_id, false) }
         },
-        .Key { id: _i } => {},
+        .Key { id } => {
+            if session_index(st, player_id) is .Some(_) { return }
+            let _ = tool_key(player_id, id)
+        },
     }
 }
 

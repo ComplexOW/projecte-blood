@@ -1,0 +1,60 @@
+namespace projecte_blood
+
+priv fn tool_player(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+}
+
+test "matter charge limits and mode wrap follow the selected server stack" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    provide { marrow.SimHost(s) } {
+        for h in [pe_hash("dm_pick"), pe_hash("rm_pick"), pe_hash("rm_morning_star"), pe_hash("rm_katar"), pe_hash("rm_sword")] {
+            assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(h, 1i32)))
+            assert !tool_key(1u32, 999u16)
+            for _i in 0u8..tool_limit(h) { assert tool_key(1u32, KEY_CHARGE) }
+            assert !tool_key(1u32, KEY_CHARGE)
+            for _i in 0u8..tool_modes(h) { assert tool_key(1u32, KEY_MODE) }
+            let meta = st_from_handle(marrow.WorldRead.player_slot_get(1u32, 0u16)).meta_id
+            assert item_charge(meta) == tool_limit(h) && item_mode(meta) == 0u8
+        }
+        assert !tool_key(2u32, KEY_CHARGE)
+    }
+}
+
+test "charged hoe respects permission, reach and the block above" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    marrow.sim_register_block_state(s, 3u32, "minecraft:farmland", true, 0u32, 0.6f32, [])
+    let dirt = mc_hash("dirt")
+    marrow.sim_set_block_meta(s, 2u32, .Some(marrow.BlockMeta {
+        block_hash: dirt, block_item_hash: dirt, clone_item_hash: dirt, fluid_hash: 0u64,
+        fluid_bucket_hash: 0u64, host_state_id: 2u32, light_emission: 0u8, flags: 0u8
+    }))
+    marrow.sim_set_protected_box(s, 0i32, 1i32, 63i32, 0i32, 1i32, 63i32, 0i32, false)
+    provide { marrow.SimHost(s) } {
+        let ev = marrow.event_context_empty()
+        ev.player_id = 1u32
+        ev.face = 1u8
+        ev.item_hash = pe_hash("rm_hoe")
+        ev.y = 63i32
+        let stack = st_plain(ev.item_hash, 1i32)
+        stack.meta_id = item_with_charge(0u32, 1u8) ?? 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(stack))
+        for x in -1i32..2i32 { marrow.WorldWrite.set_block(0i32, x, 63i32, 0i32, 2u32) }
+        marrow.WorldWrite.set_block(0i32, 0i32, 63i32, 1i32, 2u32)
+        marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 1i32, 2u32)
+        ev.x = 100i32
+        assert !tool_use(ev)
+        ev.x = 0i32
+        assert tool_use(ev)
+        assert marrow.WorldRead.get_block(0i32, -1i32, 63i32, 0i32) == 3u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 0i32) == 2u32
+        assert marrow.WorldRead.get_block(0i32, 0i32, 63i32, 1i32) == 2u32
+    }
+}

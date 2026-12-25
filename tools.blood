@@ -1,0 +1,109 @@
+namespace projecte_blood
+
+@budget(max_heap_allocs: 0)
+priv fn tool_limit(h: u64) -> u8 {
+    if h == prim.id_hash_full("projecte:dm_pick")
+        || h == prim.id_hash_full("projecte:dm_axe")
+        || h == prim.id_hash_full("projecte:dm_shovel")
+        || h == prim.id_hash_full("projecte:dm_hoe")
+        || h == prim.id_hash_full("projecte:dm_hammer")
+        || h == prim.id_hash_full("projecte:dm_shears")
+        || h == prim.id_hash_full("projecte:dm_sword") { return 2u8 }
+    if h == prim.id_hash_full("projecte:rm_pick")
+        || h == prim.id_hash_full("projecte:rm_axe")
+        || h == prim.id_hash_full("projecte:rm_shovel")
+        || h == prim.id_hash_full("projecte:rm_hoe")
+        || h == prim.id_hash_full("projecte:rm_hammer")
+        || h == prim.id_hash_full("projecte:rm_shears")
+        || h == prim.id_hash_full("projecte:rm_sword") { return 3u8 }
+    if h == prim.id_hash_full("projecte:rm_katar") || h == prim.id_hash_full("projecte:rm_morning_star") { return 4u8 }
+    0u8
+}
+
+priv fn tool_modes(h: u64) -> u8 {
+    if h == pe_hash("dm_pick") || h == pe_hash("rm_pick") || h == pe_hash("rm_morning_star") { return 4u8 }
+    if h == pe_hash("rm_katar") || h == pe_hash("rm_sword") { return 2u8 }
+    0u8
+}
+
+priv fn tool_key(player: u32, key: u16) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (ok, _) = player_can_act(player)
+    if !ok { return false }
+    let slot = marrow.WorldRead.player_selected_slot(player.to_u64())
+    if slot > 8u32 { return false }
+    let stack = st_from_handle(marrow.WorldRead.player_slot_get(player, slot.to_u16()))
+    let limit = tool_limit(stack.item_hash)
+    if stack.count != 1i32 || limit == 0u8 { return false }
+    let charge = item_charge(stack.meta_id)
+    if charge > limit { return false }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return false }
+    let down = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
+    if key == KEY_CHARGE {
+        if (down && charge == 0u8) || (!down && charge == limit) { return false }
+        let .Some(id) = item_with_charge(stack.meta_id, if down { charge - 1u8 } else { charge + 1u8 }) else { return false }
+        stack.meta_id = id
+    } else if key == KEY_MODE {
+        let modes = tool_modes(stack.item_hash)
+        let mode = item_mode(stack.meta_id)
+        if mode >= modes { return false }
+        let .Some(id) = item_with_mode(stack.meta_id, (mode + 1u8) % modes) else { return false }
+        stack.meta_id = id
+    } else { return false }
+    if !marrow.WorldWrite.set_player_slot(player, slot.to_u16(), st_to_handle(stack)) { return false }
+    if key == KEY_CHARGE {
+        let sound = if down { pe_hash("uncharge") } else { pe_hash("charge") }
+        marrow.WorldWrite.play_sound(sound, 0u64, marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player), 1.0f32, 0.5f32 + 0.5f32 * charge.to_f32() / limit.to_f32(), 0u16)
+    }
+    true
+}
+
+priv fn tool_soil(dim: i32, x: i32, y: i32, z: i32, hoe: bool) -> Option<u32> needs { marrow.WorldRead } {
+    if marrow.WorldRead.get_block(dim, x, y + 1i32, z) != 0u32 { return .None }
+    let h = marrow.WorldRead.block_to_item(marrow.WorldRead.get_block(dim, x, y, z))
+    if hoe {
+        if h == mc_hash("coarse_dirt") { return marrow.WorldRead.block_state_id("minecraft:dirt") }
+        if h == mc_hash("grass_block") || h == mc_hash("dirt") || h == mc_hash("dirt_path") {
+            return marrow.WorldRead.block_state_id("minecraft:farmland")
+        }
+    } else if h == mc_hash("grass_block") || h == mc_hash("dirt") || h == mc_hash("coarse_dirt")
+        || h == mc_hash("podzol") || h == mc_hash("mycelium") || h == mc_hash("rooted_dirt") {
+        return marrow.WorldRead.block_state_id("minecraft:dirt_path")
+    }
+    .None
+}
+
+priv fn tool_use(ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let h = ev.item_hash
+    let limit = tool_limit(h)
+    if limit == 0u8 || ev.player_id == 0u32 || ev.face > 5u8 || (ev.flags & 0x3FA2u32) != 0u32 { return false }
+    let p = ev.player_id
+    let (ok, _) = player_can_act(p)
+    if !ok || marrow.WorldRead.player_dim(p) != ev.dim { return false }
+    let pos = marrow.WorldRead.player_pos(p)
+    if !storage.is_within_reach(pos.x, pos.y, pos.z, ev.x, ev.y, ev.z) || !marrow.WorldRead.player_may_interact(p, ev.dim, ev.x, ev.y, ev.z) { return false }
+    let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
+    if slot > 8u32 { return false }
+    let stack = st_from_handle(marrow.WorldRead.player_slot_get(p, slot.to_u16()))
+    if stack.count != 1i32 || stack.item_hash != h { return false }
+    let charge = item_charge(stack.meta_id)
+    if charge > limit { return false }
+    let hoe = h == pe_hash("dm_hoe") || h == pe_hash("rm_hoe") || h == pe_hash("rm_katar")
+    let shovel = h == pe_hash("dm_shovel") || h == pe_hash("rm_shovel") || h == pe_hash("rm_morning_star")
+    if ev.face == 0u8 || (!hoe && !shovel) { return false }
+    let .Some(dest) = tool_soil(ev.dim, ev.x, ev.y, ev.z, hoe) else { return false }
+    if dest == 0u32 || !marrow.WorldWrite.set_block_flags(ev.dim, ev.x, ev.y, ev.z, dest, 3u32) { return false }
+    let radius = charge.to_i32()
+    for dx in -radius..(radius + 1i32) {
+        for dz in -radius..(radius + 1i32) {
+            let x = ev.x + dx
+            let z = ev.z + dz
+            if !marrow.WorldRead.player_may_interact(p, ev.dim, x, ev.y, z) { continue }
+            if (tool_soil(ev.dim, x, ev.y, z, hoe) ?? 0u32) == dest {
+                let _ = marrow.WorldWrite.set_block_flags(ev.dim, x, ev.y, z, dest, 3u32)
+            }
+        }
+    }
+    let sound = if hoe { mc_hash("item.hoe.till") } else { mc_hash("item.shovel.flatten") }
+    marrow.WorldWrite.play_sound(sound, 0u64, ev.dim, marrow.Vec3d { x: ev.x.to_f64() + 0.5f64, y: ev.y.to_f64(), z: ev.z.to_f64() + 0.5f64 }, 1.0f32, 1.0f32, 0u16)
+    true
+}
