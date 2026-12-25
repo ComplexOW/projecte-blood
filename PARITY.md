@@ -193,7 +193,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|blocked|
 |Eternal Density: filter, whitelist and blacklist, five targets, switch, drops and tooltip|done|
 |Mercurial Eye target and Klein slot|todo|
-|Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|
+|Pedestal actions, dispenser and hopper paths, comparator updates, drops and persistence|todo|
 |Matter tools: charge speed, modes, area mining, tree felling, vein mining, tilling, flattening, stripping and area attack|done|
 |Dark matter, red matter and gem armor: damage reduction, set behavior and gem abilities|done, gaps below|
 |Nova catalyst and cataclysm: ignition by hand, power, dispenser and fire charge, chaining and explosion|done, gaps below|
@@ -340,7 +340,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Surface|Status|
 |---|---|
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
-|Active and mode predicates, tints, item bars, particles, projectile and pedestal renderers, primed Nova fuse and physics|todo|
+|Active and mode predicates, tints, other item bars, particles, projectile and pedestal renderers|todo|
 |Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids are not drawn yet. Instanced meshes may be able to draw them|todo|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
