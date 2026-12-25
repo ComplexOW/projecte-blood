@@ -50,7 +50,7 @@ test "flint lights a nova block once and only within reach" {
         assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 2i64
         let lit = sim_lit(s)
         assert lit.len() == 1u64
-        assert lit[0u64].contains("fuse:20s") && lit[0u64].contains("explosion_power:16.0f") && lit[0u64].contains("projecte:nova_catalyst")
+        assert lit[0u64].contains("fuse:20s") && lit[0u64].contains("explosion_power:16.0f") && lit[0u64].contains("block_state:{id:\"projecte:nova_catalyst\"}")
         ev.item_hash = mc_hash("stick")
         assert !nova_interact(ev)
     }

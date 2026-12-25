@@ -9,6 +9,11 @@ test "item components merge independently and reject invalid metadata" {
         let c = item_with_active(b, true) ?? 0u32
         let d = item_with_emc(c, 300u64) ?? 0u32
         assert item_charge(d) == 3u8 && item_mode(d) == 2u8 && item_active(d) && item_emc(d) == 300u64
+        let raw: [u8; 4] = [0u8; 4]
+        // The item bar only reads numbers of four or eight bytes.
+        assert marrow.WorldRead.component_read(d, prim.id_hash_full("projecte:charge"), mut raw) == 4i64
+        let odd = item_patch_bytes(0u32, "projecte:charge", [1u8, 1u8, 0u8, 0u8]) ?? 0u32
+        assert item_charge(odd) == 255u8
         assert !item_active(b) && item_mode(a) == 0u8
         assert item_with_mode(marrow.META_ID_INVALID, 2u8) is .None
     }

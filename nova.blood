@@ -29,7 +29,7 @@ pub fn nova_spawn(h: u64, dim: i32, x: i32, y: i32, z: i32, player: u32, fuse: i
     let name = if power == 16i32 { "nova_catalyst" } else { "nova_cataclysm" }
     let at = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64(), z: z.to_f64() + 0.5f64 }
     let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, prim.id_hash_full("minecraft:tnt"),
-        "{fuse:${fuse}s,explosion_power:$power.0f,block_state:{Name:\"projecte:$name\"}${nova_owner(player)}}")
+        "{fuse:${fuse}s,explosion_power:$power.0f,block_state:{id:\"projecte:$name\"}${nova_owner(player)}}")
     !ai.EntityId.is_null(id)
 }
 

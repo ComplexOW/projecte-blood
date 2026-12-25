@@ -349,7 +349,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Matter shears on entities: area shearing, double drops and cloning|blocked:no API shears an entity or reads its shear state|
 |Gem boots air control, gem helmet and chestplate walking on water and lava|blocked:no client movement or fluid collision hook|
 |Gem helmet air refill under water|blocked:no API sets a player's air|
-|Nova lit by fire spread|blocked:ContentPackBuilder has no flammability and no burn event|
+|Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|
 |Nova drops gathered at one place|blocked:no hook owns the explosion's drop list|
 |Morning star charge speed on blocks where its base speed is 1|blocked:mining efficiency only applies above base speed 1|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|

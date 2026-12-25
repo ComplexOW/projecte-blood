@@ -26,9 +26,11 @@ priv fn item_byte(meta: u32, key: u64) -> u8 needs { marrow.WorldRead } {
     0u8
 }
 
-priv fn item_patch(meta: u32, key: str, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn item_patch(meta: u32, key: str, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch_bytes(meta, key, [value]) }
+
+priv fn item_patch_bytes(meta: u32, key: str, value: [u8]) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
     let overlay = component.ComponentPatch.new()
-    overlay.set_key(key, [value])
+    overlay.set_key(key, value)
     let .Some(raw) = component.encode_patch_checked(overlay) else { return .None }
     let id = marrow.WorldWrite.component_merge(meta, raw.view_of())
     if id == 0u32 || id == marrow.META_ID_INVALID { return .None }
@@ -36,15 +38,23 @@ priv fn item_patch(meta: u32, key: str, value: u8) -> Option<u32> needs { marrow
 }
 
 /// Read the raw charge. Check against the specific item's maximum before use.
-pub fn item_charge(meta: u32) -> u8 needs { marrow.WorldRead } { item_byte(meta, prim.id_hash_full("projecte:charge")) }
+pub fn item_charge(meta: u32) -> u8 needs { marrow.WorldRead } {
+    if meta == 0u32 { return 0u8 }
+    let buf: [u8; 4] = [0u8; 4]
+    let n = marrow.WorldRead.component_read(meta, prim.id_hash_full("projecte:charge"), mut buf)
+    if n != 4i64 { return 0u8 }
+    // A value that does not fit is above every limit, so callers refuse it.
+    if buf[1u64] != 0u8 || buf[2u64] != 0u8 || buf[3u64] != 0u8 { return 255u8 }
+    buf[0u64]
+}
 /// Read the mode ordinal.
 pub fn item_mode(meta: u32) -> u8 needs { marrow.WorldRead } { item_byte(meta, prim.id_hash_full("projecte:mode")) }
 /// Read the active flag.
 pub fn item_active(meta: u32) -> bool needs { marrow.WorldRead } { item_byte(meta, prim.id_hash_full("projecte:active")) == 1u8 }
 /// Read held EMC using the same component as Klein stars.
 pub fn item_emc(meta: u32) -> u64 needs { marrow.WorldRead } { star_stored(meta) }
-/// Replace only the charge.
-pub fn item_with_charge(meta: u32, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch(meta, "projecte:charge", value) }
+/// Replace only the charge. It takes four bytes because the item bar cannot read a single byte.
+pub fn item_with_charge(meta: u32, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch_bytes(meta, "projecte:charge", [value, 0u8, 0u8, 0u8]) }
 /// Replace only the mode.
 pub fn item_with_mode(meta: u32, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch(meta, "projecte:mode", value) }
 /// Replace only the active flag.
