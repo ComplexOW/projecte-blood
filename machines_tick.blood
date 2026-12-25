@@ -93,6 +93,7 @@ priv fn machine_step(mut st: ServerState, i: u64) needs { marrow.Core, marrow.Da
     if machine_is_collector(k) { changed = collector_tick(mut st, i) }
     if machine_is_relay(k) { changed = relay_tick(mut st, i) }
     if machine_is_furnace(k) { changed = furnace_tick(mut st, i) }
+    if k == M_PEDESTAL { changed = pedestal_tick(mut st, i) }
     if changed { machine_changed(mut st) }
 }
 
@@ -101,7 +102,7 @@ pub fn machine_bonus(mut st: ServerState, dim: i32, lo: marrow.Vec3d, hi: marrow
     for i in 0u64..st.machines.list.len() {
         let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
         if d != dim || x < block_of(lo.x) || y < block_of(lo.y) || z < block_of(lo.z) || x > block_of(hi.x) || y > block_of(hi.y) || z > block_of(hi.z) { continue }
-        if !machine_live(st.machines.list[i]) { continue }
+        if st.machines.list[i].kind == M_PEDESTAL || !machine_live(st.machines.list[i]) { continue }
         for _t in 0u32..ticks { machine_step(mut st, i) }
     }
 }
@@ -118,7 +119,7 @@ pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marr
         }
         if machine_live(st.machines.list[i]) {
             machine_step(mut st, i)
-            let level: u8 = machine_signal(st.machines.list[i], st.emc)
+            let level: u8 = if st.machines.list[i].kind == M_PEDESTAL { pedestal_signal(st.rings, st.machines.list[i]) } else { machine_signal(st.machines.list[i], st.emc) }
             if level != st.machines.list[i].signal {
                 let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
                 marrow.WorldWrite.comparator_set(d, x, y, z, level)

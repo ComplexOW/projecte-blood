@@ -209,7 +209,7 @@ priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Wo
     if chest {
         let _ = marrow.WorldWrite.player_clear_fire(player)
         if r.feed_wait == 0u8 && v.food < 20u32 {
-            if marrow.player_add_food(player, 2i32, 10.0f32) { r.feed_wait = 20u8 }
+            if marrow.player_add_food(player, 2i32, 40.0f32) { r.feed_wait = 20u8 }
         }
     }
     if chest != r.warm || (chest && again) {

@@ -37,7 +37,7 @@ pub fn machine_port(mut m: Machine, emc: EmcTable, smelt: SmeltTable, req: marro
     let star_in: bool = true
     if insert {
         let lock: u64 = if machine_ghost(m.kind) { m.slots[0u64].item_hash } else { 0u64 }
-        any_in = m.kind == M_CHEST || machine_accept(m.kind, .Input, lock, emc, smelt, item)
+        any_in = m.kind == M_CHEST || m.kind == M_PEDESTAL || machine_accept(m.kind, .Input, lock, emc, smelt, item)
         star_in = machine_accept(m.kind, .Star, lock, emc, smelt, item)
         // Components that cannot be read back could not be saved.
         if !(any_in || star_in) || meta_bytes(item.meta_id).is_none() { return 0i64 }

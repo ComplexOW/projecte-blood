@@ -29,6 +29,7 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     machine_load(mut s[0u64])
     s[0u64].shots.clear()
     s[0u64].rings = rings_new()
+    s[0u64].stands.clear()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
     s[0u64].gear = gear_new()
@@ -93,6 +94,12 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
     if k != 0u8 {
+        if k == M_PEDESTAL {
+            if !machine_ensure(mut s[0u64], ev, k) { return }
+            if machine_find(s[0u64].machines, block_at(ev.dim, ev.x, ev.y, ev.z)) is .Some(i) { pedestal_use(mut s[0u64], i, ev) }
+            marrow.Core.cancel_event()
+            return
+        }
         if machine_ensure(mut s[0u64], ev, k) && open_menu(mut s[0u64], ev.player_id, KIND_MACHINE, k, ev.block_hash, ev.dim, ev.x, ev.y, ev.z) { marrow.Core.cancel_event() }
         return
     }
@@ -179,6 +186,7 @@ pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Wo
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     let meta: u32 = if ctx.meta_id == marrow.META_ID_INVALID { 0u32 } else { ctx.meta_id }
     for line in emc_lines(c[0u64], ctx.item_hash, meta, ctx.count) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
+    for line in pedestal_lines(ctx.item_hash) { let _ = marrow.Ui.tooltip_add_line(line, WHITE_TEXT, 0u8) }
 }
 
 priv const WHITE_TEXT: u32 = 0xFFFF_FFFFu32

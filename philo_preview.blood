@@ -1,7 +1,8 @@
 namespace projecte_blood
 
-/// Draw the held stone's area in camera-relative coordinates.
-pub fn on_world_render_instanced() needs { marrow.Gpu, marrow.WorldRead } {
+/// Draws pedestal items and the held stone's area in camera-relative coordinates.
+pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
+    pedestal_draw()
     let p = marrow.LOCAL_PLAYER_ID
     let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
     if slot > 8u32 { return }

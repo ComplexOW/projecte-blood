@@ -308,7 +308,7 @@ priv fn stone_tick(mut st: ServerState, mut h: Held, k: u8, b: Bearer) needs { m
         return
     }
     let gi = gear_index(mut st.gear, h.player)
-    if k != R_SOUL && st.gear.recs[gi].feed_wait == 0u8 && b.vit.food < 20u32 && marrow.player_add_food(h.player, 2i32, 10.0f32) {
+    if k != R_SOUL && st.gear.recs[gi].feed_wait == 0u8 && b.vit.food < 20u32 && marrow.player_add_food(h.player, 2i32, 40.0f32) {
         st.gear.recs[gi].feed_wait = 20u8
         let _ = held_pay(st.emc, mut h, 64u64, true)
         sound_at(h.player, pe_hash("heal"), 1.0f32, 1.0f32)

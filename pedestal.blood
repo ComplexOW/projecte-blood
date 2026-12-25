@@ -1,0 +1,429 @@
+namespace projecte_blood
+
+/// Dark Matter Pedestal: a machine with one slot. `burn` holds the ticks until the next effect, whether it is active,
+/// whether it had redstone power, and the ticks until the next particles.
+pub const M_PEDESTAL: u8 = 12u8
+priv const SPARK_TICKS: u32 = 10u32
+priv const WATCH_TICKS: u32 = 18u32
+/// Blocks from a player within which pedestal items are sent.
+pub const STAND_RANGE: i32 = 64i32
+/// Most pedestals one client shows.
+pub const STAND_MAX: u64 = 512u64
+
+/// A pedestal item as the client draws it.
+@derive(Copy, Eq)
+pub struct Stand {
+    /// Block X.
+    pub x: i32
+    /// Block Y.
+    pub y: i32
+    /// Block Z.
+    pub z: i32
+    /// Item ID hash.
+    pub item: u64
+    /// Hash of the component bytes, zero for a plain item.
+    pub meta: u64
+}
+
+/// What a player was last told about pedestals.
+pub struct StandView {
+    /// Player entity ID.
+    pub player: u32
+    /// Hash of the last packet.
+    pub digest: u64
+    /// Component hashes already sent.
+    pub metas: Vec<u64>
+}
+
+/// Whether an item does something on a pedestal.
+pub fn pedestal_effect(r: RingState, item: u64) -> bool {
+    let k = ring_kind(r, item)
+    k != 0u8 && k != R_GEM && k != R_ARCANA
+}
+
+/// Ticks between two effects, or zero for effects that run every tick.
+pub fn pedestal_wait(k: u8) -> u32 {
+    if k == R_ARCHANGEL || k == R_IGNITION || k == R_ZERO { return 40u32 }
+    if k == R_HARVEST || k == R_BODY || k == R_SOUL { return 10u32 }
+    if k == R_LIFE { return 5u32 }
+    if k == R_TALISMAN { return 20u32 }
+    if k == R_SWRG { return 70u32 }
+    0u32
+}
+
+/// Comparator level: 0 empty, 5 without an effect, 10 resting, 15 active.
+pub fn pedestal_signal(r: RingState, m: Machine) -> u8 {
+    let item = m.slots[0u64]
+    if st_is_empty(item) { return 0u8 }
+    if !pedestal_effect(r, item.item_hash) { return 5u8 }
+    if m.burn[1u64] != 0u32 { 15u8 } else { 10u8 }
+}
+
+/// Whether a neighbor powers a block.
+pub fn pedestal_powered(p: BlockAt) -> bool needs { marrow.WorldRead } {
+    for side in 0u8..6u8 {
+        let q = neighbor(p, side)
+        let (weak, _) = marrow.WorldRead.redstone_signal(q.dim, q.x, q.y, q.z, side ^ 1u8)
+        if weak > 0u8 { return true }
+    }
+    false
+}
+
+/// Turns a pedestal on or off, with its sound and smoke.
+pub fn pedestal_set(mut st: ServerState, i: u64, on: bool) needs { marrow.Core, marrow.WorldWrite, marrow.Save } {
+    if (st.machines.list[i].burn[1u64] != 0u32) == on { return }
+    st.machines.list[i].burn[1u64] = if on { 1u32 } else { 0u32 }
+    let p = st.machines.list[i].pos
+    let at = center_of(p.x, p.y, p.z)
+    marrow.WorldWrite.play_sound(if on { pe_hash("charge") } else { pe_hash("uncharge") }, 0u64, p.dim, at, 1.0f32, 1.0f32, 0u16)
+    at.y += 0.5f64
+    let spread = marrow.Vec3d { x: 0.13f64, y: 0.13f64, z: 0.13f64 }
+    let n = 10u32 + rnd_below(mut st.rng, 16u64).to_u32()
+    let _ = marrow.WorldWrite.spawn_particle(p.dim, if on { mc_hash("witch") } else { mc_hash("smoke") }, at, spread, 0.0f32, n, 0u64, 0u32)
+    machine_changed(mut st)
+}
+
+/// Throws the item off a pedestal. `false` when there is none or the host refuses.
+pub fn pedestal_drop(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let item = st.machines.list[i].slots[0u64]
+    if st_is_empty(item) { return false }
+    let p = st.machines.list[i].pos
+    let at = center_of(p.x, p.y, p.z)
+    at.y += 0.3f64
+    if !marrow.WorldWrite.drop_item_ex(p.dim, at, marrow.Vec3d { x: 0.0f64, y: 0.2f64, z: 0.0f64 }, st_to_handle(item), 0i32) { return false }
+    st.machines.list[i].slots[0u64] = st_empty()
+    machine_changed(mut st)
+    true
+}
+
+/// Right click: an empty hand switches the item, anything else goes on an empty pedestal.
+pub fn pedestal_use(mut st: ServerState, i: u64, ev: marrow.EventContext) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let item = st.machines.list[i].slots[0u64]
+    if ev.item_hash == 0u64 {
+        if pedestal_effect(st.rings, item.item_hash) {
+            let on = st.machines.list[i].burn[1u64] != 0u32
+            pedestal_set(mut st, i, !on)
+        }
+        return
+    }
+    if !st_is_empty(item) { return }
+    let slot = marrow.WorldRead.player_selected_slot(ev.player_id.to_u64())
+    if slot > 8u32 { return }
+    let held = st_from_handle(marrow.WorldRead.player_slot_get(ev.player_id, slot.to_u16()))
+    // Components that cannot be read back could not be saved.
+    if st_is_empty(held) || held.item_hash != ev.item_hash || held.meta_id == marrow.META_ID_INVALID || meta_bytes(held.meta_id).is_none() { return }
+    let one = st_with_count(held, 1i32)
+    st_pin(one)
+    if !marrow.WorldWrite.set_player_slot(ev.player_id, slot.to_u16(), st_to_handle(st_with_count(held, held.count - 1i32))) { return }
+    st.machines.list[i].slots[0u64] = one
+    machine_changed(mut st)
+}
+
+/// Left click throws the item off. Creative players do that by breaking the block.
+pub fn on_block_attack() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let ev = marrow.Core.event_context()
+    if ev.player_id == 0u32 || machine_kind(ev.block_hash) != M_PEDESTAL { return }
+    let (ok, creative) = player_can_act(ev.player_id)
+    if !ok || creative || !marrow.WorldRead.player_may_interact(ev.player_id, ev.dim, ev.x, ev.y, ev.z) { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if machine_find(s[0u64].machines, block_at(ev.dim, ev.x, ev.y, ev.z)) is .Some(i) { let _ = pedestal_drop(mut s[0u64], i) }
+}
+
+priv fn pedestal_particles(mut st: ServerState, p: BlockAt) needs { marrow.Core, marrow.WorldWrite } {
+    let none = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }
+    let steps = [0.2f64, 0.5f64, 0.8f64]
+    for a in steps {
+        for b in steps {
+            if a == 0.5f64 && b == 0.5f64 { continue }
+            let at = marrow.Vec3d { x: p.x.to_f64() + a, y: p.y.to_f64() + 0.3f64, z: p.z.to_f64() + b }
+            let _ = marrow.WorldWrite.spawn_particle(p.dim, mc_hash("flame"), at, none, 0.0f32, 1u32, 0u64, 0u32)
+        }
+    }
+    for _i in 0u32..3u32 {
+        let sx = if rnd_below(mut st.rng, 2u64) == 0u64 { -1.0f64 } else { 1.0f64 }
+        let sz = if rnd_below(mut st.rng, 2u64) == 0u64 { -1.0f64 } else { 1.0f64 }
+        let at = marrow.Vec3d { x: p.x.to_f64() + 0.5f64 + sx * 0.25f64, y: p.y.to_f64() + rnd_unit(mut st.rng), z: p.z.to_f64() + 0.5f64 + sz * 0.25f64 }
+        let vel = marrow.Vec3d { x: sx * rnd_unit(mut st.rng), y: (rnd_unit(mut st.rng) - 0.5f64) * 0.125f64, z: sz * rnd_unit(mut st.rng) }
+        // A count of zero sends one particle with this velocity.
+        let _ = marrow.WorldWrite.spawn_particle(p.dim, mc_hash("portal"), at, vel, 1.0f32, 0u32, 0u64, 0u32)
+    }
+}
+
+/// One tick of a pedestal. Returns whether it must be saved.
+pub fn pedestal_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let p = st.machines.list[i].pos
+    let works = pedestal_effect(st.rings, st.machines.list[i].slots[0u64].item_hash)
+    let powered = pedestal_powered(p)
+    let changed = false
+    if powered != (st.machines.list[i].burn[2u64] != 0u32) {
+        st.machines.list[i].burn[2u64] = if powered { 1u32 } else { 0u32 }
+        changed = true
+        if powered && works {
+            let on = st.machines.list[i].burn[1u64] != 0u32
+            pedestal_set(mut st, i, !on)
+        }
+    }
+    if st.machines.list[i].burn[1u64] == 0u32 { return changed }
+    if !works {
+        pedestal_set(mut st, i, false)
+        return true
+    }
+    if st.machines.list[i].burn[3u64] == 0u32 {
+        pedestal_particles(mut st, p)
+        st.machines.list[i].burn[3u64] = SPARK_TICKS
+    } else { st.machines.list[i].burn[3u64] -= 1u32 }
+    let k = ring_kind(st.rings, st.machines.list[i].slots[0u64].item_hash)
+    if st.machines.list[i].burn[0u64] > 0u32 {
+        st.machines.list[i].burn[0u64] -= 1u32
+        return changed
+    }
+    st.machines.list[i].burn[0u64] = pedestal_wait(k)
+    let lo = marrow.Vec3d { x: (p.x - 4i32).to_f64(), y: (p.y - 4i32).to_f64(), z: (p.z - 4i32).to_f64() }
+    let hi = marrow.Vec3d { x: (p.x + 5i32).to_f64(), y: (p.y + 5i32).to_f64(), z: (p.z + 5i32).to_f64() }
+    if k == R_HOLE || k == R_VOID || k == R_MIND { return pedestal_pull(mut st, i, k, lo, hi) || changed }
+    if k == R_BODY || k == R_SOUL || k == R_LIFE || k == R_TALISMAN {
+        for player in players_in(p.dim, lo, hi) { pedestal_help(player, k) }
+    } else if k == R_HARVEST {
+        grow_box(mut st.rng, 0u32, p.dim, lo, hi, true)
+    } else if k == R_ZERO {
+        let _ = freeze_box(mut st.rng, 0u32, p.dim, lo, hi, false)
+        for pair in near_entities(p.dim, lo, hi) {
+            let (id, e) = pair
+            if (e.flags & marrow.ENTITY_FLAG_ON_FIRE) != 0u32 { let _ = marrow.WorldWrite.entity_set_fire(id, 0i32) }
+        }
+    } else if k == R_WATCH {
+        machine_bonus(mut st, p.dim, lo, hi, WATCH_TICKS)
+        slow_mobs(p.dim, lo, hi, 0.1f64)
+    } else if k == R_ARCHANGEL || k == R_IGNITION || k == R_SWRG { pedestal_strike(mut st, p, k, lo, hi) }
+    // Evertide and volcanite change the weather upstream. Marrow keeps that behind the Host capability.
+    changed
+}
+
+priv fn pedestal_strike(mut st: ServerState, p: BlockAt, k: u8, lo: marrow.Vec3d, hi: marrow.Vec3d) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    for pair in near_entities(p.dim, lo, hi) {
+        let (id, e) = pair
+        if (e.flags & marrow.ENTITY_FLAG_MOB) == 0u32 || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        if k == R_ARCHANGEL {
+            let at = center_of(p.x, p.y, p.z)
+            at.y += 2.0f64
+            for _i in 0u32..3u32 {
+                if !shot_spawn(mut st, 0u32, p.dim, at, marrow.Vec3d { x: 0.0f64, y: 1.0f64, z: 0.0f64 }, SHOT_ARROW, 0u8) { return }
+                let pitch = (1.0f64 / (rnd_unit(mut st.rng) * 0.4f64 + 1.2f64) + 0.5f64).to_f32()
+                marrow.WorldWrite.play_sound(mc_hash("entity.arrow.shoot"), 0u64, p.dim, at, 1.0f32, pitch, 0u16)
+            }
+            return
+        }
+        if k == R_IGNITION {
+            let _ = marrow.WorldWrite.apply_damage(id, mc_hash("in_fire"), 3.0f32, ai.EntityId.null())
+            let _ = marrow.WorldWrite.entity_set_fire(id, 160i32)
+            continue
+        }
+        if marrow.WorldRead.entity_details(id) is .Some(d) {
+            if (d.flags & marrow.ED_FLAG_TAMED) != 0u32 { continue }
+        }
+        let _ = lightning(p.dim, e.pos)
+    }
+}
+
+/// Living players in a box, without spectators.
+pub fn players_in(dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d) -> Vec<u32> needs { marrow.WorldRead } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n = marrow.WorldRead.player_list(mut ids).to_u64()
+    let out = Vec.new<u32>()
+    for i in 0u64..(if n < 256u64 { n } else { 256u64 }) {
+        let id = ids[i]
+        let (ok, _) = player_can_act(id)
+        if !ok || marrow.WorldRead.player_dim(id) != dim { continue }
+        let at = marrow.WorldRead.player_pos(id)
+        if at.x + 0.3f64 > lo.x && at.x - 0.3f64 < hi.x && at.y + 1.8f64 > lo.y && at.y < hi.y && at.z + 0.3f64 > lo.z && at.z - 0.3f64 < hi.z { out.push(id) }
+    }
+    out
+}
+
+priv fn pedestal_help(player: u32, k: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if k == R_TALISMAN {
+        let _ = repair_items(player)
+        return
+    }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    if k != R_BODY && v.health < v.max_health && marrow.WorldWrite.player_heal(player, 1.0f32) { sound_at(player, pe_hash("heal"), 1.0f32, 1.0f32) }
+    if k != R_SOUL && v.food < 20u32 && marrow.player_add_food(player, 1i32, 2.0f32) { sound_at(player, pe_hash("heal"), 1.0f32, 1.0f32) }
+}
+
+// Pulls items or experience to the pedestal and takes what arrives.
+priv fn pedestal_pull(mut st: ServerState, i: u64, k: u8, lo: marrow.Vec3d, hi: marrow.Vec3d) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let p = st.machines.list[i].pos
+    let to = center_of(p.x, p.y, p.z)
+    let kind = if k == R_MIND { mc_hash("experience_orb") } else { mc_hash("item") }
+    let changed = false
+    for pair in near_entities(p.dim, lo, hi) {
+        let (id, e) = pair
+        if e.type_hash != kind || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        pull_to(id, e, to)
+        let d = vec_len(vec_add(to, e.pos, -1.0f64))
+        if d >= 1.1f64 { continue }
+        if k == R_MIND { changed = pedestal_absorb(mut st, i, id) || changed } else { pedestal_store(mut st, p, id, e.pos) }
+    }
+    changed
+}
+
+priv fn pedestal_absorb(mut st: ServerState, i: u64, orb: ai.EntityId) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(o) = marrow.WorldRead.xp_orb_get(orb) else { return false }
+    if o.value <= 0i32 || o.count <= 0i32 { return false }
+    let stone = st.machines.list[i].slots[0u64]
+    let room = 0x7FFF_FFFFi64 - stored_xp(stone.meta_id)
+    let total = o.value.to_i64() * o.count.to_i64()
+    let n = if total < room { total } else { room }
+    let left = total - n
+    if n <= 0i64 || left > 0x7FFF_FFFFi64 { return false }
+    let .Some(id) = with_stored_xp(stone.meta_id, stored_xp(stone.meta_id) + n) else { return false }
+    let ok = if left == 0i64 { marrow.WorldWrite.entity_despawn(orb) } else { marrow.WorldWrite.xp_orb_set(orb, left.to_i32(), 1i32, 0i32, marrow.XP_ORB_SET_VALUE | marrow.XP_ORB_SET_COUNT) }
+    if !ok { return false }
+    stone.meta_id = id
+    st_pin(stone)
+    st.machines.list[i].slots[0u64] = stone
+    true
+}
+
+// Inserts into the block at `q`. Own machines answer directly, since a call to the host would come back here.
+priv fn stand_insert(mut st: ServerState, q: BlockAt, face: u8, s: storage.SlotStack, simulate: bool) -> i64 needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if machine_find(st.machines, q) is .Some(j) {
+        let req = oven_request(q, marrow.PORT_IO_OP_INSERT, face, s, s.count)
+        req.simulate = simulate
+        let n = machine_port(mut st.machines.list[j], st.emc, st.smelt, req)
+        if n > 0i64 && !simulate { machine_changed(mut st) }
+        return n
+    }
+    let table: [u8; 0] = []
+    if marrow.WorldRead.container_info(q.dim, q.x, q.y, q.z, 0u32, mut table) is .Some(_) {
+        return marrow.WorldWrite.storage_transfer_ex(q.dim, q.x, q.y, q.z, face, marrow.STORAGE_SLOT_ANY, s.item_hash, s.meta_id, s.count.to_i64(), 0u16, simulate).moved
+    }
+    marrow.WorldWrite.port_insert(q.dim, q.x, q.y, q.z, face, marrow.PORT_DOMAIN_ITEM, s.item_hash, s.meta_id, s.count.to_i64(), simulate)
+}
+
+// Puts a dropped item into the inventories next to a pedestal.
+priv fn pedestal_store(mut st: ServerState, p: BlockAt, entity: ai.EntityId, at: marrow.Vec3d) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    for side in 0u8..6u8 {
+        let s = st_from_handle(marrow.WorldRead.entity_item(entity, 0u8))
+        if st_is_empty(s) || s.meta_id == marrow.META_ID_INVALID { return }
+        let q = neighbor(p, side)
+        if marrow.WorldRead.get_block(q.dim, q.x, q.y, q.z) == 0u32 { continue }
+        let fits = stand_insert(mut st, q, side, s, true)
+        if fits <= 0i64 { continue }
+        let took = st_from_handle(marrow.WorldWrite.entity_item_take(entity, fits.to_u32()))
+        if st_is_empty(took) { return }
+        let done = stand_insert(mut st, q, side, took, false)
+        let left = took.count - (if done > 0i64 { done.to_i32() } else { 0i32 })
+        if left > 0i32 && !marrow.WorldWrite.drop_item_ex(p.dim, at, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, st_to_handle(st_with_count(took, left)), 10i32) {
+            marrow.Core.log(.Error, "[ProjectE] The host refused an item drop.")
+        }
+    }
+}
+
+/// Tells players which items stand on pedestals near them.
+pub fn stands_sync(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.Net } {
+    if marrow.Core.tick() % 4u64 != 0u64 { return }
+    let ids: [u32; 256] = [0u32; 256]
+    let n = marrow.WorldRead.player_list(mut ids).to_u64()
+    for pi in 0u64..(if n < 256u64 { n } else { 256u64 }) {
+        let player = ids[pi]
+        if player == 0u32 { continue }
+        let v = st.stands.len()
+        for i in 0u64..st.stands.len() { if st.stands[i].player == player { v = i } }
+        if v == st.stands.len() { st.stands.push(StandView { player: player, digest: 0u64, metas: Vec.new<u64>() }) }
+        let dim = marrow.WorldRead.player_dim(player)
+        let at = marrow.WorldRead.player_pos(player)
+        let px = block_of(at.x)
+        let pz = block_of(at.z)
+        let list = Vec.new<Stand>()
+        for m in st.machines.list {
+            if m.kind != M_PEDESTAL || m.gone || m.pos.dim != dim || list.len() >= STAND_MAX { continue }
+            if m.pos.x < px - STAND_RANGE || m.pos.x > px + STAND_RANGE || m.pos.z < pz - STAND_RANGE || m.pos.z > pz + STAND_RANGE { continue }
+            let s = m.slots[0u64]
+            if st_is_empty(s) { continue }
+            let hash = 0u64
+            if s.meta_id != 0u32 {
+                if meta_bytes(s.meta_id) is .Some(raw) {
+                    if raw.len() > 0u64 {
+                        hash = std.hash.xxh64(raw.view_of(), 0u64)
+                        if !st.stands[v].metas.contains(hash) {
+                            if st.stands[v].metas.len() > 4096u64 { st.stands[v].metas.clear() }
+                            st.stands[v].metas.push(hash)
+                            send_s2c(player, .Meta { hash: hash, raw: move raw })
+                        }
+                    }
+                }
+            }
+            list.push(Stand { x: m.pos.x, y: m.pos.y, z: m.pos.z, item: s.item_hash, meta: hash })
+        }
+        let raw = encode_s2c(.Stands { dim: dim, list: move list })
+        let digest = std.hash.xxh64(raw.view_of(), 0u64) | 1u64
+        if digest == st.stands[v].digest { continue }
+        if marrow.Net.send_player(player, chan_s2c(), raw.view_of()) { st.stands[v].digest = digest }
+    }
+}
+
+/// Draws the turning items above pedestals.
+pub fn pedestal_draw() needs { marrow.Core, marrow.Gpu } {
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c = std.Box.view_of<ClientState>(lease.value.inner)
+    let cam = marrow.Gpu.camera_pose()
+    if c[0u64].stands.is_empty() || cam.dim != c[0u64].stand_dim { return }
+    // The turn repeats every 40 pi ticks and the bob every 20 pi, so a wrapped clock would jump. Doubles stay exact enough.
+    let t = marrow.Core.tick().to_f64() + cam.partial_tick.to_f64()
+    let lift = std.f64.sin(t / 10.0f64) * 0.1f64 + 0.1f64
+    let half = t / 40.0f64
+    let quat = [0.0f32, std.f64.sin(half).to_f32(), 0.0f32, std.f64.cos(half).to_f32()]
+    let out = Vec.new<marrow.WorldItemInstance>()
+    for s in c[0u64].stands {
+        out.push(marrow.WorldItemInstance {
+            item_hash: s.item, meta_id: if s.meta == 0u64 { 0u32 } else { c[0u64].metas.get_cloned(s.meta) ?? 0u32 },
+            display_ctx: marrow.ITEM_DISPLAY_GROUND, space: marrow.WORLD_ITEM_SPACE_WORLD, block_light: 0u8, sky_light: 0u8,
+            pos: [s.x.to_f64() + 0.5f64, s.y.to_f64() + 0.7f64 + lift, s.z.to_f64() + 0.5f64], quat: quat, scale: [0.75f32, 0.75f32, 0.75f32],
+            flags: marrow.WORLD_ITEM_FLAG_AUTO_LIGHT, pad: 0u16,
+        })
+    }
+    let _ = marrow.Gpu.world_item_draw(out.view_of())
+}
+
+/// Tooltip lines of the pedestal, and of items that work on it.
+pub fn pedestal_lines(item: u64) -> Vec<str> needs { marrow.Assets } {
+    let out = Vec.new<str>()
+    if item == pe_hash("dm_pedestal") {
+        let interact = tr("key.use", "Use Item/Place Block")
+        let attack = tr("key.attack", "Attack/Destroy")
+        out.push("§7${tr("pedestal.projecte.tooltip.1", "").replace("%1$$s", interact).replace("%2$$s", attack)}")
+        out.push("§7${tr1("pedestal.projecte.tooltip.2", "", interact)}")
+        return out
+    }
+    let names = [
+        "archangel_smite", "black_hole_band", "void_ring", "body_stone", "harvest_goddess_band", "ignition_ring", "life_stone", "mind_stone",
+        "repair_talisman", "soul_stone", "swiftwolf_rending_gale", "watch_of_flowing_time", "zero_ring", "evertide_amulet", "volcanite_amulet",
+    ]
+    // Translation key, number of lines and the seconds in the last line.
+    let texts: [(str, u64, str); 15] = [
+        ("archangel", 2u64, "2.0"), ("black_hole_band", 2u64, ""), ("black_hole_band", 2u64, ""), ("body_stone", 2u64, "0.5"), ("harvest_goddess", 3u64, "0.5"),
+        ("ignition", 2u64, "2.0"), ("life_stone", 2u64, "0.25"), ("mind_stone", 0u64, ""), ("repair_talisman", 2u64, "1.0"), ("soul_stone", 2u64, "0.5"),
+        ("swrg", 2u64, "3.5"), ("time_watch", 2u64, ""), ("zero", 3u64, "2.0"), ("", 0u64, ""), ("", 0u64, ""),
+    ]
+    for i in 0u64..names.len() {
+        if item != pe_hash(names[i]) { continue }
+        out.push("§5${tr("pedestal.projecte.on_pedestal", "On Pedestal:")}")
+        let (key, lines, secs) = texts[i]
+        if key.is_empty() {
+            // Upstream shows this line for effects that are switched off. Marrow cannot change the weather.
+            out.push("§c${tr("pedestal.projecte.item_disabled", "Pedestal function has been disabled!")}")
+        } else if lines == 0u64 {
+            out.push("§9${tr("pedestal.projecte.$key", "")}")
+        }
+        for j in 1u64..(lines + 1u64) {
+            let arg = if key == "time_watch" { if j == 1u64 { "18" } else { "0.100" } } else if secs.is_empty() { "" } else { tr1("misc.projecte.seconds", "%s seconds", secs) }
+            out.push("§9${tr1("pedestal.projecte.$key.$j", "", arg)}")
+        }
+        return out
+    }
+    out
+}

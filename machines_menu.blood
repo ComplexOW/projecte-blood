@@ -20,7 +20,7 @@ priv const TAG_MACHINE_STAR: u64 = 0x50455354u64
 
 /// Role of slot `i` in a machine.
 pub fn machine_role(k: u8, i: u64) -> SlotRole {
-    if k == M_CHEST { return .Any }
+    if k == M_CHEST || k == M_PEDESTAL { return .Any }
     if i == 0u64 && machine_ghost(k) { return .Ghost }
     if k == M_CONDENSER2 && i >= 43u64 { return .Output }
     if machine_is_collector(k) && i == 2u64 { return .Output }

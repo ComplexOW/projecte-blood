@@ -66,6 +66,8 @@ pub enum S2c {
     Know { first: bool, items: Vec<(u64, u64, bool)> },
     /// Shows the learned (`true`) or unlearned text.
     Learn { learned: bool },
+    /// Every pedestal item near the player.
+    Stands { dim: i32, list: Vec<Stand> },
     /// Closes the screen.
     Close { sid: u32 },
 }
@@ -148,6 +150,8 @@ pub fn decode_c2s(raw: [u8]) -> Option<C2s> {
     out
 }
 
+priv fn push_i32(mut b: std.bytes.Bytes, v: i32) { b.push_u32_le((v.to_i64() + 2147483648i64).to_u32()) }
+
 /// Encodes a server packet.
 pub fn encode_s2c(p: S2c) -> Vec<u8> {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
@@ -204,6 +208,16 @@ pub fn encode_s2c(p: S2c) -> Vec<u8> {
         .Close { sid } => {
             b.push_byte(7u8)
             b.push_u32_le(sid)
+        },
+        .Stands { dim, list } => {
+            b.push_byte(8u8)
+            push_i32(mut b, dim)
+            b.push_u16_le(list.len().to_u16())
+            for s in list {
+                for v in [s.x, s.y, s.z] { push_i32(mut b, v) }
+                b.push_u64_le(s.item)
+                b.push_u64_le(s.meta)
+            }
         },
     }
     std.bytes.Bytes.into_vec(move b)
@@ -265,6 +279,19 @@ pub fn decode_s2c(raw: [u8]) -> Option<S2c> {
         out = .Some(.Learn { learned: rd_u8(mut r, raw) != 0u8 })
     } else if tag == 7u8 {
         out = .Some(.Close { sid: rd_u32(mut r, raw) })
+    } else if tag == 8u8 {
+        let dim: i32 = rd_i32(mut r, raw)
+        let n: u16 = rd_u16(mut r, raw)
+        if n.to_u64() * 28u64 > raw.len() { return .None }
+        let list: Vec<Stand> = Vec.new<Stand>()
+        for _i in 0u16..n {
+            let x: i32 = rd_i32(mut r, raw)
+            let y: i32 = rd_i32(mut r, raw)
+            let z: i32 = rd_i32(mut r, raw)
+            let item: u64 = rd_u64(mut r, raw)
+            list.push(Stand { x: x, y: y, z: z, item: item, meta: rd_u64(mut r, raw) })
+        }
+        out = .Some(.Stands { dim: dim, list: move list })
     }
     if r.bad || r.pos != raw.len() { return .None }
     out

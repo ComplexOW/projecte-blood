@@ -1,0 +1,353 @@
+namespace projecte_blood
+
+priv const PX: i32 = 5i32
+priv const PY: i32 = 64i32
+priv const PZ: i32 = 5i32
+
+/// The gear test world with a pedestal at 5 64 5.
+priv fn stand_sim() -> std.sync.Shared<std.sync.Mutex<marrow.SimState>> {
+    let s = gear_sim()
+    sim_blocks(s)
+    s
+}
+
+priv fn stand_up(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    place(s, M_PEDESTAL, PX, PY, PZ)
+}
+
+/// Right clicks the pedestal with `item` from slot 0. Zero is an empty hand.
+priv fn stand_click(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, item: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let ev = marrow.event_context_empty()
+    ev.player_id = 1u32
+    ev.x = PX
+    ev.y = PY
+    ev.z = PZ
+    ev.block_hash = pe_hash("dm_pedestal")
+    ev.item_hash = item
+    marrow.sim_set_event_context(s, ev)
+    on_block_interact()
+}
+
+priv fn stand_hit(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    block_event(s, M_PEDESTAL, PX, PY, PZ, 1u32)
+    on_block_attack()
+}
+
+/// Puts an item on the pedestal and switches it on.
+priv fn stand_run(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, name: str) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    stand_up(s)
+    assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash(name), 1i32)))
+    stand_click(s, pe_hash(name))
+    assert marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.stack_handle_empty())
+    stand_click(s, 0u64)
+}
+
+priv fn stand_level(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u8 { marrow.sim_comparator_get(s, 0i32, PX, PY, PZ) }
+
+priv fn mob_at(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, kind: str, x: f64, y: f64, z: f64) -> ai.EntityId {
+    let id = marrow.sim_add_entity(s, kind, 0i32, marrow.Vec3d { x: x, y: y, z: z }, 0.3f32, 1.9f32, 20.0f32)
+    marrow.sim_set_entity_flags(s, id, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB)
+    id
+}
+
+test "pedestal takes one item, shows it to comparators and gives it back" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        stand_up(s)
+        ticks(s, 1u64)
+        assert stand_level(s) == 0u8
+        // An empty hand does nothing to an empty pedestal.
+        stand_click(s, 0u64)
+        let stone = mc_hash("stone")
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(stone, 5i32)))
+        // The event claims another item than the hand holds.
+        stand_click(s, mc_hash("diamond"))
+        assert peek(PX, PY, PZ, 0u64) == (0u64, 0u64, 0i32)
+        stand_click(s, stone)
+        stand_click(s, stone)
+        assert peek(PX, PY, PZ, 0u64) == (0u64, stone, 1i32)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 4i64
+        ticks(s, 1u64)
+        assert stand_level(s) == 5u8
+        // Stone has no effect, so it cannot be switched on.
+        stand_click(s, 0u64)
+        ticks(s, 1u64)
+        assert stand_level(s) == 5u8
+        // The item survives a save.
+        on_world_save()
+        on_world_load()
+        assert peek(PX, PY, PZ, 0u64) == (0u64, stone, 1i32)
+        stand_hit(s)
+        stand_hit(s)
+        assert peek(PX, PY, PZ, 0u64) == (0u64, 0u64, 0i32)
+        let out = marrow.sim_dropped_items_ex(s)
+        assert out.len() == 1u64 && out[0u64].stack.key.bits == stone && out[0u64].stack.amount == 1i64
+        ticks(s, 1u64)
+        assert stand_level(s) == 0u8
+    }
+}
+
+test "pedestal switches by hand and on a rising redstone edge" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "body_stone")
+        ticks(s, 1u64)
+        assert stand_level(s) == 15u8
+        stand_click(s, 0u64)
+        ticks(s, 1u64)
+        assert stand_level(s) == 10u8
+        // The block below gives power upward.
+        marrow.sim_set_redstone_signal(s, 0i32, PX, PY - 1i32, PZ, 1u8, 7u8, 0u8)
+        ticks(s, 3u64)
+        assert stand_level(s) == 15u8
+        // A signal that leaves again changes nothing, and neither does one that points elsewhere.
+        marrow.sim_set_redstone_signal(s, 0i32, PX, PY - 1i32, PZ, 1u8, 0u8, 0u8)
+        marrow.sim_set_redstone_signal(s, 0i32, PX, PY - 1i32, PZ, 2u8, 9u8, 0u8)
+        ticks(s, 2u64)
+        assert stand_level(s) == 15u8
+        marrow.sim_set_redstone_signal(s, 0i32, PX, PY - 1i32, PZ, 1u8, 1u8, 0u8)
+        ticks(s, 1u64)
+        assert stand_level(s) == 10u8
+        // The power state is saved, so loading is no new edge.
+        on_world_save()
+        on_world_load()
+        ticks(s, 2u64)
+        assert stand_level(s) == 10u8
+        // Throwing the item off an active pedestal switches it off.
+        stand_click(s, 0u64)
+        stand_hit(s)
+        ticks(s, 1u64)
+        assert stand_level(s) == 0u8
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash("body_stone"), 1i32)))
+        stand_click(s, pe_hash("body_stone"))
+        ticks(s, 1u64)
+        assert stand_level(s) == 10u8
+    }
+}
+
+test "creative break throws the item off first" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "soul_stone")
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        v.game_mode = marrow.GAME_MODE_CREATIVE
+        marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+        stand_hit(s)
+        let (_, item, _) = peek(PX, PY, PZ, 0u64)
+        assert item == pe_hash("soul_stone")
+        block_event(s, M_PEDESTAL, PX, PY, PZ, 1u32)
+        on_block_break()
+        assert marrow.sim_event_cancelled(s)
+        marrow.sim_set_event_cancelled(s, false)
+        assert marrow.sim_dropped_items_ex(s).len() == 1u64
+        block_event(s, M_PEDESTAL, PX, PY, PZ, 1u32)
+        on_block_break()
+        assert !marrow.sim_event_cancelled(s) && marrow.sim_dropped_items_ex(s).len() == 1u64
+        // Without a machine an attack is harmless.
+        stand_hit(s)
+    }
+}
+
+test "pedestal stones heal and feed players in range at their own pace" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 2u32, 0i32, marrow.Vec3d { x: 12.5f64, y: 64.0f64, z: 5.5f64 })
+    provide { marrow.SimHost(s) } {
+        let far = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        marrow.sim_set_player_vitals(s, 2u32, .Some(far))
+        stand_run(s, "life_stone")
+        ticks(s, 7u64)
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        assert v.health == 12.0f32 && v.food == 12u32
+        let w = marrow.WorldRead.player_vitals(2u32) ?? marrow.player_vitals_empty()
+        assert w.health == 10.0f32 && w.food == 10u32
+    }
+}
+
+test "pedestal attacks mobs in range and nothing else" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let near = mob_at(s, "minecraft:zombie", 7.5f64, 64.0f64, 5.5f64)
+    let far = mob_at(s, "minecraft:zombie", 14.5f64, 64.0f64, 5.5f64)
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "ignition_ring")
+        ticks(s, 41u64)
+        let a = mob_health(near)
+        let b = mob_health(far)
+        assert a == 17.0f32 && b == 20.0f32
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        assert v.health == 10.0f32
+        ticks(s, 1u64)
+        let c = mob_health(near)
+        assert c == 14.0f32
+        stand_hit(s)
+        ticks(s, 1u64)
+        // The gale strikes the near mob every 71 ticks.
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash("swiftwolf_rending_gale"), 1i32)))
+        let had = spawned(s).len()
+        stand_click(s, pe_hash("swiftwolf_rending_gale"))
+        stand_click(s, 0u64)
+        ticks(s, 72u64)
+        assert spawned(s).len() >= had + 1u64
+    }
+}
+
+test "archangel pedestal shoots only when a mob is near" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "archangel_smite")
+        ticks(s, 42u64)
+        assert spawned(s).len() == 0u64
+        let _ = mob_at(s, "minecraft:zombie", 7.5f64, 64.0f64, 5.5f64)
+        ticks(s, 41u64)
+        assert spawned(s).len() == 3u64
+    }
+}
+
+test "zero pedestal freezes water and puts fires out" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let z = mob_at(s, "minecraft:zombie", 7.5f64, 64.0f64, 5.5f64)
+    marrow.sim_set_entity_flags(s, z, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB | marrow.ENTITY_FLAG_ON_FIRE)
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.set_block(0i32, 6i32, 62i32, 6i32, T_WATER)
+        marrow.WorldWrite.set_block(0i32, 12i32, 62i32, 6i32, T_WATER)
+        stand_run(s, "zero_ring")
+        ticks(s, 1u64)
+        assert marrow.WorldRead.get_block(0i32, 6i32, 62i32, 6i32) == 37u32
+        assert marrow.WorldRead.get_block(0i32, 12i32, 62i32, 6i32) == T_WATER
+        let out = std.sync.Shared.with_mutex<marrow.SimState, bool>(s, |mut st: marrow.SimState| -> bool { (st.ei.fire_ticks.lookup(z.bits) ?? -1i32) == 0i32 })
+        assert out
+    }
+}
+
+test "watch pedestal gives machines bonus ticks and slows mobs" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let z = mob_at(s, "minecraft:zombie", 7.5f64, 64.0f64, 5.5f64)
+    provide { marrow.SimHost(s) } {
+        let _ = marrow.WorldWrite.entity_set_velocity(z, 1.0f32, 0.5f32, 0.0f32)
+        place(s, M_CONDENSER, 4i32, 64i32, 5i32)
+        // A second watch may not speed up the first one.
+        place(s, M_PEDESTAL, 6i32, 64i32, 6i32)
+        stand_run(s, "watch_of_flowing_time")
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            let i = machine_find(b[0u64].machines, block_at(0i32, 4i32, 64i32, 5i32)) ?? 0u64
+            b[0u64].machines.list[i].slots[0u64] = st_plain(mc_hash("stone"), 1i32)
+            b[0u64].machines.list[i].slots[1u64] = st_plain(mc_hash("cobblestone"), 64i32)
+        }
+        ticks(s, 1u64)
+        // One own tick and 18 more, each burning one item.
+        let (_, _, left) = peek(4i32, 64i32, 5i32, 1u64)
+        assert left == 45i32
+        let (x, y, _) = marrow.sim_entity_velocity(s, z) ?? (0.0f32, 0.0f32, 0.0f32)
+        assert x > 0.09f32 && x < 0.11f32 && y == 0.5f32
+    }
+}
+
+test "black hole pedestal fills neighbors without losing items" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let near = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 5.5f64, y: 64.9f64, z: 5.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    let off = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 8.5f64, y: 64.5f64, z: 5.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    provide { marrow.SimHost(s) } {
+    marrow.sim_set_entity_item(s, near, 0u8, st_to_handle(st_plain(mc_hash("stone"), 60i32)))
+    marrow.sim_set_entity_item(s, off, 0u8, st_to_handle(st_plain(mc_hash("stone"), 7i32)))
+    // The vanilla chest below has room for 4 more.
+    marrow.sim_set_container(s, 0i32, PX, PY - 1i32, PZ, 1u32, 0u32, "")
+    marrow.sim_set_container_slot(s, 0i32, PX, PY - 1i32, PZ, 0u16, st_to_handle(st_plain(mc_hash("stone"), 60i32)), "", 64i64, true, true)
+        marrow.WorldWrite.set_block(0i32, PX, PY - 1i32, PZ, T_STONE)
+        stand_run(s, "black_hole_band")
+        ticks(s, 1u64)
+        // Nothing else has room, so 56 stay on the ground.
+        assert marrow.WorldRead.entity_item(near, 0u8).amount == 56i64
+        assert marrow.WorldRead.entity_item(off, 0u8).amount == 7i64
+        assert !still(s, off)
+        // An alchemical chest takes the rest.
+        place(s, M_CHEST, PX + 1i32, PY, PZ)
+        ticks(s, 1u64)
+        assert peek(PX + 1i32, PY, PZ, 0u64) == (0u64, mc_hash("stone"), 56i32)
+        assert marrow.WorldRead.entity_item(near, 0u8).amount == 0i64
+        assert marrow.sim_dropped_items_ex(s).is_empty()
+    }
+}
+
+test "mind pedestal stores whole orbs and stops when full" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let orb = marrow.sim_add_entity(s, "minecraft:experience_orb", 0i32, marrow.Vec3d { x: 5.5f64, y: 64.5f64, z: 5.8f64 }, 0.5f32, 0.5f32, 5.0f32)
+    marrow.sim_set_xp_orb_info(s, orb, .Some(marrow.XpOrbInfo { value: 7i32, count: 3i32, age: 0i32, health: 5i32 }))
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "mind_stone")
+        ticks(s, 2u64)
+        assert stone_xp() == 21i64
+        assert marrow.WorldRead.entity_get(orb) is .None
+        // Only part of the next orb fits.
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            b[0u64].machines.list[0u64].slots[0u64].meta_id = with_stored_xp(0u32, 0x7FFF_FFFAi64) ?? 0u32
+        }
+        let big = marrow.sim_add_entity(s, "minecraft:experience_orb", 0i32, marrow.Vec3d { x: 5.5f64, y: 64.5f64, z: 5.8f64 }, 0.5f32, 0.5f32, 5.0f32)
+        marrow.sim_set_xp_orb_info(s, big, .Some(marrow.XpOrbInfo { value: 7i32, count: 3i32, age: 0i32, health: 5i32 }))
+        ticks(s, 2u64)
+        assert stone_xp() == 0x7FFF_FFFFi64
+        let o = marrow.WorldRead.xp_orb_get(big) ?? marrow.XpOrbInfo { value: 0i32, count: 0i32, age: 0i32, health: 0i32 }
+        assert o.value == 16i32 && o.count == 1i32
+    }
+}
+
+priv fn mob_health(id: ai.EntityId) -> f32 needs { marrow.WorldRead } {
+    if marrow.WorldRead.entity_get(id) is .Some(e) { e.health } else { -1.0f32 }
+}
+
+/// Experience in the stone on the pedestal.
+priv fn stone_xp() -> i64 needs { marrow.Core, marrow.WorldRead } {
+    let .Some(lease) = claim_server() else { return -1i64 }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    stored_xp(b[0u64].machines.list[0u64].slots[0u64].meta_id)
+}
+
+test "stand packets survive a round trip and reject bad bytes" {
+    let list = Vec.new<Stand>()
+    list.push(Stand { x: -30000000i32, y: -64i32, z: 29999999i32, item: 5u64, meta: 6u64 })
+    list.push(Stand { x: 0i32, y: 319i32, z: 0i32, item: 7u64, meta: 0u64 })
+    let raw = encode_s2c(.Stands { dim: -1i32, list: list.clone() })
+    let got = false
+    if decode_s2c(raw.view_of()) is .Some(p) {
+        match p {
+            .Stands { dim, list: back } => { got = dim == -1i32 && back.len() == 2u64 && back[0u64] == list[0u64] && back[1u64] == list[1u64] },
+            _ => {},
+        }
+    }
+    assert got
+    for n in 0u64..raw.len() { assert decode_s2c(raw[0u64..n]) is .None }
+    raw.push(0u8)
+    assert decode_s2c(raw.view_of()) is .None
+}
+
+test "pedestal tooltips describe what works" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        assert pedestal_lines(pe_hash("dm_pedestal")).len() == 2u64
+        assert pedestal_lines(pe_hash("zero_ring")).len() == 4u64
+        assert pedestal_lines(pe_hash("mind_stone")).len() == 2u64
+        assert pedestal_lines(pe_hash("evertide_amulet"))[1u64].contains("disabled")
+        assert pedestal_lines(pe_hash("arcana_ring")).is_empty() && pedestal_lines(mc_hash("stone")).is_empty()
+        let r = rings_new()
+        for name in ["archangel_smite", "mind_stone", "zero_ring", "void_ring"] { assert pedestal_effect(r, pe_hash(name)) }
+        for name in ["arcana_ring", "gem_of_eternal_density", "dark_matter"] { assert !pedestal_effect(r, pe_hash(name)) }
+    }
+}

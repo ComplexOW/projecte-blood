@@ -18,6 +18,7 @@ Mod {
         .WorldSave,
         .BlockPlace,
         .BlockBreak,
+        .BlockAttack,
         .PortIo,
         .ServerTick,
         .ClientTick,

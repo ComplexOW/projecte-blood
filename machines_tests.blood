@@ -5,7 +5,7 @@ priv const NO_META: u32 = 0u32
 /// A loaded chunk where kind `k` has block state `1000 + k`.
 priv fn sim_blocks(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
     marrow.sim_set_chunk_loaded(sim, 0i32, 0i32, 0i32, true)
-    for k in 1u8..12u8 {
+    for k in 1u8..13u8 {
         let h: u64 = pe_hash(machine_path(k))
         marrow.sim_set_block_meta(sim, 1000u32 + k.to_u32(), .Some(marrow.BlockMeta {
             block_hash: h, block_item_hash: h, clone_item_hash: h, fluid_hash: 0u64, fluid_bucket_hash: 0u64,

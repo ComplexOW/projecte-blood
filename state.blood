@@ -34,6 +34,8 @@ pub struct ServerState {
     pub shots: Vec<Shot>
     /// Carried rings.
     pub rings: RingState
+    /// What each player was told about pedestals.
+    pub stands: Vec<StandView>
 }
 
 /// Boxed server state.
@@ -61,6 +63,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         rng: 0u64
         shots: Vec.new<Shot>()
         rings: rings_new()
+        stands: Vec.new<StandView>()
     }) }
 }
 

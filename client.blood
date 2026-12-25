@@ -54,6 +54,10 @@ pub struct ClientState {
     pub stale: bool
     /// Ticks left of the learned (positive) or unlearned (negative) text.
     pub learn_ticks: i32
+    /// Pedestal items near the player.
+    pub stands: Vec<Stand>
+    /// Dimension of `stands`.
+    pub stand_dim: i32
     /// Receive buffer.
     pub buf: Vec<u8>
 }
@@ -82,7 +86,7 @@ pub fn client_anchor_new() -> ClientAnchor {
         seen: false, grace: 0u8, metas: Map.new<u64, u32>(), drag: Vec.new<u16>(),
         prev_buttons: 0u32, prev_keys: 0u32, out: Vec.new<C2s>(),
         know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, page: 0u64,
-        outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32,
+        outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32, stands: Vec.new<Stand>(), stand_dim: 0i32,
         buf: Vec.filled<u8>(MAX_S2C, 0u8),
     }) }
 }
@@ -281,6 +285,10 @@ pub fn client_apply(mut c: ClientState, move p: S2c) needs { marrow.Ui } {
                 }
             }
             c.stale = true
+        },
+        .Stands { dim, list } => {
+            c.stand_dim = dim
+            c.stands = move list
         },
         .Learn { learned } => { c.learn_ticks = if learned { 300i32 } else { -300i32 } },
         .Close { sid } => {

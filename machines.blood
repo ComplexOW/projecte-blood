@@ -88,13 +88,14 @@ pub fn machine_path(k: u8) -> str {
         9u8 => "relay_mk3",
         10u8 => "dm_furnace",
         11u8 => "rm_furnace",
+        12u8 => "dm_pedestal",
         _ => "",
     }
 }
 
 /// Kind of a machine block, or zero.
 pub fn machine_kind(block: u64) -> u8 {
-    for k in 1u8..12u8 {
+    for k in 1u8..13u8 {
         let path: str = machine_path(k)
         if !path.is_empty() && pe_hash(path) == block { return k }
     }
@@ -115,6 +116,7 @@ pub fn machine_size(k: u8) -> u64 {
         9u8 => 22u64,
         10u8 => 19u64,
         11u8 => 27u64,
+        12u8 => 1u64,
         _ => 0u64,
     }
 }
@@ -359,6 +361,14 @@ pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
     let .Some(i) = machine_find(s[0u64].machines, block_at(ev.dim, ev.x, ev.y, ev.z)) else { return }
     if s[0u64].machines.list[i].block != ev.block_hash { return }
+    if s[0u64].machines.list[i].kind == M_PEDESTAL && ev.player_id != 0u32 {
+        // The first break by a creative player only throws the item off.
+        let (_, creative): (bool, bool) = player_can_act(ev.player_id)
+        if creative && pedestal_drop(mut s[0u64], i) {
+            marrow.Core.cancel_event()
+            return
+        }
+    }
     if machine_evict(mut s[0u64], i) { return }
     // A player break can still be stopped. A removal cannot, so its contents wait for the next tick.
     if ev.player_id != 0u32 { marrow.Core.cancel_event() } else { s[0u64].machines.list[i].gone = true }
