@@ -665,6 +665,14 @@
    "path": "/act",
    "body": {
     "type": "cmd",
+    "text": "/clear @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
     "text": "/setblock -3 64 1 projecte:dm_pedestal"
    }
   },
