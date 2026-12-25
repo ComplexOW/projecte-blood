@@ -281,7 +281,7 @@ Homing arrows are done with vanilla arrows that the mod steers. Exact lighting i
 
 |Command under /projecte|Status|
 |---|---|
-|setemc value, removeemc and resetemc with held item, item or tag, level 2. Values apply at once, where upstream waits for /reload, and are saved with the world instead of in custom_emc.json. Held items change the plain item, because this port has no values per component. A value above the cost of a recipe is refused, where upstream allows it and logs an exploit|done, differs|
+|setemc value, removeemc and resetemc with held item, item or tag, level 2. Custom values survive disabled tome and gem armor recipes. Values apply at once, where upstream waits for /reload, and are saved with the world instead of in custom_emc.json. Held items change the plain item, because this port has no values per component. A value above the cost of a recipe is refused, where upstream allows it and logs an exploit|done, differs|
 |showbag color with an online target or the UUID of a saved player, level 2. Saved bags are a copy nobody can change, as upstream. Names of absent players work too|done|
 |emc add, remove, set, test and get with player and value, level 2|done|
 |knowledge learn, unlearn, test and clear with one player and item, level 2|done|

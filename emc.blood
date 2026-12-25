@@ -151,7 +151,7 @@ priv fn quarantine_inputs(t: EmcTable, view: craft.MrcpView, raw: [u8], r: craft
 //
 // `custom` holds the custom values and `plain` every value without them. A recipe that only makes an item for
 // less than its value because of them is a clash.
-priv fn live_recipes(mut t: EmcTable, raw: [u8], custom: Map<u64, u64>, plain: Map<u64, i64>) -> Option<EmcClash> needs { marrow.Data } {
+priv fn live_recipes(mut t: EmcTable, raw: [u8], custom: Map<u64, u64>, plain: Map<u64, i64>, gated: [u64]) -> Option<EmcClash> needs { marrow.Data } {
     let clash: Option<EmcClash> = .None
     let .Ok(view) = craft.MrcpView.open_any(raw) else { return clash }
     let idx = craft.RecipeIndex.new()
@@ -188,6 +188,7 @@ priv fn live_recipes(mut t: EmcTable, raw: [u8], custom: Map<u64, u64>, plain: M
             i += 1u32
             if r.out_len != 1u16 || r.in_len == 0u16 || view_only(r.cat_hash) { continue }
             let .Some(out) = view.output_at(raw, r.out_off) else { return clash }
+            if gated_recipe(gated, out.key, view.recipe_name_bytes(raw, i - 1u32)) { continue }
             // A custom zero stays without a value.
             if (custom.get(out.key) ?? 1u64) == 0u64 { continue }
             if out.chance_bps != 10000u16 || out.count <= 0i64 { continue }
@@ -197,7 +198,7 @@ priv fn live_recipes(mut t: EmcTable, raw: [u8], custom: Map<u64, u64>, plain: M
             let old = values.get(out.key) ?? -1i64
             if old >= 0i64 && old <= next { continue }
             if emc_base(t, out.key) > 0u64 {
-                if quarantine_inputs(t, view, raw, r, tags, mut values) { changed = true } else if custom.len() > 0u64 && clash.is_none() {
+                if quarantine_inputs(t, view, raw, r, tags, mut values) { changed = true } else if plain.len() > 0u64 && clash.is_none() {
                     // Only derived inputs can lose a fraction through rounding.
                     let was = if view.is_compact() { compact_cost(idx, i - 1u32, plain, tags) } else { recipe_cost(view, raw, r, plain, tags) }
                     let slack = if custom.contains(out.key) || was < 0i64 { 0i64 } else { input_count(view, raw, r) }
@@ -271,15 +272,21 @@ priv fn custom_rows(move rows: Vec<(u64, u64)>, custom: Map<u64, u64>) -> Vec<(u
 ///
 /// A custom value that would let a recipe create EMC gives a clash. The table then has the values without any custom one.
 pub fn emc_table_load(mut t: EmcTable, custom: [(u64, u64)]) -> Option<EmcClash> needs { marrow.Core, marrow.Data } {
+    emc_load_gated(mut t, custom, GATE_TOME)
+}
+
+priv fn emc_load_gated(mut t: EmcTable, custom: [(u64, u64)], bits: u32) -> Option<EmcClash> needs { marrow.Core, marrow.Data } {
+    let gated = gated_items(bits)
     t = emc_table_new()
     let none = Map.new<u64, u64>()
+    gate_values(mut t, gated.view_of(), mut none)
     let empty: [u8; 0] = []
     let size = marrow.Data.read_clot_section(11u8, mut empty)
     let raw = Vec.new<u8>()
     if size > 0i64 && size <= 33554432i64 {
         raw = Vec.filled<u8>(size.to_u64(), 0u8)
         if marrow.Data.read_clot_section(11u8, mut raw.view_of_mut()) == size {
-            let _ = live_recipes(mut t, raw.view_of(), none, Map.new<u64, i64>())
+            let _ = live_recipes(mut t, raw.view_of(), none, Map.new<u64, i64>(), gated.view_of())
         } else { raw.clear() }
     }
     if custom.len() == 0u64 { return .None }
@@ -288,9 +295,10 @@ pub fn emc_table_load(mut t: EmcTable, custom: [(u64, u64)]) -> Option<EmcClash>
         let (key, value): (u64, u64) = row
         own.insert(key, value)
     }
-    let solved = emc_solve(custom)
+    let solved = solve_gated(custom, bits)
     if solved.clash.is_some() { return solved.clash }
     let next = emc_table_of(custom_rows(std.mem.take(mut solved.rows), own).view_of())
+    gate_values(mut next, gated.view_of(), mut own)
     if !raw.is_empty() {
         let plain = Map.new<u64, i64>()
         let i = 0u64
@@ -298,7 +306,7 @@ pub fn emc_table_load(mut t: EmcTable, custom: [(u64, u64)]) -> Option<EmcClash>
             plain.insert(t.solver.keys[i], t.solver.values[i])
             i += 1u64
         }
-        let clash = live_recipes(mut next, raw.view_of(), own, plain)
+        let clash = live_recipes(mut next, raw.view_of(), own, plain, gated.view_of())
         if clash.is_some() { return clash }
     }
     t = move next

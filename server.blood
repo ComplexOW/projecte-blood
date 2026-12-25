@@ -194,7 +194,6 @@ pub fn server_tick(mut st: ServerState) needs {
         if st.emc_loaded && st.gates != gates {
             st.gates = gates
             custom_start(mut st)
-            gate_values(mut st.emc, gates)
             emc_changed(mut st)
         }
         gate_unlock(gates)

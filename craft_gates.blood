@@ -18,11 +18,38 @@ pub fn gate_open(bits: u32, tome: bool, full: bool) -> bool {
     ((bits & GATE_FULL) != 0u32) == full && (!tome || (bits & GATE_TOME) != 0u32)
 }
 
-/// Removes values that only a working recipe gives. ProjectE has no value for an item made from full stars.
-pub fn gate_values(mut t: EmcTable, bits: u32) {
-    if !gate_open(bits, true, false) { emc_forget(mut t, pe_hash("tome")) }
-    if gate_open(bits, false, false) { return }
-    for piece in ["gem_helmet", "gem_chestplate", "gem_leggings", "gem_boots"] { emc_forget(mut t, pe_hash(piece)) }
+// These items are outputs only in the generated graph. Apply gates before solving pack recipes.
+priv fn gated_items(bits: u32) -> Vec<u64> {
+    let keys = Vec.new<u64>()
+    if !gate_open(bits, true, false) { keys.push(pe_hash("tome")) }
+    if !gate_open(bits, false, false) {
+        for piece in ["gem_helmet", "gem_chestplate", "gem_leggings", "gem_boots"] { keys.push(pe_hash(piece)) }
+    }
+    keys
+}
+
+// Full-star recipes consume stored EMC that a plain ingredient cannot represent.
+priv fn gated_recipe(gated: [u64], output: u64, name: [u8]) -> bool {
+    for key in gated {
+        if key != output { continue }
+        let recipe = prim.id_hash_full(name)
+        if recipe == output { return true }
+        if output == pe_hash("tome") {
+            return recipe == pe_hash("tome_alt") || recipe == pe_hash("full_star_tome") || recipe == pe_hash("full_star_tome_alt")
+        }
+        return recipe == pe_hash("full_star_gem_helmet") || recipe == pe_hash("full_star_gem_chestplate")
+            || recipe == pe_hash("full_star_gem_leggings") || recipe == pe_hash("full_star_gem_boots")
+    }
+    false
+}
+
+priv fn gate_values(mut t: EmcTable, gated: [u64], mut custom: Map<u64, u64>) {
+    for key in gated {
+        if !custom.contains(key) {
+            emc_forget(mut t, key)
+            custom.insert(key, 0u64)
+        }
+    }
 }
 
 /// Whether every omega star in the grid is full.

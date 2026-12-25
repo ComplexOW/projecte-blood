@@ -345,6 +345,22 @@
    "path": "/act",
    "body": {
     "type": "cmd",
+    "text": "/item replace entity @p hotbar.5 with projecte:tome"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/projecte setemc 42 projecte:tome"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
     "text": "/projecte setemc 5000 minecraft:diamond"
    }
   },
@@ -654,6 +670,30 @@
    "expect_status": 200,
    "expect_content_type": "image/png",
    "save": "17_tooltip.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "mouse_move",
+    "x": 338,
+    "y": 247,
+    "space": "gui"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "17_tome.png"
   },
   {
    "method": "POST",

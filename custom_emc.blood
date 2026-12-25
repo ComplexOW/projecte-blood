@@ -116,7 +116,7 @@ priv fn tag_items(name: str, items: Set<u64>) -> Vec<u64> needs { marrow.Data } 
 /// Builds the item values of the world. Custom values that can no longer hold are kept but not used.
 pub fn custom_start(mut st: ServerState) needs { marrow.Core, marrow.Data } {
     let list = custom_items(st.custom.rows.view_of(), st.items, "", [])
-    if emc_table_load(mut st.emc, list.view_of()) is .Some(clash) {
+    if emc_load_gated(mut st.emc, list.view_of(), st.gates) is .Some(clash) {
         marrow.Core.log(.Error, "[ProjectE] The custom EMC values are not used, because they would create EMC. ${clash_text(clash)}")
     }
 }
@@ -199,12 +199,11 @@ priv fn custom_command(mut st: ServerState, sender: u32, w: [str]) -> str needs 
     }
     let next = CustomEmc { rows: move rows, failed: false }
     let table = emc_table_new()
-    if emc_table_load(mut table, custom_items(next.rows.view_of(), st.items, name, members.view_of()).view_of()) is .Some(clash) {
+    if emc_load_gated(mut table, custom_items(next.rows.view_of(), st.items, name, members.view_of()).view_of(), st.gates) is .Some(clash) {
         return "§cNothing was changed, because this would create EMC. ${clash_text(clash)}"
     }
     if !marrow.Save.save_blob(pe_hash("custom_emc"), custom_encode(next).view_of()) { return "§cThe EMC value could not be saved, so nothing was changed." }
     st.custom = move next
-    gate_values(mut table, st.gates)
     st.emc = move table
     emc_changed(mut st)
     if verb == "setemc" { return "Set EMC value for $name to $value!" }

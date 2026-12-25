@@ -100,7 +100,6 @@ pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.
     smelt_fuels_load(mut st.smelt, names.view_of())
     st.items = item_hashes(names.view_of())
     custom_start(mut st)
-    gate_values(mut st.emc, st.gates)
 }
 
 /// Every registered item ID hash.

@@ -129,9 +129,8 @@ pub fn claim_client() -> Option<marrow.StateLease<ClientAnchor>> needs { marrow.
 pub fn client_prepare(mut c: ClientState) needs { marrow.Core, marrow.Data, marrow.Save } {
     if !c.emc_loaded {
         c.emc_loaded = true
-        let _ = emc_table_load(mut c.emc, [])
         c.gates = gate_bits()
-        gate_values(mut c.emc, c.gates)
+        let _ = emc_load_gated(mut c.emc, [], c.gates)
         c.stale = true
     }
     if c.names.len() > 0u64 { return }

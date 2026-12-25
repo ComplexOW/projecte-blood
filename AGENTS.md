@@ -37,7 +37,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - Never call `cfg_set` outside `cfg_start`, which writes missing defaults to the file.
 
 `craft_gates.blood`
-- `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `gate_values` runs after `emc_table_load`, and the server sends the new table when the bits change.
+- `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `emc_load_gated` applies the settings before solving pack recipes. Explicit values survive disabled recipes. The server sends the new table when the bits change.
 
 `old_player.blood`, `old_items.blood`
 - `old_import(mut st, pi)` reads the server's copy of the original player file with `.Files`. Check its UUID and the destination slots before writing the world marker. Never grant inventory stacks from the file.

@@ -113,6 +113,51 @@ test "custom values and pack recipes" {
     }
 }
 
+test "pack recipes use gated inputs and reject gains" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let tome = pe_hash("tome")
+    let product = prim.id_hash_full("example:product")
+    let b = craft.MrcpBuilder.new()
+    let _t = b.add_shapeless(2u32, [craft.Ingredient.item(mc_hash("diamond"), 10000i64)], [craft.Output.guaranteed(tome, 1i64)], "projecte:tome")
+    let _a = b.add_shapeless(1u32, [craft.Ingredient.item(tome, 2i64)], [craft.Output.guaranteed(product, 1i64)], "example:product")
+    marrow.sim_set_clot_section(sim, 11u8, craft.MrcpBuilder.finish(move b))
+    provide { marrow.SimHost(sim) } {
+        let t = emc_table_new()
+        for bits in [0u32, GATE_TOME, GATE_FULL, GATE_FULL | GATE_TOME] {
+            assert emc_load_gated(mut t, [], bits).is_none()
+            assert (emc_base(t, product) > 0u64) == (bits == GATE_TOME)
+            assert emc_load_gated(mut t, [(tome, 42u64)], bits).is_none()
+            assert emc_base(t, product) == 84u64
+            assert emc_load_gated(mut t, [(tome, 42u64), (product, 85u64)], bits).is_some()
+            assert emc_load_gated(mut t, [(tome, 0u64)], bits).is_none()
+            assert emc_base(t, product) == 0u64
+        }
+        assert emc_load_gated(mut t, [(tome, 999999999u64)], 0u32).is_none()
+        assert emc_load_gated(mut t, [(tome, 999999999u64)], GATE_TOME).is_some()
+    }
+}
+
+test "custom values survive disabled crafting recipes" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    sim_config(sim, "crafting.fullKleinStars", "true")
+    marrow.sim_set_registry_ids(sim, mc_hash("item"), ["projecte:tome", "projecte:gem_helmet"])
+    provide { marrow.SimHost(sim) } {
+        let anchor = server_anchor_new()
+        let s = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        for name in ["projecte:tome", "projecte:gem_helmet"] {
+            let key = prim.id_hash_full(name)
+            assert run_command(mut s[0u64], 0u32, 2u8, "projecte setemc 42 $name").contains("Set EMC")
+            assert emc_base(s[0u64].emc, key) == 42u64
+            assert run_command(mut s[0u64], 0u32, 2u8, "projecte removeemc $name").contains("Removed")
+            assert emc_base(s[0u64].emc, key) == 0u64
+            assert run_command(mut s[0u64], 0u32, 2u8, "projecte resetemc $name").contains("Reset")
+            assert emc_base(s[0u64].emc, key) == 0u64
+        }
+    }
+}
+
 test "value commands apply, save and restore" {
     let sim = marrow.sim_new()
     let _ = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Custom EMC for the tome and gem armor now works when their normal recipes are off. Recipes that use them follow the new values.
 - Operators can import a copied ProjectE 1.1.0 player file once with `/projecte importold <player>`. Tested with generated data only.
 - The harvest band and pedestal grow water plants, seed open water and keep water when harvesting. Cane, cactus and wart use vanilla random ticks.
 - The void ring lands at the target block coordinates.
