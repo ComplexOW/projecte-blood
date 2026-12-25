@@ -1,0 +1,70 @@
+namespace projecte_blood
+
+/// Per-pack item values.
+pub struct EmcTable {
+    priv solver: craft.EmcSolver
+}
+
+/// Build the base table without consulting the host.
+pub fn emc_table_new() -> EmcTable {
+    let solver = craft.EmcSolver.new()
+    solver.set_base_value(mc_hash("diamond"), 8192i64)
+    solver.set_base_value(mc_hash("coal"), 128i64)
+    solver.set_base_value(mc_hash("dirt"), 1i64)
+    let _n = solver.solve(craft.RecipeIndex.new(), 1u32)
+    EmcTable { solver }
+}
+
+/// Resolve pack recipes against the base values.
+pub fn emc_table_load(mut t: EmcTable) needs { marrow.Core, marrow.Data } {
+    let empty: [u8; 0] = []
+    let size = marrow.Data.read_clot_section(11u8, mut empty)
+    if size <= 0i64 { return }
+    let raw = Vec.with_capacity<u8>(size.to_u64())
+    while raw.len() < size.to_u64() { raw.push(0u8) }
+    if marrow.Data.read_clot_section(11u8, mut raw.view_of_mut()) != size { return }
+    let idx = craft.RecipeIndex.new()
+    if craft.mrcp_load_any_into(raw.view_of(), mut idx) is .Ok(view) {
+        let _n = t.solver.solve(idx, view.recipe_count())
+    }
+}
+
+/// Plain item value. Zero means unavailable.
+pub fn emc_base(t: EmcTable, item_hash: u64) -> u64 {
+    if t.solver.get(item_hash) is .Some(v) { return v.to_u64() }
+    0u64
+}
+
+/// Value of one item including its charge.
+pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marrow.WorldRead } {
+    let v = emc_base(t, item_hash)
+    if v == 0u64 || meta_id == 0u32 { return v }
+    v.saturating_add(star_stored(meta_id))
+}
+
+/// Default sell rate is one to one.
+pub fn emc_sell_value(v: u64) -> u64 { v }
+
+/// Whether a valued item belongs in the fuel ring.
+pub fn emc_is_fuel(t: EmcTable, item_hash: u64) -> bool {
+    item_hash == prim.id_hash_full("minecraft:coal") && emc_base(t, item_hash) > 0u64
+}
+
+/// Group decimal digits in threes.
+pub fn emc_format(v: prim.U128) -> str {
+    let .Some((q, tail)) = prim.U128.div_rem_u64(v, 1000u64) else { return "" }
+    if q.is_zero() { return "$tail" }
+    let head = emc_format(q)
+    if tail < 10u64 { return "$head,00$tail" }
+    if tail < 100u64 { return "$head,0$tail" }
+    "$head,$tail"
+}
+
+/// Abbreviate trillion and larger balances.
+pub fn emc_format_short(v: prim.U128) -> str {
+    let .Some((q, rem)) = prim.U128.div_rem_u64(v, 1000000000000u64) else { return "" }
+    if q.is_zero() { return emc_format(v) }
+    let whole = emc_format(q)
+    let fraction = rem / 10000000000u64
+    "${whole}.$fraction Trillion"
+}
