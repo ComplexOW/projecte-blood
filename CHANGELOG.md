@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The harvest band cuts tall seagrass without removing its water.
+- The harvest band and pedestal grow water plants, seed open water and keep water when harvesting. Cane, cactus and wart use vanilla random ticks.
 - The void ring lands at the target block coordinates.
 - Shots in flight fly on after the world or their chunk is loaded again. They keep their owner, kind, charge and speed.
 - Shots wait at the edge of the running chunks instead of flying on unseen, and also hit boats, minecarts, end crystals and item frames.

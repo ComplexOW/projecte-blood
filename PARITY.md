@@ -398,7 +398,8 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|
 |Catalysts, the Mercurial Eye and area mining of matter tools drop everything at one place, merged into stacks. Contents of chests still fall out at the chest, as upstream|done|
 |Divining rods roll the real loot of each block, with loot changes of other mods|done|
-|The harvest band grows plants by its own rules. It harvests tall seagrass but skips other water plants and open water growth|todo|
+|The harvest band and pedestal grow water plants and seed open water. They keep water when cutting plants and leave kelp roots in place|done|
+|Harvesting unfamiliar bone meal targets. Marrow 0.3.10 returns false for both invalid targets and failed growth rolls. It has no separate validity query. The band leaves plants without known maturity rules in place|blocked|
 |The repair talisman skips the main hand during swings and ignores unbreakable items. Players share a cooldown across talismans. Each talisman in a chest or bag has its own timer|done|
 |The void ring lands at the hit block coordinates and resets fall distance|done|
 |Entity hitboxes (F3 + B) also show the reach of pedestals. Marrow cannot read that setting, only the key press, so it counts from off at every start. If hitboxes were left on when the game closed, the two are swapped until the next start|done, differs|

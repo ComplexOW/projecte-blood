@@ -483,3 +483,49 @@ test "talisman skips the main hand only while swinging" {
         assert meta_at(0u16) == (craft_damage(0u32, 6u32) ?? 0u32)
     }
 }
+
+test "water growth needs a source and a surviving plant" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_register_block_state(s, 91u32, "minecraft:water[level=0]", true, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_SOURCE, 100.0f32, [])
+    marrow.sim_register_block_state(s, 92u32, "minecraft:water[level=1]", false, marrow.BLOCK_FLUID_WATER, 100.0f32, [])
+    marrow.sim_register_block_state(s, 93u32, "minecraft:seagrass", true, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_BONEMEALABLE, 0.0f32, [])
+    marrow.sim_set_block_can_survive(s, 0i32, 3i32, 64i32, 2i32, 93u32, 0u32)
+    provide { marrow.SimHost(s) } {
+        let at = marrow.Vec3d { x: 2.0f64, y: 64.0f64, z: 2.0f64 }
+        marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 2i32, 91u32)
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 2i32, 91u32)
+        marrow.WorldWrite.set_block(0i32, 2i32, 65i32, 2i32, 92u32)
+        // This seed rolls zero on the first 1 in 512 attempt.
+        let r = 881u64
+        grow_box(mut r, 0u32, 0i32, at, at, false)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 93u32
+        assert marrow.WorldRead.get_block(0i32, 3i32, 64i32, 2i32) == 91u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 65i32, 2i32) == 92u32
+    }
+}
+
+test "the harvest pedestal grows kelp and leaves its base in water" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let flags = marrow.BLOCK_FLUID_WATER | marrow.BLOCK_BONEMEALABLE
+    marrow.sim_register_block_state(s, 91u32, "minecraft:water[level=0]", true, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_SOURCE, 100.0f32, [])
+    marrow.sim_register_block_state(s, 92u32, "minecraft:kelp_plant", true, flags, 0.0f32, [])
+    marrow.sim_register_block_state(s, 93u32, "minecraft:kelp[age=4]", true, flags, 0.0f32, [])
+    marrow.sim_set_growable(s, 0i32, 2i32, 64i32, 2i32, 1u32)
+    provide { marrow.SimHost(s) } {
+        let at = marrow.Vec3d { x: 2.0f64, y: 64.0f64, z: 2.0f64 }
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 92u32)
+        marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 2i32, 93u32)
+        marrow.WorldWrite.set_block(0i32, 2i32, 65i32, 2i32, 91u32)
+        let r = 881u64
+        grow_box(mut r, 0u32, 0i32, at, at, true)
+        assert !marrow.WorldWrite.apply_bonemeal(0i32, 2i32, 64i32, 2i32)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 93u32
+        marrow.WorldWrite.set_block(0i32, 2i32, 65i32, 2i32, T_STONE)
+        grow_box(mut r, 0u32, 0i32, at, at, true)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 91u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 92u32
+        assert sim_drop_count(s) == 1u64
+    }
+}

@@ -159,99 +159,193 @@ priv struct Plant {
     priv id: u32
     priv bone: bool
     priv ripe: bool
-    // Nether wart, sugar cane and cactus grow by age, since they take no bone meal.
-    priv ages: bool
-    // 0 never, 1 always, 2 keeps the lowest block, 3 cactus, 4 keeps the highest block.
-    priv cut: u8
+    priv ticks: bool
+    priv water: bool
+    priv pair: bool
+    priv vanilla: bool
+    priv body: u64
+    priv direction: i32
+    priv cut: bool
 }
 
 priv fn plant_of(mut seen: Vec<Plant>, id: u32, indirect: bool) -> Plant needs { marrow.WorldRead, marrow.Data } {
     for e in seen { if e.id == id { return e } }
-    let p = Plant { id: id, bone: false, ripe: false, ages: false, cut: 0u8 }
-    let (base, _) = philo_split(philo_name(id))
+    let (base, props) = philo_split(philo_name(id))
     let h = block_hash_of(id)
-    let self_only = base != "minecraft:grass_block" && !base.ends_with("_nylium") && !base.ends_with("moss_block")
-    let boned = self_only || indirect
-    p.bone = boned && (facts_of(id).flags & marrow.BLOCK_BONEMEALABLE) != 0u32
+    let p = Plant { id: id, bone: false, ripe: false, ticks: false, water: false, vanilla: base.starts_with("minecraft:"), pair: props.contains("half=lower"), body: 0u64, direction: 1i32, cut: false }
+    let other = base == "minecraft:grass_block" || base.ends_with("_nylium") || base.ends_with("moss_block")
+    p.water = base == "minecraft:water" && props.contains("level=0")
+    p.bone = (facts_of(id).flags & marrow.BLOCK_BONEMEALABLE) != 0u32
     if marrow.WorldRead.block_plant_info(id) is .Some(i) {
         p.ripe = i.is_mature
-        p.bone = boned && i.bonemealable
+        p.bone = p.bone || i.bonemealable
     }
-    if base == "minecraft:sugar_cane" || base == "minecraft:bamboo" { p.cut = 2u8 }
-    else if base == "minecraft:cactus" { p.cut = 3u8 }
-    else if base == "minecraft:vine" { p.cut = 4u8 }
-    else if self_only && p.ripe && !base.ends_with("_stem") { p.cut = 1u8 }
-    else if !p.bone && (base == "minecraft:dead_bush" || base == "minecraft:tall_seagrass" || in_tag("minecraft:small_flowers", h)) { p.cut = 1u8 }
-    p.ages = !p.bone && (base == "minecraft:nether_wart" || base == "minecraft:sugar_cane" || base == "minecraft:cactus")
-    if in_tag("projecte:blacklist/harvest", h) { p.cut = 0u8 }
+    p.ticks = !p.bone && (in_tag("projecte:override/plantable", h) || in_tag("minecraft:flowers", h) || in_tag("minecraft:leaves", h) ||
+        base == "minecraft:vine" || base == "minecraft:cactus" || base == "minecraft:sugar_cane" || base == "minecraft:nether_wart" ||
+        base == "minecraft:dead_bush" || base == "minecraft:tall_seagrass" || base == "minecraft:tall_grass" || base == "minecraft:large_fern" ||
+        base == "minecraft:melon" || base == "minecraft:pumpkin" || base == "minecraft:bush" || base == "minecraft:firefly_bush" || base.ends_with("_dry_grass"))
+    p.cut = !other && !base.ends_with("_stem") && base != "minecraft:lily_pad" && !props.contains("half=upper") && !in_tag("projecte:blacklist/harvest", h)
+    if base.ends_with("_leaves") { p.cut = p.cut && props.contains("distance=7") && props.contains("persistent=false") }
+    if base == "minecraft:kelp" || base == "minecraft:kelp_plant" { p.body = mc_hash("kelp_plant") }
+    if base == "minecraft:twisting_vines" || base == "minecraft:twisting_vines_plant" { p.body = mc_hash("twisting_vines_plant") }
+    if base == "minecraft:weeping_vines" || base == "minecraft:weeping_vines_plant" {
+        p.body = mc_hash("weeping_vines_plant")
+        p.direction = -1i32
+    }
+    if base == "minecraft:cave_vines" || base == "minecraft:cave_vines_plant" {
+        p.body = mc_hash("cave_vines_plant")
+        p.direction = -1i32
+        p.ripe = props.contains("berries=true")
+    }
+    if other && !indirect { p.bone = false }
     seen.push(p)
     p
 }
 
-priv fn cut_ok(p: Plant, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
-    if p.cut <= 1u8 { return p.cut == 1u8 }
+// A failed success roll does not mean the plant is ripe. Check position-dependent targets separately.
+priv fn ready_to_cut(p: Plant, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead, marrow.Data } {
     let h = block_hash_of(p.id)
-    let up = block_hash_of(marrow.WorldRead.get_block(dim, x, y + 1i32, z)) == h
-    let down = block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)) == h
-    if p.cut == 2u8 { return down }
-    if p.cut == 3u8 { return !down && up }
-    up
-}
-
-// Ages wart, cane and cactus by `steps` random ticks. Cane and cactus add a block at full age, up to three high.
-priv fn age_plant(id: u32, dim: i32, x: i32, y: i32, z: i32, steps: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
-    let name = philo_name(id)
-    let (base, _) = philo_split(name)
-    let .Some(i) = marrow.WorldRead.block_plant_info(id) else { return }
-    let age = i.age.to_u32()
-    let tall = base != "minecraft:nether_wart"
-    let top = i.max_age.to_u32()
-    let next = age + (if tall { steps } else { 1u32 })
-    if next > top { next = if tall { 0u32 } else { top } }
-    if next == age { return }
-    if tall && next == 0u32 {
-        if marrow.WorldRead.get_block(dim, x, y + 1i32, z) != 0u32 { return }
-        let h = block_hash_of(id)
-        if block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)) == h && block_hash_of(marrow.WorldRead.get_block(dim, x, y - 2i32, z)) == h { return }
-        let .Some(fresh) = marrow.WorldRead.block_state_id("$base[age=0]") else { return }
-        if !marrow.WorldWrite.place_block_as(0u32, dim, x, y + 1i32, z, fresh, 0u64) { return }
+    if p.body != 0u64 {
+        if block_hash_of(marrow.WorldRead.get_block(dim, x, y - p.direction, z)) != p.body { return false }
+        if p.body == mc_hash("cave_vines_plant") { return p.ripe }
+        let tip = y
+        while block_hash_of(marrow.WorldRead.get_block(dim, x, tip, z)) == p.body { tip += p.direction }
+        let next = marrow.WorldRead.get_block(dim, x, tip + p.direction, z)
+        if p.body == mc_hash("kelp_plant") { return block_hash_of(next) != mc_hash("water") }
+        return next != 0u32
     }
-    let .Some(to) = marrow.WorldRead.block_state_id(name.replace("age=$age", "age=$next")) else { return }
-    let _ = marrow.WorldWrite.set_block_flags(dim, x, y, z, to, 3u32)
+    if h == mc_hash("sea_pickle") {
+        return (facts_of(p.id).flags & marrow.BLOCK_FLUID_WATER) == 0u32 || !in_tag("minecraft:coral_blocks", block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)))
+    }
+    if h == mc_hash("seagrass") { return block_hash_of(marrow.WorldRead.get_block(dim, x, y + 1i32, z)) != mc_hash("water") }
+    if h == mc_hash("short_grass") || h == mc_hash("fern") { return marrow.WorldRead.get_block(dim, x, y + 1i32, z) != 0u32 }
+    if h == mc_hash("vine") { return block_hash_of(marrow.WorldRead.get_block(dim, x, y + 1i32, z)) == h }
+    if h == mc_hash("sugar_cane") || h == mc_hash("bamboo") || h == mc_hash("cactus") {
+        let down = block_hash_of(marrow.WorldRead.get_block(dim, x, y - 1i32, z)) == h
+        if h == mc_hash("cactus") { return !down && block_hash_of(marrow.WorldRead.get_block(dim, x, y + 1i32, z)) == h }
+        if h == mc_hash("sugar_cane") { return down }
+        let top = y
+        while top - y < 15i32 && block_hash_of(marrow.WorldRead.get_block(dim, x, top + 1i32, z)) == h { top += 1i32 }
+        let bottom = y
+        while y - bottom < 15i32 && block_hash_of(marrow.WorldRead.get_block(dim, x, bottom - 1i32, z)) == h { bottom -= 1i32 }
+        return down && (top - bottom >= 15i32 || marrow.WorldRead.get_block(dim, x, top + 1i32, z) != 0u32 || philo_name(marrow.WorldRead.get_block(dim, x, top, z)).contains("stage=1"))
+    }
+    p.ripe || (!p.bone && h != mc_hash("nether_wart"))
 }
 
-/// Grows plants at random. With `harvest` they grow faster and ripe ones are cut.
+priv fn water_patch(mut r: u64, player: u32, dim: i32, x: i32, y: i32, z: i32, source: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let .Some(grass) = marrow.WorldRead.block_state_id("minecraft:seagrass") else { return }
+    let corals = [0u64
+        64]
+    let biomes = [0u64
+        64]
+    let n = marrow.Data.tag_entries(marrow.TAG_KIND_BLOCK, mc_hash("underwater_bonemeals"), mut corals)
+    let m = marrow.Data.tag_entries(marrow.TAG_KIND_BIOME, mc_hash("produces_corals_from_bonemeal"), mut biomes)
+    for i in 0u32..128u32 {
+        let a = x
+        let b = y
+        let c = z
+        let blocked = false
+        for _j in 0u32..(i / 16u32) {
+            a += rnd_below(mut r, 3u64).to_i32() - 1i32
+            b += (rnd_below(mut r, 3u64).to_i32() - 1i32) * rnd_below(mut r, 3u64).to_i32() / 2i32
+            c += rnd_below(mut r, 3u64).to_i32() - 1i32
+            let id = marrow.WorldRead.get_block(dim, a, b, c)
+            if id == marrow.BLOCK_UNLOADED || (facts_of(id).flags & marrow.BLOCK_FULL_CUBE) != 0u32 {
+                blocked = true
+                break
+            }
+        }
+        if blocked { continue }
+        let now = marrow.WorldRead.get_block(dim, a, b, c)
+        if (now != source && now != grass) || !ring_edit(player, dim, a, b, c) { continue }
+        let plant = grass
+        if n > 0i64 && n <= 64i64 && m > 0i64 && m <= 64i64 && rnd_below(mut r, 4u64) == 0u64 {
+            if marrow.WorldRead.biome_climate_at(dim, a, b, c) is .Some(climate) {
+                for j in 0u64..m.to_u64() {
+                    if biomes[j] == climate.biome_hash {
+                        plant = marrow.WorldRead.item_to_block(corals[rnd_below(mut r, n.to_u64())]) ?? grass
+                        break
+                    }
+                }
+            }
+        }
+        if (marrow.WorldRead.block_can_survive(dim, a, b, c, plant) & marrow.BLOCK_CHECK_CAN_SURVIVE) == 0u32 { continue }
+        if now == source {
+            let _ = marrow.WorldWrite.set_block_flags(dim, a, b, c, plant, 3u32)
+        } else if rnd_below(mut r, 10u64) == 0u64 {
+            let _ = marrow.WorldWrite.apply_bonemeal(dim, a, b, c)
+        }
+    }
+}
+
+priv fn cut_plant(p: Plant, player: u32, dim: i32, x: i32, y: i32, z: i32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let to = 0u32
+    if (facts_of(p.id).flags & marrow.BLOCK_FLUID_WATER) != 0u32 {
+        let .Some(water) = marrow.WorldRead.block_state_id("minecraft:water[level=0]") else { return }
+        to = water
+    }
+    // Double plant loot can test the other half. Roll it before neighbor updates remove that half.
+    if p.pair {
+        let out = Vec.filled<marrow.LootStack>(marrow.LOOT_MAX_STACKS, marrow.loot_stack_empty())
+        let n = marrow.WorldWrite.roll_block_loot(dim, x, y, z, p.id, player, 0u64, 0u32, 0u32, mut out.view_of_mut())
+        if !marrow.WorldWrite.set_block_flags(dim, x, y, z, to, 3u32) { return }
+        for i in 0u64..n.to_u64() {
+            let s = marrow.StackHandle { key: resource.key_from_bits(out[i].item_hash), amount: out[i].count.to_i64(), aux_val: out[i].meta_id.to_u64() }
+            if !marrow.WorldWrite.drop_item_ex(dim, center_of(x, y, z), marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, s, 10i32) {
+                marrow.Core.log(.Error, "[ProjectE] The host refused a plant drop.")
+            }
+        }
+    } else if marrow.WorldWrite.set_block_flags(dim, x, y, z, to, 3u32) {
+        let _ = marrow.WorldWrite.drop_block_loot(dim, x, y, z, p.id, player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32)
+    }
+}
+
+/// Grows plants at random. With harvest they grow faster and ripe ones are cut.
 pub fn grow_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, harvest: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let c = cells_in(dim, lo, hi)
     let seen = Vec.new<Plant>()
     let indirect = cfg_on(CFG_HARVEST_INDIRECT)
     let chance = if harvest { 16u64 } else { 32u64 }
+    let grew_water = false
     for i in 0u64..c.ids.len() {
         let id = c.ids[i]
         if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
         let p = plant_of(mut seen, id, indirect)
-        if !p.bone && !p.ages && p.cut == 0u8 { continue }
+        if !p.bone && !p.ticks && !p.water { continue }
         let (x, y, z) = cell_at(c, i)
-        if p.bone && !p.ripe {
-            if rnd_below(mut r, chance) == 0u64 && ring_edit(player, dim, x, y, z) && marrow.WorldWrite.apply_bonemeal(dim, x, y, z) {
-                let _ = marrow.WorldWrite.spawn_particle(dim, mc_hash("happy_villager"), center_of(x, y, z), marrow.Vec3d { x: 0.3f64, y: 0.3f64, z: 0.3f64 }, 0.0f32, 5u32, 0u64, 0u32)
+        if marrow.WorldRead.get_block(dim, x, y, z) != id { continue }
+        if p.water {
+            if grew_water || rnd_below(mut r, 512u64) != 0u64 || !ring_edit(player, dim, x, y, z) { continue }
+            water_patch(mut r, player, dim, x, y, z, id)
+            grew_water = true
+        } else if p.bone && !p.ripe {
+            if harvest && p.cut && ready_to_cut(p, dim, x, y, z) {
+                if ring_edit(player, dim, x, y, z) { cut_plant(p, player, dim, x, y, z) }
+                continue
             }
-            if p.cut != 2u8 { continue }
-        } else if p.ages && !p.ripe && rnd_below(mut r, chance / 4u64) == 0u64 && ring_edit(player, dim, x, y, z) {
-            age_plant(id, dim, x, y, z, if harvest { 8u32 } else { 4u32 })
-        }
-        if !harvest || !cut_ok(p, dim, x, y, z) || !ring_edit(player, dim, x, y, z) { continue }
-        let now = marrow.WorldRead.get_block(dim, x, y, z)
-        if now == 0u32 || block_hash_of(now) != block_hash_of(id) { continue }
-        let facts = facts_of(now)
-        if (facts.flags & marrow.BLOCK_FLUID_WATER) != 0u32 {
-            let .Some(water) = marrow.WorldRead.block_state_id("minecraft:water[level=0]") else { continue }
-            if marrow.WorldWrite.set_block_flags(dim, x, y, z, water, 3u32) {
-                let _ = marrow.WorldWrite.drop_block_loot(dim, x, y, z, now, player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32)
-            }
+            if rnd_below(mut r, chance) != 0u64 || !ring_edit(player, dim, x, y, z) { continue }
+            if p.vanilla {
+                if !marrow.WorldWrite.apply_bonemeal(dim, x, y, z) { continue }
+            } else if !marrow.WorldWrite.apply_bonemeal_ex(dim, x, y, z, marrow.BONEMEAL_ALLOW_MARROW) { continue }
         } else {
-            let _ = break_block(player, marrow.TOOL_SLOT_NONE, dim, x, y, z, now, facts)
+            if p.ticks && rnd_below(mut r, chance / 4u64) == 0u64 && ring_edit(player, dim, x, y, z) {
+                let steps = if harvest { 8u32 } else { 4u32 }
+                for _j in 0u32..steps {
+                    if !marrow.WorldWrite.random_tick_block(dim, x, y, z) { break }
+                    let now = marrow.WorldRead.get_block(dim, x, y, z)
+                    if now == p.id { continue }
+                    if block_hash_of(now) != block_hash_of(id) { break }
+                    p = plant_of(mut seen, now, indirect)
+                }
+            }
+            if harvest && p.cut && marrow.WorldRead.get_block(dim, x, y, z) == p.id && ready_to_cut(p, dim, x, y, z) && ring_edit(player, dim, x, y, z) {
+                cut_plant(p, player, dim, x, y, z)
+            }
+            continue
         }
+        marrow.WorldWrite.play_sound(mc_hash("item.bone_meal.use"), 0u64, dim, center_of(x, y, z), 1.0f32, 1.0f32, 0u16)
+        let _ = marrow.WorldWrite.spawn_particle(dim, mc_hash("happy_villager"), center_of(x, y, z), marrow.Vec3d { x: 0.3f64, y: 0.3f64, z: 0.3f64 }, 0.0f32, 5u32, 0u64, 0u32)
     }
 }
 

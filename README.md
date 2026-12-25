@@ -29,6 +29,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
 - Shots in flight fly on after the world or their chunk is loaded again, and area mining drops everything in one place
 - A config file for tooltips, cooldowns, crafting, EMC loss and item rules
+- The Harvest Goddess Band and its pedestal grow kelp, seagrass and sea pickles. They also grow seagrass in open water and coral in warm oceans.
 - Repair talismans mend the held item between swings. Each talisman in a chest or bag waits a second after a repair.
 - The Void Ring jumps to the block in view or 32 blocks ahead on a miss
 - Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
@@ -41,6 +42,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 
 ### Not possible in Marrow 0.3.10
 
+- For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
 - Gem boots do not widen the view.
 - Lightning from shots and pedestals is not credited to the player who caused it.
 - A nova lights as soon as fire or lava touches it. ProjectE waits for the fire to burn the block.
