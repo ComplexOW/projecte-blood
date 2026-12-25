@@ -26,7 +26,7 @@ pub fn craft_damage(meta: u32, damage: u32) -> Option<u32> needs { marrow.WorldR
     .Some(out)
 }
 
-priv fn craft_repair(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn craft_repair(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let tool = marrow.stack_handle_empty()
     let i = 0u64
     while i < grid.len() {
@@ -204,7 +204,7 @@ priv fn smelt_grid(smelt: SmeltTable, grid: [marrow.StackHandle]) -> Option<(u64
     .None
 }
 
-priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let st = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
@@ -215,8 +215,36 @@ priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data
     let _ = marrow.WorldWrite.set_craft_output(craft_stack(item, count, 0u32), rem)
 }
 
+// Gem armor and the tome, each with a variant for full stars. Returns whether `recipe` is one of them.
+priv fn craft_star_item(recipe: u64, grid: [marrow.StackHandle]) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let star = exact("projecte:klein_star_omega")
+    for (name, a, b, c) in [
+        ("gem_helmet", "projecte:rm_helmet", "projecte:evertide_amulet", "projecte:soul_stone"),
+        ("gem_chestplate", "projecte:rm_chestplate", "projecte:volcanite_amulet", "projecte:body_stone"),
+        ("gem_leggings", "projecte:rm_leggings", "projecte:black_hole_band", "projecte:watch_of_flowing_time"),
+        ("gem_boots", "projecte:rm_boots", "projecte:swiftwolf_rending_gale", "projecte:swiftwolf_rending_gale"),
+    ] {
+        let full = recipe == pe_hash("full_star_${name}")
+        if !full && recipe != pe_hash(name) { continue }
+        if !gate_open(gate_bits(), false, full) || (full && !stars_full(grid)) { return true }
+        craft_finish(grid, [exact(a), exact(b), exact(c), star], false, "projecte:${name}", 1i64)
+        return true
+    }
+    let alt = recipe == pe_hash("tome_alt") || recipe == pe_hash("full_star_tome_alt")
+    let full = recipe == pe_hash("full_star_tome") || recipe == pe_hash("full_star_tome_alt")
+    if !alt && !full && recipe != pe_hash("tome") { return false }
+    if !gate_open(gate_bits(), true, full) || (full && !stars_full(grid)) { return true }
+    let h = exact("projecte:high_covalence_dust")
+    let m = exact("projecte:medium_covalence_dust")
+    let l = exact("projecte:low_covalence_dust")
+    let b = exact("minecraft:book")
+    let rows = if alt { [l, m, h, star, b, star, h, m, l] } else { [h, m, l, star, b, star, l, m, h] }
+    craft_finish(grid, rows, true, "projecte:tome", 1i64)
+    true
+}
+
 /// Evaluates catalyst, star, repair and stone smelting recipes against the server's grid.
-pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let .Some(input) = marrow.WorldWrite.craft_input() else { return }
     if input.width == 0u8 || input.width > 3u8 || input.height == 0u8 || input.height > 3u8 { return }
     let grid = input.slots.view_of()
@@ -240,6 +268,7 @@ pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marro
         craft_smelt(grid)
         return
     }
+    if craft_star_item(recipe, grid) { return }
     if recipe == prim.id_hash_full("projecte:aeternalis_fuel") {
         let material = exact("projecte:mobius_fuel")
         craft_finish(grid, [exact("projecte:philosophers_stone"), material, material, material, material], false, "projecte:aeternalis_fuel", 1i64)
@@ -321,14 +350,6 @@ pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marro
     }
     if recipe == prim.id_hash_full("projecte:conversions/water_to_ice") {
         craft_finish(grid, [either("projecte:arcana_ring", "projecte:zero_ring"), either("minecraft:water_bucket", "projecte:evertide_amulet")], false, "minecraft:ice", 1i64)
-        return
-    }
-    if recipe == prim.id_hash_full("projecte:gem_chestplate") {
-        craft_finish(grid, [exact("projecte:rm_chestplate"), exact("projecte:volcanite_amulet"), exact("projecte:body_stone"), exact("projecte:klein_star_omega")], false, "projecte:gem_chestplate", 1i64)
-        return
-    }
-    if recipe == prim.id_hash_full("projecte:gem_helmet") {
-        craft_finish(grid, [exact("projecte:rm_helmet"), exact("projecte:evertide_amulet"), exact("projecte:soul_stone"), exact("projecte:klein_star_omega")], false, "projecte:gem_helmet", 1i64)
         return
     }
     if recipe == prim.id_hash_full("projecte:interdiction_torch") {

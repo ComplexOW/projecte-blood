@@ -124,7 +124,7 @@ priv fn machine_push(mut st: ServerState, si: u64, before: [storage.SlotStack]) 
 }
 
 /// Whether a machine takes `a` into a slot with this role. `lock` is the template item.
-pub fn machine_accept(k: u8, role: SlotRole, lock: u64, emc: EmcTable, smelt: SmeltTable, a: storage.SlotStack) -> bool needs { marrow.Data, marrow.WorldRead } {
+pub fn machine_accept(k: u8, role: SlotRole, lock: u64, emc: EmcTable, smelt: SmeltTable, a: storage.SlotStack) -> bool needs { marrow.Data, marrow.WorldRead, marrow.Save } {
     if st_is_empty(a) || role == .Ghost || role == .Output { return false }
     if role == .Any { return true }
     if machine_is_furnace(k) { return if role == .Star { is_fuel(smelt, a.item_hash) } else { smelt_one(smelt, a.item_hash).is_some() } }
@@ -135,7 +135,7 @@ pub fn machine_accept(k: u8, role: SlotRole, lock: u64, emc: EmcTable, smelt: Sm
 }
 
 /// Tells the click engine which held items fit the inputs.
-priv fn machine_tags(mut s: Session, emc: EmcTable, smelt: SmeltTable) needs { marrow.Data, marrow.WorldRead } {
+priv fn machine_tags(mut s: Session, emc: EmcTable, smelt: SmeltTable) needs { marrow.Data, marrow.WorldRead, marrow.Save } {
     s.cs.item_tags.clear()
     if s.extra == M_CHEST { return }
     let lock: u64 = if machine_ghost(s.extra) { s.cs.slots[0u64].item_hash } else { 0u64 }
@@ -166,7 +166,7 @@ priv fn shift_into(mut cs: storage.ContainerSession, from: u64, to: u64, a: stor
 }
 
 /// Shift click with the upstream slot order: hotbar before main, stacks before empty slots.
-priv fn machine_shift(mut s: Session, k: u8, emc: EmcTable, smelt: SmeltTable, slot: u64) needs { marrow.Data, marrow.WorldRead } {
+priv fn machine_shift(mut s: Session, k: u8, emc: EmcTable, smelt: SmeltTable, slot: u64) needs { marrow.Data, marrow.WorldRead, marrow.Save } {
     let a: storage.SlotStack = s.cs.slots[slot]
     if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
     let own: u64 = s.own
@@ -203,7 +203,7 @@ priv fn machine_set_ghost(mut s: Session, emc: EmcTable) needs { marrow.WorldRea
     else if h != 0u64 && (if machine_is_collector(s.extra) { emc_is_fuel(emc, h) } else { emc_base(emc, h) > 0u64 }) { s.cs.slots[0u64] = st_plain(h, 1i32) }
 }
 
-priv fn machine_click(mut s: Session, emc: EmcTable, smelt: SmeltTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.Data, marrow.WorldRead } {
+priv fn machine_click(mut s: Session, emc: EmcTable, smelt: SmeltTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.Data, marrow.WorldRead, marrow.Save } {
     if slot == 0i32 && machine_ghost(s.extra) {
         machine_set_ghost(mut s, emc)
         return

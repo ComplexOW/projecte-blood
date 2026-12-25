@@ -571,7 +571,7 @@ pub fn find_item(player: u32, item: u64) -> Option<Held> needs { marrow.WorldRea
     .None
 }
 
-priv fn shot_pay(mut st: ServerState, s: Shot, item: str, cost: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn shot_pay(mut st: ServerState, s: Shot, item: str, cost: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     ensure_emc(mut st)
     let .Some(h) = find_item(s.owner, pe_hash(if s.charge == 1u8 { "arcana_ring" } else { item })) else { return false }
     held_pay(st.emc, mut h, cost, true)
@@ -655,7 +655,7 @@ priv fn randomizer_puff(s: Shot) needs { marrow.WorldWrite } {
     let _ = marrow.WorldWrite.spawn_particle(s.dim, mc_hash("portal"), at, marrow.Vec3d { x: 0.0f64, y: 0.5f64, z: 0.0f64 }, 1.0f32, 8u32, 0u64, 0u32)
 }
 
-priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     if s.kind == SHOT_LENS {
         lens_explode(s)
         return
@@ -706,7 +706,7 @@ pub fn push_entity(id: ai.EntityId, e: marrow.EntityInfo, push: marrow.Vec3d, k:
 }
 
 // Swaps a mob for another type from the same upstream list, for 384 EMC.
-priv fn randomize_mob(mut st: ServerState, player: u32, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn randomize_mob(mut st: ServerState, player: u32, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let tag = if in_tag("projecte:randomizer/peaceful", e.type_hash) { "projecte:randomizer/peaceful" } else { "projecte:randomizer/hostile" }
     if !in_tag(tag, e.type_hash) { return }
     let list = Vec.new<str>()

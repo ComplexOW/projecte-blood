@@ -1,0 +1,19 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "projecte:full_star_gem_chestplate",
+  "category": "equipment",
+  "pattern": [
+    "AB",
+    "CD"
+  ],
+  "key": {
+    "A": "projecte:rm_chestplate",
+    "B": "projecte:volcanite_amulet",
+    "C": "projecte:body_stone",
+    "D": "projecte:klein_star_omega"
+  },
+  "result": {
+    "id": "projecte:gem_chestplate",
+    "count": 1
+  }
+}

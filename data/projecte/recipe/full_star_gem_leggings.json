@@ -1,0 +1,19 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "projecte:full_star_gem_leggings",
+  "category": "equipment",
+  "pattern": [
+    "AB",
+    "CD"
+  ],
+  "key": {
+    "A": "projecte:rm_leggings",
+    "B": "projecte:black_hole_band",
+    "C": "projecte:watch_of_flowing_time",
+    "D": "projecte:klein_star_omega"
+  },
+  "result": {
+    "id": "projecte:gem_leggings",
+    "count": 1
+  }
+}

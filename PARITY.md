@@ -159,19 +159,19 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 
 |Surface|Status|
 |---|---|
-|86 shaped, 33 shapeless and 31 server-evaluated recipes, 150 of 156 upstream files|done|
+|84 shaped, 31 shapeless and 41 server-evaluated recipes, all 156 upstream files|done|
 |Catalysts return with their components, buckets come back empty, each craft pays one item per slot|done|
 |Klein star upgrades add up stored EMC and cap it at the new star, as upstream|done|
 |Covalence repair keeps enchantments and names|done|
 |Philosopher's stone smelting of seven items, vanilla and pack furnace recipes|done|
-|Recipe book entry and ghost placement for the 29 catalyst and star recipes that upstream lists there. The book shows shapeless ones as a fixed pattern, but any order still works|done|
-|Six full_star alternatives for gem armor and tome. Off by default upstream, needs the fullKleinStars option|todo|
-|craftableTome option. The tome recipes are always on, upstream they are off by default|todo|
+|Recipe book entry and ghost placement for the catalyst and star recipes that upstream lists there. The book shows shapeless ones as a fixed pattern, but any order still works|done|
+|Six full_star alternatives for gem armor and tome, used when `fullKleinStars` is on. The recipe book draws the star without its charge|done|
+|`craftableTome` and `fullKleinStars` decide which recipes work, and the tome and gem armor lose their EMC as upstream. Marrow loads recipe files without conditions, so the server refuses the recipe and the book does not unlock it. A recipe that is already unlocked stays in the book after a change|done|
 |Phantom conversions from pe_custom_conversions defaults and metals, built into the generated EMC table|done|
 |All 363 world transmutations for colors, defaults, oxidization and wood|done|
 |31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
 |21 loot tables, player_attack damage type and four vanilla damage tags. Each loot table and advancement was compared with upstream|done|
-|167 of 173 advancements. The other six unlock the full_star recipes|done|
+|All 173 advancements. The 12 for gem armor and the tome also wait for the settings through the criterion `projecte:recipe_works`|done|
 |World transmutations and collector fuel upgrades as recipe data, which JEI and EMI read. Recipes checked by the server show up through their pattern|done|
 |EMI: both categories with title, icon, stone, collectors and matter furnaces as workstations, the EMC cost of upgrades, search aliases and default recipes|done|
 |Recipe transfer from JEI into the stone's crafting grid. The server looks up the recipe and moves the player's own items, all or nothing|done|
@@ -310,14 +310,18 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Client|statToolTips|true|done|
 |Client|tag|false|done|
 |Common|debugLogging|false|not applicable, this port writes no debug messages|
-|Common|craftableTome|false|todo|
-|Common|fullKleinStars|false|todo|
-|Mapping|dumpToFile|false|todo|
-|Mapping|usePregenerated|false|todo|
-|Mapping|logFoundExploits|true|todo|
-|Mapping|mapper.enabled|mapper.isAvailable()|todo|
-|Mapping|processor.enabled|processor.isAvailable()|todo|
-|Mapping|processor.persistent|processor.usePersistentComponents()|todo|
+|Common|craftableTome|false|done|
+|Common|fullKleinStars|false|done|
+|Mapping|dumpToFile|false|not applicable, a mod may not write files without the `.Files` capability|
+|Mapping|usePregenerated|false|not applicable, the values of vanilla and ProjectE items always ship with the mod|
+|Mapping|logFoundExploits|true|not applicable, exploits in pack recipes are blocked without a log line|
+|Mapping|mapper.enabled|mapper.isAvailable()|not applicable, the mappers ran when the shipped values were built|
+|Mapping|processors.Damage-Processor.enabled|true|done|
+|Mapping|processors.Enchantment-Processor.enabled|false|done|
+|Mapping|processors.Enchantment-Processor.enchantment_emc_bonus|5000, 0, 9223372036854775807|done, the limit here is 2147483647|
+|Mapping|processors.Stored-EMC-Processor.enabled|true|done|
+|Mapping|other processors|processor.isAvailable()|not applicable, this port does not value those components|
+|Mapping|processor.persistent|processor.usePersistentComponents()|not applicable, knowledge holds plain items without components|
 |Server.cooldown.pedestal|archangel|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|body|10, -1, 2147483647|done|
 |Server.cooldown.pedestal|evertide|20, -1, 2147483647|blocked, Marrow keeps the weather behind the Host capability|

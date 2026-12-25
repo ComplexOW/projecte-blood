@@ -1,14 +1,19 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "marrow:custom_crafting",
+  "id": "projecte:gem_leggings",
   "category": "equipment",
-  "ingredients": [
-    "projecte:rm_leggings",
-    "projecte:black_hole_band",
-    "projecte:watch_of_flowing_time",
-    "projecte:klein_star_omega"
+  "pattern": [
+    "AB",
+    "CD"
   ],
+  "key": {
+    "A": "projecte:rm_leggings",
+    "B": "projecte:black_hole_band",
+    "C": "projecte:watch_of_flowing_time",
+    "D": "projecte:klein_star_omega"
+  },
   "result": {
-    "count": 1,
-    "id": "projecte:gem_leggings"
+    "id": "projecte:gem_leggings",
+    "count": 1
   }
 }

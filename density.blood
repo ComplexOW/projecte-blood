@@ -122,7 +122,7 @@ priv fn inv_fill(mut inv: Vec<storage.SlotStack>, item: storage.SlotStack, n: u6
 
 /// One tick of an active gem: eats half of the first cheaper stack, then makes what its EMC pays for.
 /// `own` is the gem's own slot in `inv`. Returns whether anything changed.
-pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>, own: Option<u64>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>, own: Option<u64>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if !is_gem(gem.item_hash) || gem.count != 1i32 || !item_active(gem.meta_id) { return false }
     let target: u64 = gem_target(item_mode(gem.meta_id))
     let cost: u64 = emc_base(emc, target)
@@ -167,7 +167,7 @@ pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>,
 }
 
 /// Runs the active gems inside a chest or bag.
-pub fn gems_tick(mut slots: Vec<storage.SlotStack>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn gems_tick(mut slots: Vec<storage.SlotStack>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let changed: bool = false
     for i in 0u64..slots.len() {
         if !is_gem(slots[i].item_hash) { continue }
@@ -195,7 +195,7 @@ priv fn player_store(player: u32, before: [storage.SlotStack], after: [storage.S
     true
 }
 
-priv fn density_player(player: u32, slot: u64, emc: EmcTable) needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn density_player(player: u32, slot: u64, emc: EmcTable) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let gem: storage.SlotStack = st_from_handle(marrow.WorldRead.player_slot_get(player, slot.to_u16()))
     if !item_active(gem.meta_id) { return }
     let inv: Vec<storage.SlotStack> = Vec.with_capacity<storage.SlotStack>(41u64)
@@ -260,7 +260,7 @@ pub fn gem_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
 }
 
 /// Switches a gem. Switching off gives back what it ate since its last product.
-priv fn gem_toggle(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn gem_toggle(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let on: bool = item_active(h.stack.meta_id)
     let meta: u32 = h.stack.meta_id
     if on {
@@ -340,7 +340,7 @@ priv fn gem_list_item(mut s: Session, i: u64, a: storage.SlotStack) {
 }
 
 /// Clicks in the filter copy items without taking them.
-priv fn gem_click(mut s: Session, emc: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead } {
+priv fn gem_click(mut s: Session, emc: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead, marrow.Save } {
     if slot >= 0i32 && slot.to_u64() < GEM_SLOTS {
         let i: u64 = slot.to_u64()
         if !st_is_empty(s.cs.slots[i]) {

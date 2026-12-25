@@ -16,12 +16,22 @@
         "recipe": "projecte:gem_boots"
       },
       "trigger": "minecraft:recipe_unlocked"
+    },
+    "works": {
+      "conditions": {
+        "tag": "gem"
+      },
+      "trigger": "projecte:recipe_works"
     }
   },
   "requirements": [
     [
       "has_the_recipe",
       "has_boots"
+    ],
+    [
+      "has_the_recipe",
+      "works"
     ]
   ],
   "rewards": {

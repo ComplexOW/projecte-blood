@@ -1,0 +1,19 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "projecte:full_star_gem_helmet",
+  "category": "equipment",
+  "pattern": [
+    "AB",
+    "CD"
+  ],
+  "key": {
+    "A": "projecte:rm_helmet",
+    "B": "projecte:evertide_amulet",
+    "C": "projecte:soul_stone",
+    "D": "projecte:klein_star_omega"
+  },
+  "result": {
+    "id": "projecte:gem_helmet",
+    "count": 1
+  }
+}

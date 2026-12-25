@@ -499,6 +499,7 @@ priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
     pe_key(mut pack, "fire_projectile", 82u16, 0u16)
     pe_key(mut pack, "mode", 71u16, 0u16)
     pe_key(mut pack, "transmutation_tablet", 75u16, 0u16)
+    pack.add_criterion_trigger(PE_NS, "recipe_works")
     pe_entity(mut pack, "fire_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
     pe_entity(mut pack, "homing_arrow", 0.5f32, 0.13f32, 4u16, 20u8, 0u32)
     pe_entity(mut pack, "lava_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)

@@ -101,7 +101,7 @@ pub fn ring_toggle(r: RingState, mut h: Held) -> bool needs { marrow.WorldRead, 
 }
 
 // Uses a fraction of EMC. Whole amounts leave the item in steps, so it is not rewritten every tick.
-priv fn ring_drain(mut st: ServerState, mut h: Held, amount: f64) needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn ring_drain(mut st: ServerState, mut h: Held, amount: f64) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if h.creative { return }
     let at = st.rings.drains.len()
     for i in 0u64..st.rings.drains.len() {
@@ -266,7 +266,7 @@ priv fn ring_near(mut st: ServerState, mut h: Held, k: u8, on: bool, b: Bearer) 
 }
 
 // Returns whether the ring lets its owner fly.
-priv fn wind_tick(mut st: ServerState, mut h: Held, b: Bearer) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn wind_tick(mut st: ServerState, mut h: Held, b: Bearer) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let mode = item_mode(h.stack.meta_id)
     if mode > WIND_BOTH { mode = WIND_OFF }
     if mode >= WIND_SHIELD {
@@ -391,7 +391,7 @@ priv fn ring_pull(player: u32, b: Bearer) needs { marrow.WorldRead, marrow.World
 }
 
 // Shoots one homing arrow for an arrow's worth of EMC.
-priv fn angel_shot(mut st: ServerState, mut h: Held, spread: f64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+priv fn angel_shot(mut st: ServerState, mut h: Held, spread: f64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let cost = emc_base(st.emc, mc_hash("arrow"))
     if !held_pay(st.emc, mut h, cost, true) { return false }
     sound_at(h.player, mc_hash("entity.arrow.shoot"), 1.0f32, (1.0f64 / (rnd_unit(mut st.rng) * 0.4f64 + 1.2f64)).to_f32())
@@ -399,7 +399,7 @@ priv fn angel_shot(mut st: ServerState, mut h: Held, spread: f64) -> bool needs 
 }
 
 /// Left click with an item in the main hand. The archangel's ring shoots ten arrows, once per tick at most.
-pub fn ring_swing(mut st: ServerState, player: u32) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+pub fn ring_swing(mut st: ServerState, player: u32) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let slot = marrow.WorldRead.player_selected_slot(player.to_u64())
     if slot > 8u32 { return false }
     let .Some(h) = held_slot(player, slot.to_u16()) else { return false }

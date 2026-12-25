@@ -26,7 +26,7 @@ priv fn port_slot(m: Machine, i: u64, face: u8, insert: bool) -> bool needs { ma
 }
 
 /// Moves items between a pipe and a machine. Returns the amount moved, or what would move when simulated.
-pub fn machine_port(mut m: Machine, emc: EmcTable, smelt: SmeltTable, req: marrow.PortIoRequest) -> i64 needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn machine_port(mut m: Machine, emc: EmcTable, smelt: SmeltTable, req: marrow.PortIoRequest) -> i64 needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if m.gone || req.amount <= 0i64 || req.resource_hash == 0u64 || req.meta_id == marrow.META_ID_INVALID { return 0i64 }
     let insert: bool = req.op == marrow.PORT_IO_OP_INSERT
     if !insert && req.op != marrow.PORT_IO_OP_EXTRACT { return 0i64 }

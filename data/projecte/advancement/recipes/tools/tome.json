@@ -22,12 +22,22 @@
         "recipe": "projecte:tome"
       },
       "trigger": "minecraft:recipe_unlocked"
+    },
+    "works": {
+      "conditions": {
+        "tag": "tome"
+      },
+      "trigger": "projecte:recipe_works"
     }
   },
   "requirements": [
     [
       "has_the_recipe",
       "has_covalence_dust"
+    ],
+    [
+      "has_the_recipe",
+      "works"
     ]
   ],
   "rewards": {

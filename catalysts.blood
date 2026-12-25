@@ -61,7 +61,7 @@ pub fn may_edit(player: u32, dim: i32, x: i32, y: i32, z: i32) -> bool needs { m
 
 /// Pays `amount` from the item's own EMC, then from inventory fuel. The item keeps the change.
 /// With `spend` false the EMC is only made available. Nothing changes when it returns `false`.
-pub fn held_pay(t: EmcTable, mut h: Held, amount: u64, spend: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn held_pay(t: EmcTable, mut h: Held, amount: u64, spend: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if amount == 0u64 || h.creative { return true }
     let have = item_emc(h.stack.meta_id)
     if have >= amount && !spend { return true }
@@ -290,7 +290,7 @@ pub fn break_block(player: u32, tool_slot: u16, dim: i32, x: i32, y: i32, z: i32
 }
 
 priv fn catalyst_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs {
-    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save
 } {
     let lens = h.stack.item_hash == pe_hash("catalytic_lens")
     let charge = item_charge(h.stack.meta_id)

@@ -1,0 +1,47 @@
+namespace projecte_blood
+
+// `craftableTome` and `fullKleinStars` decide which recipes for gem armor and the tome work.
+// Marrow loads recipe files without conditions, so the choice is made when a recipe is evaluated.
+
+/// The tome can be crafted.
+pub const GATE_TOME: u32 = 1u32
+/// Gem armor and the tome need full stars.
+pub const GATE_FULL: u32 = 2u32
+
+/// The crafting settings as `GATE_*` bits.
+pub fn gate_bits() -> u32 needs { marrow.Save } {
+    (if cfg_on(CFG_CRAFT_TOME) { GATE_TOME } else { 0u32 }) | (if cfg_on(CFG_CRAFT_FULL_STARS) { GATE_FULL } else { 0u32 })
+}
+
+/// Whether a recipe that takes Klein Stars works. `full` marks the variant for full stars.
+pub fn gate_open(bits: u32, tome: bool, full: bool) -> bool {
+    ((bits & GATE_FULL) != 0u32) == full && (!tome || (bits & GATE_TOME) != 0u32)
+}
+
+/// Removes values that only a working recipe gives. ProjectE has no value for an item made from full stars.
+pub fn gate_values(mut t: EmcTable, bits: u32) {
+    if !gate_open(bits, true, false) { emc_forget(mut t, pe_hash("tome")) }
+    if gate_open(bits, false, false) { return }
+    for piece in ["gem_helmet", "gem_chestplate", "gem_leggings", "gem_boots"] { emc_forget(mut t, pe_hash(piece)) }
+}
+
+/// Whether every omega star in the grid is full.
+pub fn stars_full(grid: [marrow.StackHandle]) -> bool needs { marrow.WorldRead } {
+    let omega = pe_hash("klein_star_omega")
+    for s in grid {
+        if s.key.bits == omega && star_stored(s.aux_val.to_u32()) != star_capacity(omega) { return false }
+    }
+    true
+}
+
+/// Lets the recipe book unlock the recipes that work. Unlocked entries stay when a setting changes.
+pub fn gate_unlock(bits: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n = marrow.WorldRead.player_list(mut ids).to_u64()
+    for i in 0u64..(if n > 256u64 { 256u64 } else { n }) {
+        if ids[i] == 0u32 { continue }
+        for (tag, tome, full) in [("gem", false, false), ("full_gem", false, true), ("tome", true, false), ("full_tome", true, true)] {
+            if gate_open(bits, tome, full) { let _ = marrow.WorldWrite.trigger_criterion(ids[i], pe_hash("recipe_works"), 0u64, 0u32, tag) }
+        }
+    }
+}

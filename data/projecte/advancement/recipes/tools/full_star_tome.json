@@ -1,0 +1,48 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_covalence_dust": {
+      "conditions": {
+        "items": [
+          {
+            "items": "projecte:low_covalence_dust"
+          },
+          {
+            "items": "projecte:medium_covalence_dust"
+          },
+          {
+            "items": "projecte:high_covalence_dust"
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "has_the_recipe": {
+      "conditions": {
+        "recipe": "projecte:full_star_tome"
+      },
+      "trigger": "minecraft:recipe_unlocked"
+    },
+    "works": {
+      "conditions": {
+        "tag": "full_tome"
+      },
+      "trigger": "projecte:recipe_works"
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_covalence_dust"
+    ],
+    [
+      "has_the_recipe",
+      "works"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "projecte:full_star_tome"
+    ]
+  }
+}

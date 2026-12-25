@@ -1,7 +1,7 @@
 namespace projecte_blood
 
 /// Value a rod reads from one item: its own, or that of its furnace result.
-pub fn divining_value(st: ServerState, item: u64, meta: u32) -> u64 needs { marrow.Data, marrow.WorldRead } {
+pub fn divining_value(st: ServerState, item: u64, meta: u32) -> u64 needs { marrow.Data, marrow.WorldRead, marrow.Save } {
     let own = emc_value(st.emc, item, meta)
     if own != 0u64 { return own }
     if smelt_match(st.smelt, [item]) is .Some((out, _)) { return emc_base(st.emc, out) }
@@ -14,7 +14,7 @@ pub fn divining_range(mode: u8) -> i32 { if mode == 0u8 { 3i32 } else if mode ==
 
 /// Blocks with drops in the box, their summed value and the three highest different values.
 /// The game rolls every block's loot for this player and rod, and the first stack counts.
-pub fn divining_scan(st: ServerState, h: Held, dim: i32, b: [i32; 6]) -> (u64, u64, [u64; 3]) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn divining_scan(st: ServerState, h: Held, dim: i32, b: [i32; 6]) -> (u64, u64, [u64; 3]) needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let seen = Map.new<u64, u64>()
     let vals = Vec.new<u64>()
     let count = 0u64
@@ -49,7 +49,7 @@ pub fn divining_scan(st: ServerState, h: Held, dim: i32, b: [i32; 6]) -> (u64, u
 }
 
 /// Uses a divining rod on a block and reports what lies behind it.
-pub fn divining_use(mut st: ServerState, h: Held, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+pub fn divining_use(mut st: ServerState, h: Held, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let mode = item_mode(h.stack.meta_id)
     let tier = gear_modes(h.stack.item_hash)
     if ev.face > 5u8 || tier == 0u8 || mode >= tier || !may_edit(h.player, ev.dim, ev.x, ev.y, ev.z) { return false }

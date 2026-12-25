@@ -219,6 +219,16 @@ pub fn emc_table_load(mut t: EmcTable) needs { marrow.Core, marrow.Data } {
     live_recipes(mut t, raw.view_of())
 }
 
+/// Takes the value of an item away.
+pub fn emc_forget(mut t: EmcTable, item_hash: u64) {
+    for i in 0u64..t.solver.keys.len() {
+        if t.solver.keys[i] != item_hash { continue }
+        let _ = try t.solver.keys.remove(i)
+        let _ = try t.solver.values.remove(i)
+        return
+    }
+}
+
 /// Plain item value. Zero means unavailable.
 @budget(max_heap_allocs: 0)
 pub fn emc_base(t: EmcTable, item_hash: u64) -> u64 {
@@ -227,11 +237,11 @@ pub fn emc_base(t: EmcTable, item_hash: u64) -> u64 {
 }
 
 /// Value of one item including its charge.
-pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marrow.WorldRead } {
+pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marrow.WorldRead, marrow.Save } {
     let v = emc_base(t, item_hash)
     if v == 0u64 || meta_id == 0u32 { return v }
     if marrow.WorldRead.item_details_for(item_hash, meta_id) is .Some(info) {
-        if info.damage > 0u32 && info.damage <= info.max_damage {
+        if info.damage > 0u32 && info.damage <= info.max_damage && cfg_on(CFG_EMC_DAMAGE) {
             let remaining = info.max_damage - info.damage
             let .Some(scaled) = prim.U128.mul_div_u64(v, remaining.to_u64(), info.max_damage.to_u64()) else { return 0u64 }
             if scaled == 0u64 { return 0u64 }
@@ -241,7 +251,9 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
     // The live host allocates for buffers above 16 entries, so try the small one first.
     let few: [marrow.ItemEnchantment; 16] = [marrow.item_enchantment_empty(); 16]
     let count = marrow.WorldRead.item_enchantments_for(item_hash, meta_id, mut few)
-    if count < 16u32 {
+    if count > 0u32 && !cfg_on(CFG_EMC_ENCHANT) {
+        count = 0u32
+    } else if count < 16u32 {
         v = v.saturating_add(enchant_sum(few[0u64..count.to_u64()]))
     } else {
         let many: [marrow.ItemEnchantment; 64] = [marrow.item_enchantment_empty(); 64]
@@ -249,7 +261,7 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
         v = v.saturating_add(enchant_sum(many[0u64..count.to_u64()]))
     }
     let cap = star_capacity(item_hash)
-    if cap > 0u64 {
+    if cap > 0u64 && cfg_on(CFG_EMC_STORED) {
         let stored = star_stored(meta_id)
         if stored > cap { return 0u64 }
         v = v.saturating_add(stored)
@@ -257,12 +269,15 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
     v
 }
 
-@budget(max_heap_allocs: 0)
-priv fn enchant_sum(ench: [marrow.ItemEnchantment]) -> u64 {
+priv fn enchant_sum(ench: [marrow.ItemEnchantment]) -> u64 needs { marrow.Save } {
     let sum = 0u64
+    if ench.is_empty() { return sum }
+    let bonus = cfg_int(CFG_EMC_ENCHANT_BONUS).to_u64()
     let i = 0u64
     while i < ench.len() {
-        sum = sum.saturating_add(enchant_bonus(ench[i].hash) * ench[i].level.to_u64())
+        let part = enchant_bonus(ench[i].hash)
+        // The table holds 5000 / weight.
+        if part > 0u64 { sum = sum.saturating_add(bonus / (5000u64 / part) * ench[i].level.to_u64()) }
         i += 1u64
     }
     sum

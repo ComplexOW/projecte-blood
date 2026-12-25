@@ -188,6 +188,11 @@ pub fn server_tick(mut st: ServerState) needs {
 } {
     let tick: u64 = marrow.Core.tick()
     // Loads on the first tick, so a joining player does not feel it later.
+    if tick % 20u64 == 0u64 {
+        let gates = gate_bits()
+        if st.gates != gates { st.emc_loaded = false }
+        gate_unlock(gates)
+    }
     ensure_emc(mut st)
     machines_tick(mut st)
     gem_tick(mut st)

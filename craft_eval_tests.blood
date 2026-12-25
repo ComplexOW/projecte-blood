@@ -134,3 +134,42 @@ test "furnace table covers vanilla, tags, alternatives and pack recipes" {
         assert smelt_match(t, []) is .None
     }
 }
+
+test "tome and full star recipes follow the crafting settings" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let part = 0u32
+    let whole = 0u32
+    provide { marrow.SimHost(sim) } {
+        part = star_with_stored(0u32, 51199999u64) ?? 0u32
+        whole = star_with_stored(0u32, 51200000u64) ?? 0u32
+    }
+    let h = craft_stack(pe_hash("high_covalence_dust"), 1i64, 0u32)
+    let m = craft_stack(pe_hash("medium_covalence_dust"), 1i64, 0u32)
+    let l = craft_stack(pe_hash("low_covalence_dust"), 1i64, 0u32)
+    let b = craft_stack(mc_hash("book"), 1i64, 0u32)
+    let e = craft_stack(pe_hash("klein_star_omega"), 1i64, 0u32)
+    let p = craft_stack(pe_hash("klein_star_omega"), 1i64, part)
+    let f = craft_stack(pe_hash("klein_star_omega"), 1i64, whole)
+    let r = craft_stack(pe_hash("rm_boots"), 1i64, 0u32)
+    let g = craft_stack(pe_hash("swiftwolf_rending_gale"), 1i64, 0u32)
+    let plain = [h, m, l, e, b, e, l, m, h]
+    assert run_craft(sim, "tome", 3u8, 3u8, plain) is .None
+    assert run_craft(sim, "gem_boots", 2u8, 2u8, [g, e, r, g]) is .Some(_)
+    assert run_craft(sim, "gem_boots", 2u8, 2u8, [g, e, r, r]) is .None
+    assert run_craft(sim, "full_star_gem_boots", 2u8, 2u8, [g, f, r, g]) is .None
+    sim_config(sim, "crafting.craftableTome", "true")
+    let .Some(out) = run_craft(sim, "tome", 3u8, 3u8, plain) else { assert false; return }
+    assert out.result.key.bits == pe_hash("tome") && out.result.amount == 1i64
+    assert run_craft(sim, "tome_alt", 3u8, 3u8, [l, m, h, e, b, e, h, m, l]) is .Some(_)
+    assert run_craft(sim, "full_star_tome", 3u8, 3u8, [h, m, l, f, b, f, l, m, h]) is .None
+    sim_config(sim, "crafting.fullKleinStars", "true")
+    assert run_craft(sim, "tome", 3u8, 3u8, plain) is .None
+    assert run_craft(sim, "gem_boots", 2u8, 2u8, [g, e, r, g]) is .None
+    assert run_craft(sim, "full_star_gem_boots", 2u8, 2u8, [g, p, r, g]) is .None
+    assert run_craft(sim, "full_star_gem_boots", 2u8, 2u8, [g, f, r, g]) is .Some(_)
+    assert run_craft(sim, "full_star_tome", 3u8, 3u8, [h, m, l, f, b, p, l, m, h]) is .None
+    assert run_craft(sim, "full_star_tome", 3u8, 3u8, [h, m, l, f, b, f, l, m, h]) is .Some(_)
+    sim_config(sim, "crafting.craftableTome", "false")
+    assert run_craft(sim, "full_star_tome", 3u8, 3u8, [h, m, l, f, b, f, l, m, h]) is .None
+}

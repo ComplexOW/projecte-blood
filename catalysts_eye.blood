@@ -33,7 +33,7 @@ pub fn eye_store(meta: u32, star: storage.SlotStack, target: storage.SlotStack) 
 }
 
 /// Whether an eye can place an item: a block without block entity that has a value.
-pub fn eye_target_ok(t: EmcTable, a: storage.SlotStack) -> bool needs { marrow.WorldRead } {
+pub fn eye_target_ok(t: EmcTable, a: storage.SlotStack) -> bool needs { marrow.WorldRead, marrow.Save } {
     if st_is_empty(a) || is_pe_storage(a.item_hash) || emc_value(t, a.item_hash, a.meta_id) == 0u64 { return false }
     let .Some(state) = marrow.WorldRead.item_to_block(a.item_hash) else { return false }
     let f = facts_of(state)
@@ -63,7 +63,7 @@ pub fn eye_pull(mut s: Session) -> bool needs { marrow.WorldRead, marrow.WorldWr
 }
 
 /// Runs one click in the eye's menu. The eye itself cannot move while its menu is open.
-pub fn eye_click(mut s: Session, t: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn eye_click(mut s: Session, t: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let home = eye_home(s)
     if slot == home.to_i32() || (act == .SwapHotbar && param == s.extra.to_i32()) { return }
     let before = (s.cs.slots[0u64], s.cs.slots[1u64])
@@ -94,7 +94,7 @@ pub fn eye_click(mut s: Session, t: EmcTable, slot: i32, act: storage.SlotAction
 }
 
 // Shift click: set the target first, then fill the star slot, then move between main and hotbar.
-priv fn eye_shift(mut s: Session, t: EmcTable, slot: u64) needs { marrow.WorldRead } {
+priv fn eye_shift(mut s: Session, t: EmcTable, slot: u64) needs { marrow.WorldRead, marrow.Save } {
     let a = s.cs.slots[slot]
     if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
     let hot = s.own + 27u64
@@ -248,7 +248,7 @@ priv fn eye_flood(mut j: EyeJob, t: EmcTable, from: u32, charge: u8, extend: boo
 }
 
 /// Uses the Mercurial Eye on a block, or two blocks ahead in creation mode.
-pub fn eye_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+pub fn eye_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let mode = item_mode(h.stack.meta_id)
     let charge = item_charge(h.stack.meta_id)
     let air = ev.face > 5u8

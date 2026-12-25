@@ -9,6 +9,8 @@
 - Catalysts, the Mercurial Eye, hammers, shovels, axes, shears, vein mining and pickaxe modes drop everything in one place, merged into stacks. Tree felling and leaf clearing drop at the player instead of filling the inventory.
 - Shulker boxes broken by a catalyst keep their contents.
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits. It covers tooltips, cooldowns, covalence loss, the watch, tools and rings.
+- The Tome of Knowledge can only be crafted with `craftableTome` on, as in ProjectE. `fullKleinStars` makes gem armor and the tome need full stars.
+- Enchantments add no EMC unless `processors.Enchantment-Processor.enabled` is on, as in ProjectE.
 - Repair talismans mend the main hand when the player is not swinging.
 - Shows the name and EMC of the block you look at. `misc.lookingAtDisplay` turns it off.
 - World transmutations and collector fuel upgrades show in the JEI and EMI ports.

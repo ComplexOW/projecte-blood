@@ -56,6 +56,12 @@ test "damage is scaled before rarity bonuses" {
     let details = marrow.sim_item_details_new(1u32, 50u32, 100u32, 0u64, 0u32, "", "", [enchant], [], "", "", [])
     marrow.sim_set_item_details_for(s, hash, 1u32, move details)
     provide { marrow.SimHost(s) } {
+        assert emc_value(t, hash, 1u32) == 12292u64
+        sim_config(s, "processors.Enchantment-Processor.enabled", "true")
         assert emc_value(t, hash, 1u32) == 12292u64 + 1000u64
+        sim_config(s, "processors.Enchantment-Processor.enchantment_emc_bonus", "50")
+        assert emc_value(t, hash, 1u32) == 12292u64 + 10u64
+        sim_config(s, "processors.Damage-Processor.enabled", "false")
+        assert emc_value(t, hash, 1u32) == emc_base(t, hash) + 10u64
     }
 }

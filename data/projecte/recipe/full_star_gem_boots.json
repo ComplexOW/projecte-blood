@@ -1,0 +1,19 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "projecte:full_star_gem_boots",
+  "category": "equipment",
+  "pattern": [
+    "AB",
+    "CD"
+  ],
+  "key": {
+    "A": "projecte:rm_boots",
+    "B": "projecte:swiftwolf_rending_gale",
+    "C": "projecte:swiftwolf_rending_gale",
+    "D": "projecte:klein_star_omega"
+  },
+  "result": {
+    "id": "projecte:gem_boots",
+    "count": 1
+  }
+}

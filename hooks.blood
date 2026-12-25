@@ -241,7 +241,7 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
 }
 
 /// Evaluate server crafting grids with reusable ingredients.
-pub fn on_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } { pe_craft_eval() }
+pub fn on_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } { pe_craft_eval() }
 
 /// Lets a bag with a Black Hole Band take items before the inventory does.
 pub fn on_item_pickup(ev: marrow.ItemPickupEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {

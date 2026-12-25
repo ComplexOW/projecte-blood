@@ -1,0 +1,22 @@
+{
+  "type": "marrow:custom_crafting",
+  "id": "projecte:full_star_tome_alt",
+  "category": "equipment",
+  "group": "projecte:tome",
+  "pattern": [
+    "LMH",
+    "KBK",
+    "HML"
+  ],
+  "key": {
+    "B": "minecraft:book",
+    "H": "projecte:high_covalence_dust",
+    "L": "projecte:low_covalence_dust",
+    "M": "projecte:medium_covalence_dust",
+    "K": "projecte:klein_star_omega"
+  },
+  "result": {
+    "id": "projecte:tome",
+    "count": 1
+  }
+}

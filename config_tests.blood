@@ -20,7 +20,7 @@ test "every setting is unique and its default survives the file" {
         assert seen.insert(k.key.clone())
         assert cfg_parse(k, cfg_text(k, k.def)) == .Some(k.def)
     }
-    assert seen.len() == 39u64
+    assert seen.len() == 43u64
 }
 
 test "defaults are written once and edits count at once" {
@@ -125,4 +125,25 @@ test "the pulsing outline fades in and out" {
     assert pulse_alpha(0u64) == 127u32
     assert pulse_alpha(549778714u64) >= 254u32 && pulse_alpha(1649336143u64) <= 1u32
     assert pulse_alpha(2199114858u64) == 127u32
+}
+
+test "crafting settings gate values of the tome and gem armor" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let c: ClientState = client_state_new()
+        let tome = pe_hash("tome")
+        let boots = pe_hash("gem_boots")
+        client_prepare(mut c)
+        assert emc_base(c.emc, tome) == 0u64 && emc_base(c.emc, boots) > 0u64
+        sim_config(s, "crafting.craftableTome", "true")
+        c.emc_loaded = false
+        client_prepare(mut c)
+        assert emc_base(c.emc, tome) > 0u64 && c.gates == GATE_TOME
+        sim_config(s, "crafting.fullKleinStars", "true")
+        c.emc_loaded = false
+        client_prepare(mut c)
+        assert emc_base(c.emc, tome) == 0u64 && emc_base(c.emc, boots) == 0u64
+        assert emc_base(c.emc, pe_hash("rm_boots")) > 0u64
+    }
 }

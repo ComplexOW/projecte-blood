@@ -28,6 +28,9 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `CFG_SERVER` settings decide things on the server only. A remote client sees the server's values. `CFG_CLIENT` settings belong to the player and must also be listed under `client_config` in `marrow.blood`.
 - Never call `cfg_set` outside `cfg_start`, which writes missing defaults to the file.
 
+`craft_gates.blood`
+- `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `gate_values` runs after `emc_table_load`, and both sides reload the table when the bits change.
+
 `star.blood`
 - `star_capacity(item_hash) -> u64`: 0 when the item stores no EMC.
 - `star_stored(meta_id) -> u64 needs { marrow.WorldRead }`.

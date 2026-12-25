@@ -28,6 +28,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 - Philosopher's stone, catalysts, lenses, divining rods, rings, amulets and the dark matter pedestal
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
 - Shots in flight fly on after the world or their chunk is loaded again, and area mining drops everything in one place
+- A config file for tooltips, cooldowns, crafting, EMC loss and item rules
 - Repair talismans mend the held item when the player is not swinging
 - Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
 - World transmutations and collector fuel upgrades for the JEI and EMI ports, and filling the stone's crafting grid from JEI. The mod does not need a viewer
@@ -52,7 +53,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 
 ### Not done yet
 
-- The settings `craftableTome` and `fullKleinStars` do nothing yet. The Tome of Knowledge can always be crafted.
 - `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
 - The harvest band skips some water plants and does not grow plants in open water.
 - Items from a world made with the original ProjectE have not been tested.
@@ -61,6 +61,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 
 - Items dragged from JEI onto the target of a condenser, collector or Mercurial Eye only count when you carry that item. Filters take any item with EMC.
 - The game and the mods in a pack number their recipes apart from each other, and JEI only sends the number. When it fits two crafting recipes, the stone's grid takes the one you have the items for.
+- A recipe that the recipe book has unlocked stays there after `craftableTome` or `fullKleinStars` changes, but it no longer crafts.
 - The watch and pedestals give at most 512 extra random block ticks per server tick, so plants in very large areas grow more slowly.
 - Stones, rings and Klein Stars do not dip in the hand when their charge or mode changes.
 - F3 + B also shows the reach of pedestals. If hitboxes were on when the game closed, the reach display is inverted until the next start.
@@ -121,6 +122,7 @@ Open it in a text editor, save it, then run `/marrow config reload` or restart t
 - `pulsatingOverlay` and everything under `tooltips` belong to each player. No server changes them.
 - Everything else is decided by the server. A client that joins sees the server's values, and its own file has no effect there.
 - A number outside its limits moves to the nearest limit. Anything that is not a value counts as the default.
+- The Tome of Knowledge can only be crafted when `crafting.craftableTome` is `true`, as in ProjectE.
 - Cooldowns are in ticks, 20 per second. `-1` turns the action off.
 
 ## Commands

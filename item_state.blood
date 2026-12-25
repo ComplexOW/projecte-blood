@@ -98,7 +98,7 @@ pub fn item_with_look(item: u64, meta: u32) -> u32 needs { marrow.WorldRead, mar
 pub fn item_with_emc(meta: u32, value: u64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { star_with_stored(meta, value) }
 
 /// Spend one sufficiently full star or whole units of fuel. Returns actual EMC paid, including change.
-pub fn consume_player_fuel(t: EmcTable, player: u32, cost: u64) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+pub fn consume_player_fuel(t: EmcTable, player: u32, cost: u64) -> Option<u64> needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let (ok, creative) = player_can_act(player)
     if !ok || cost > 0x7FFF_FFFF_FFFF_FFFFu64 { return .None }
     if creative || cost == 0u64 { return .Some(cost) }

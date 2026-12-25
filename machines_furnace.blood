@@ -224,7 +224,7 @@ priv fn outer_move(p: BlockAt, face: u8, vanilla: bool, a: storage.SlotStack, n:
 }
 
 /// Pushes products into the inventory below. Hoppers pull at their own pace.
-priv fn oven_push(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn oven_push(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let p: BlockAt = neighbor(st.machines.list[i].pos, 0u8)
     let n: u64 = furnace_rows(st.machines.list[i].kind)
     let any: bool = false
@@ -292,7 +292,7 @@ priv fn oven_light(m: Machine, lit: bool) needs { marrow.WorldRead, marrow.World
 }
 
 /// One furnace tick, in the upstream order.
-priv fn furnace_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn furnace_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let k: u8 = st.machines.list[i].kind
     let was: [u32; 4] = st.machines.list[i].burn
     let energy: u64 = st.machines.list[i].energy

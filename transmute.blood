@@ -186,7 +186,7 @@ priv fn tr_tag(mut s: Session, emc: EmcTable, st: storage.SlotStack) {
 
 /// Applies what a newly placed input, lock or unlearn item does.
 priv fn tr_after(mut s: Session, mut rec: PlayerRec, mut cx: TrCtx, emc: EmcTable, before: [storage.SlotStack]) needs {
-    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
     for i in 0u64..9u64 {
         let now: storage.SlotStack = s.cs.slots[i]

@@ -6,6 +6,8 @@ pub struct ServerState {
     pub emc: EmcTable
     /// Whether pack recipes and tags were added to `emc`.
     pub emc_loaded: bool
+    /// Crafting settings that `emc` was loaded with.
+    pub gates: u32
     /// Furnace recipes. Pack recipes are added together with `emc`.
     pub smelt: SmeltTable
     /// Items that exist in this pack. Empty when the host lists none.
@@ -55,6 +57,7 @@ pub fn server_anchor_new() -> ServerAnchor {
     ServerAnchor { inner: std.Box.new<ServerState>(ServerState {
         emc: emc_table_new()
         emc_loaded: false
+        gates: 0u32
         smelt: smelt_table_new()
         items: Set.new<u64>()
         machines: machines_new()
@@ -82,10 +85,12 @@ pub fn claim_server() -> Option<marrow.StateLease<ServerAnchor>> needs { marrow.
 }
 
 /// Adds pack data to the EMC table once.
-pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead } {
+pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.Save } {
     if st.emc_loaded { return }
     st.emc_loaded = true
     emc_table_load(mut st.emc)
+    st.gates = gate_bits()
+    gate_values(mut st.emc, st.gates)
     smelt_table_load(mut st.smelt)
     smelt_fuels_load(mut st.smelt, item_ids().view_of())
     st.items = registered_items()

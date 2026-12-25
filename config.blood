@@ -108,6 +108,14 @@ pub const CFG_OP_EVERTIDE: CfgKey = CfgKey { key: "items.opEvertide", side: CFG_
 pub const CFG_UNSAFE_KEYS: CfgKey = CfgKey { key: "misc.unsafeKeyBinds", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
 /// Whether looking at a block shows its EMC.
 pub const CFG_LOOK_AT: CfgKey = CfgKey { key: "misc.lookingAtDisplay", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether damage lowers the EMC of an item.
+pub const CFG_EMC_DAMAGE: CfgKey = CfgKey { key: "processors.Damage-Processor.enabled", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether enchantments add EMC to an item.
+pub const CFG_EMC_ENCHANT: CfgKey = CfgKey { key: "processors.Enchantment-Processor.enabled", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// EMC per enchantment level, divided by the weight of the enchantment.
+pub const CFG_EMC_ENCHANT_BONUS: CfgKey = CfgKey { key: "processors.Enchantment-Processor.enchantment_emc_bonus", side: CFG_SERVER, kind: CFG_INT, def: 5000.0f64, lo: 0.0f64, hi: 2147483647.0f64 }
+/// Whether EMC stored in an item counts toward its EMC.
+pub const CFG_EMC_STORED: CfgKey = CfgKey { key: "processors.Stored-EMC-Processor.enabled", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
 
 /// Every setting.
 pub fn cfg_all() -> Vec<CfgKey> {
@@ -151,6 +159,10 @@ pub fn cfg_all() -> Vec<CfgKey> {
         CFG_OP_EVERTIDE,
         CFG_UNSAFE_KEYS,
         CFG_LOOK_AT,
+        CFG_EMC_DAMAGE,
+        CFG_EMC_ENCHANT,
+        CFG_EMC_ENCHANT_BONUS,
+        CFG_EMC_STORED,
     ]
 }
 
