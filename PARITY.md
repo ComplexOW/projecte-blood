@@ -292,8 +292,8 @@ Rows marked replaced are not ported as they are. The mod has its own messages in
 
 ## Config
 
-Defaults and inclusive limits follow the upstream config builders. Reload, validation and config UI are todo.
-Boolean entries show only a default. Settings marked done always use the default, as there is no config file yet. Cooldowns are integer ticks with -1 disabling the action.
+Defaults and inclusive limits follow the upstream config builders. All settings share `config/projecte-blood.bcfg`. Limits are applied when a value is read, and `/marrow config reload` loads an edited file. There is no config screen.
+Boolean entries show only a default. Cooldowns are integer ticks with -1 disabling the action.
 
 |Scope|Key|Default and bounds|Status|
 |---|---|---|---|

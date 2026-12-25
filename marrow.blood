@@ -42,6 +42,15 @@ Mod {
         .NetS2c,
         .CommandExec,
     ]
+    client_config: [
+        "pulsatingOverlay",
+        "tooltips.emc",
+        "tooltips.shift_emc",
+        "tooltips.shift_learned",
+        "tooltips.pedestal",
+        "tooltips.statToolTips",
+        "tooltips.tag",
+    ]
     commands: [
         Command {
             name: "projecte"

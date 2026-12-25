@@ -1,0 +1,202 @@
+namespace projecte_blood
+
+// Settings of `config/projecte-blood.bcfg`, with ProjectE's names, defaults and limits.
+// Reads go to the host each time, so an edit counts as soon as the host has loaded the file.
+
+/// A setting the player owns. No server can change it.
+pub const CFG_CLIENT: u8 = 0u8
+/// A setting the server owns. A client on a remote server reads the server's value.
+pub const CFG_SERVER: u8 = 1u8
+/// `true` or `false`, stored as 1 or 0.
+pub const CFG_BOOL: u8 = 0u8
+/// A whole number.
+pub const CFG_INT: u8 = 1u8
+/// A number.
+pub const CFG_NUM: u8 = 2u8
+
+/// One setting.
+pub struct CfgKey {
+    /// Name in the file.
+    pub key: str
+    /// `CFG_CLIENT` or `CFG_SERVER`.
+    pub side: u8
+    /// `CFG_BOOL`, `CFG_INT` or `CFG_NUM`.
+    pub kind: u8
+    /// Value when the file has none.
+    pub def: f64
+    /// Lowest value.
+    pub lo: f64
+    /// Highest value.
+    pub hi: f64
+}
+
+/// Whether the philosopher's stone preview pulses.
+pub const CFG_PULSE: CfgKey = CfgKey { key: "pulsatingOverlay", side: CFG_CLIENT, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether tooltips show EMC.
+pub const CFG_TIP_EMC: CfgKey = CfgKey { key: "tooltips.emc", side: CFG_CLIENT, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the EMC lines need shift.
+pub const CFG_TIP_EMC_SHIFT: CfgKey = CfgKey { key: "tooltips.shift_emc", side: CFG_CLIENT, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the learned line needs shift.
+pub const CFG_TIP_LEARNED_SHIFT: CfgKey = CfgKey { key: "tooltips.shift_learned", side: CFG_CLIENT, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether tooltips show what an item does on a pedestal.
+pub const CFG_TIP_PEDESTAL: CfgKey = CfgKey { key: "tooltips.pedestal", side: CFG_CLIENT, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether collectors and relays show their numbers.
+pub const CFG_TIP_STATS: CfgKey = CfgKey { key: "tooltips.statToolTips", side: CFG_CLIENT, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether tooltips list item tags.
+pub const CFG_TIP_TAGS: CfgKey = CfgKey { key: "tooltips.tag", side: CFG_CLIENT, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the Tome of Knowledge can be crafted.
+pub const CFG_CRAFT_TOME: CfgKey = CfgKey { key: "crafting.craftableTome", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether gem armor and the tome need full Klein Stars.
+pub const CFG_CRAFT_FULL_STARS: CfgKey = CfgKey { key: "crafting.fullKleinStars", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Ticks between the arrows of the archangel ring on a pedestal. -1 turns it off.
+pub const CFG_PED_ARCHANGEL: CfgKey = CfgKey { key: "cooldown.pedestal.archangel", side: CFG_SERVER, kind: CFG_INT, def: 40.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the food of the body stone on a pedestal. -1 turns it off.
+pub const CFG_PED_BODY: CfgKey = CfgKey { key: "cooldown.pedestal.body", side: CFG_SERVER, kind: CFG_INT, def: 10.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the rain of the evertide amulet on a pedestal. -1 turns it off.
+pub const CFG_PED_EVERTIDE: CfgKey = CfgKey { key: "cooldown.pedestal.evertide", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the growth of the harvest band on a pedestal. -1 turns it off.
+pub const CFG_PED_HARVEST: CfgKey = CfgKey { key: "cooldown.pedestal.harvest", side: CFG_SERVER, kind: CFG_INT, def: 10.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the fire of the ignition ring on a pedestal. -1 turns it off.
+pub const CFG_PED_IGNITION: CfgKey = CfgKey { key: "cooldown.pedestal.ignition", side: CFG_SERVER, kind: CFG_INT, def: 40.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the healing and food of the life stone on a pedestal. -1 turns it off.
+pub const CFG_PED_LIFE: CfgKey = CfgKey { key: "cooldown.pedestal.life", side: CFG_SERVER, kind: CFG_INT, def: 5.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the repairs of the talisman on a pedestal. -1 turns it off.
+pub const CFG_PED_REPAIR: CfgKey = CfgKey { key: "cooldown.pedestal.repair", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the lightning of the Swiftwolf ring on a pedestal. -1 turns it off.
+pub const CFG_PED_SWRG: CfgKey = CfgKey { key: "cooldown.pedestal.swrg", side: CFG_SERVER, kind: CFG_INT, def: 70.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the healing of the soul stone on a pedestal. -1 turns it off.
+pub const CFG_PED_SOUL: CfgKey = CfgKey { key: "cooldown.pedestal.soul", side: CFG_SERVER, kind: CFG_INT, def: 10.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the clear sky of the volcanite amulet on a pedestal. -1 turns it off.
+pub const CFG_PED_VOLCANITE: CfgKey = CfgKey { key: "cooldown.pedestal.volcanite", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between the frost of the zero ring on a pedestal. -1 turns it off.
+pub const CFG_PED_ZERO: CfgKey = CfgKey { key: "cooldown.pedestal.zero", side: CFG_SERVER, kind: CFG_INT, def: 40.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between shots of a player. -1 turns it off.
+pub const CFG_PLAYER_PROJECTILE: CfgKey = CfgKey { key: "cooldown.player.projectile", side: CFG_SERVER, kind: CFG_INT, def: 0.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between explosions of the gem chestplate. -1 turns it off.
+pub const CFG_PLAYER_GEM_CHEST: CfgKey = CfgKey { key: "cooldown.player.gemChest", side: CFG_SERVER, kind: CFG_INT, def: 0.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between repairs of a carried talisman. -1 turns it off.
+pub const CFG_PLAYER_REPAIR: CfgKey = CfgKey { key: "cooldown.player.repair", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between heals of carried stones and gem armor. -1 turns it off.
+pub const CFG_PLAYER_HEAL: CfgKey = CfgKey { key: "cooldown.player.heal", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Ticks between meals of carried stones and gem armor. -1 turns it off.
+pub const CFG_PLAYER_FEED: CfgKey = CfgKey { key: "cooldown.player.feed", side: CFG_SERVER, kind: CFG_INT, def: 20.0f64, lo: -1.0f64, hi: 2147483647.0f64 }
+/// Whether the gem helmet and chestplate can attack.
+pub const CFG_OFFENSIVE: CfgKey = CfgKey { key: "difficulty.offensiveAbilities", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Damage of the katar's extra function.
+pub const CFG_KATAR_AURA: CfgKey = CfgKey { key: "difficulty.katarDeathAura", side: CFG_SERVER, kind: CFG_NUM, def: 1000.0f64, lo: 0.0f64, hi: 2147483647.0f64 }
+/// Part of an item's EMC that burning it returns.
+pub const CFG_EMC_LOSS: CfgKey = CfgKey { key: "difficulty.covalenceLoss", side: CFG_SERVER, kind: CFG_NUM, def: 1.0f64, lo: 0.1f64, hi: 1.0f64 }
+/// Whether a burned item always gives at least 1 EMC.
+pub const CFG_EMC_LOSS_ROUND: CfgKey = CfgKey { key: "difficulty.covalenceLossRounding", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Extra ticks of the watch on a pedestal.
+pub const CFG_WATCH_BONUS: CfgKey = CfgKey { key: "effects.timePedBonus", side: CFG_SERVER, kind: CFG_INT, def: 18.0f64, lo: 0.0f64, hi: 256.0f64 }
+/// Speed mobs keep near a watch on a pedestal.
+pub const CFG_WATCH_SLOW: CfgKey = CfgKey { key: "effects.timePedMobSlowness", side: CFG_SERVER, kind: CFG_NUM, def: 0.1f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the interdiction torch only pushes hostile mobs and shots.
+pub const CFG_TORCH_HOSTILE: CfgKey = CfgKey { key: "effects.interdictionMode", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether matter picks mine every ore around the player.
+pub const CFG_PICK_AREA_VEINS: CfgKey = CfgKey { key: "items.pickaxeAoeVeinMining", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the harvest band also grows grass, nylium and moss.
+pub const CFG_HARVEST_INDIRECT: CfgKey = CfgKey { key: "items.harvBandIndirect", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether tools can never mine more than one block.
+pub const CFG_NO_RADIUS_MINING: CfgKey = CfgKey { key: "items.disableAllRadiusMining", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the Watch of Flowing Time works.
+pub const CFG_WATCH: CfgKey = CfgKey { key: "items.enableTimeWatch", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether the evertide amulet places water in the Nether.
+pub const CFG_OP_EVERTIDE: CfgKey = CfgKey { key: "items.opEvertide", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether gem armor attacks work with a full hand.
+pub const CFG_UNSAFE_KEYS: CfgKey = CfgKey { key: "misc.unsafeKeyBinds", side: CFG_SERVER, kind: CFG_BOOL, def: 0.0f64, lo: 0.0f64, hi: 1.0f64 }
+/// Whether looking at a block shows its EMC.
+pub const CFG_LOOK_AT: CfgKey = CfgKey { key: "misc.lookingAtDisplay", side: CFG_SERVER, kind: CFG_BOOL, def: 1.0f64, lo: 0.0f64, hi: 1.0f64 }
+
+/// Every setting.
+pub fn cfg_all() -> Vec<CfgKey> {
+    [
+        CFG_PULSE,
+        CFG_TIP_EMC,
+        CFG_TIP_EMC_SHIFT,
+        CFG_TIP_LEARNED_SHIFT,
+        CFG_TIP_PEDESTAL,
+        CFG_TIP_STATS,
+        CFG_TIP_TAGS,
+        CFG_CRAFT_TOME,
+        CFG_CRAFT_FULL_STARS,
+        CFG_PED_ARCHANGEL,
+        CFG_PED_BODY,
+        CFG_PED_EVERTIDE,
+        CFG_PED_HARVEST,
+        CFG_PED_IGNITION,
+        CFG_PED_LIFE,
+        CFG_PED_REPAIR,
+        CFG_PED_SWRG,
+        CFG_PED_SOUL,
+        CFG_PED_VOLCANITE,
+        CFG_PED_ZERO,
+        CFG_PLAYER_PROJECTILE,
+        CFG_PLAYER_GEM_CHEST,
+        CFG_PLAYER_REPAIR,
+        CFG_PLAYER_HEAL,
+        CFG_PLAYER_FEED,
+        CFG_OFFENSIVE,
+        CFG_KATAR_AURA,
+        CFG_EMC_LOSS,
+        CFG_EMC_LOSS_ROUND,
+        CFG_WATCH_BONUS,
+        CFG_WATCH_SLOW,
+        CFG_TORCH_HOSTILE,
+        CFG_PICK_AREA_VEINS,
+        CFG_HARVEST_INDIRECT,
+        CFG_NO_RADIUS_MINING,
+        CFG_WATCH,
+        CFG_OP_EVERTIDE,
+        CFG_UNSAFE_KEYS,
+        CFG_LOOK_AT,
+    ]
+}
+
+/// Reads the text of a value. Numbers outside the limits move to the nearest one, `.None` means it is not a value.
+pub fn cfg_parse(k: CfgKey, raw: str) -> Option<f64> {
+    let t: str = raw.trim()
+    if t.is_empty() { return .None }
+    if k.kind == CFG_BOOL {
+        let low: str = lower(t)
+        if low == "true" || low == "1" || low == "yes" || low == "on" { return .Some(1.0f64) }
+        if low == "false" || low == "0" || low == "no" || low == "off" { return .Some(0.0f64) }
+        return .None
+    }
+    let v: f64 = try { std.num.parse_f64(t)? } catch { std.Malformed { .. } => return .None }
+    if !std.f64.is_finite(v) || (k.kind == CFG_INT && v != std.f64.trunc(v)) { return .None }
+    .Some(if v < k.lo { k.lo } else if v > k.hi { k.hi } else { v })
+}
+
+/// The text a value has in the file.
+pub fn cfg_text(k: CfgKey, v: f64) -> str {
+    if k.kind == CFG_BOOL { return if v != 0.0f64 { "true" } else { "false" } }
+    if k.kind == CFG_INT { return "${v.to_i64()}" }
+    let out: str = ""
+    std.text.push_f64_shortest(mut out, v)
+    out
+}
+
+/// Current value of a number setting.
+pub fn cfg_num(k: CfgKey) -> f64 needs { marrow.Save } { cfg_parse(k, marrow.Save.cfg_get(k.key, "")) ?? k.def }
+
+/// Current value of a whole number setting.
+pub fn cfg_int(k: CfgKey) -> i32 needs { marrow.Save } { cfg_num(k).to_i32() }
+
+/// Current value of a `true` or `false` setting.
+pub fn cfg_on(k: CfgKey) -> bool needs { marrow.Save } { cfg_num(k) != 0.0f64 }
+
+/// Writes the default of every missing setting of one side to the file, and reports values that make no sense.
+/// Runs when a world loads for the server and once per start for the client.
+pub fn cfg_start(side: u8) needs { marrow.Core, marrow.Save } {
+    for k in cfg_all() {
+        if k.side != side { continue }
+        let raw: str = marrow.Save.cfg_get(k.key, "")
+        if raw.trim().is_empty() {
+            marrow.Save.cfg_set(k.key, cfg_text(k, k.def))
+        } else if cfg_parse(k, raw).is_none() {
+            marrow.Core.log(.Warn, "[ProjectE] ${k.key} in the config file is not a valid value. The default is used.")
+        }
+    }
+}

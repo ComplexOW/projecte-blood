@@ -46,7 +46,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 
 ### Not done yet
 
-- There is no config file. Every setting uses ProjectE's default, except that the Tome of Knowledge can always be crafted.
+- Many settings of the config file do nothing yet, and the Tome of Knowledge can always be crafted.
 - `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
 - There is no display for the block you look at, and no recipe viewer support.
 - Shots in flight are lost when the world closes.
@@ -107,6 +107,17 @@ The instance loads the `.clot` file from where you built it, so keep the file th
 |Shift + X|Toggle the gem helmet|
 
 You can change them in the game's controls menu.
+
+## Settings
+
+The settings are in `config/projecte-blood.bcfg` in the game folder, or in the server folder on a dedicated server. The game writes the file with every default the first time you open a world. Names, defaults and limits are those of ProjectE.
+
+Open it in a text editor, save it, then run `/marrow config reload` or restart the game.
+
+- `pulsatingOverlay` and everything under `tooltips` belong to each player. No server changes them.
+- Everything else is decided by the server. A client that joins sees the server's values, and its own file has no effect there.
+- A number outside its limits moves to the nearest limit. Anything that is not a value counts as the default.
+- Cooldowns are in ticks, 20 per second. `-1` turns the action off.
 
 ## Commands
 

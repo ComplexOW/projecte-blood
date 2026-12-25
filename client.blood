@@ -172,7 +172,8 @@ pub fn item_id(c: ClientState, item: u64) -> str {
     ""
 }
 
-priv fn lower(s: str) -> str {
+/// Lower case of ASCII letters.
+pub fn lower(s: str) -> str {
     let b: std.bytes.Bytes = std.bytes.Bytes.new()
     let i: u64 = 0u64
     while i < s.len() {

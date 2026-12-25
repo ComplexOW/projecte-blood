@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits.
+
 ## 0.3.10 (2026-12-26)
 
 First version of the port, for Minecraft 26.4.1 and Marrow 0.3.10. Versions of this mod follow the version of Marrow they are built for.

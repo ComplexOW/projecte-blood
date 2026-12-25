@@ -1,0 +1,43 @@
+namespace projecte_blood
+
+test "settings parse like the upstream config" {
+    assert cfg_parse(CFG_LOOK_AT, " TRUE ") == .Some(1.0f64)
+    assert cfg_parse(CFG_LOOK_AT, "off") == .Some(0.0f64)
+    assert cfg_parse(CFG_LOOK_AT, "2").is_none()
+    assert cfg_parse(CFG_PED_BODY, "-1") == .Some(-1.0f64)
+    assert cfg_parse(CFG_PED_BODY, "-7") == .Some(-1.0f64)
+    assert cfg_parse(CFG_PED_BODY, "99999999999") == .Some(2147483647.0f64)
+    assert cfg_parse(CFG_PED_BODY, "2.5").is_none()
+    assert cfg_parse(CFG_PED_BODY, "").is_none()
+    assert cfg_parse(CFG_EMC_LOSS, "0.05") == .Some(0.1f64)
+    assert cfg_parse(CFG_EMC_LOSS, "0.25") == .Some(0.25f64)
+    assert cfg_parse(CFG_EMC_LOSS, "nan").is_none()
+}
+
+test "every setting is unique and its default survives the file" {
+    let seen: Set<str> = Set.new<str>()
+    for k in cfg_all() {
+        assert seen.insert(k.key.clone())
+        assert cfg_parse(k, cfg_text(k, k.def)) == .Some(k.def)
+    }
+    assert seen.len() == 39u64
+}
+
+test "defaults are written once and edits count at once" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    sim_config(s, "cooldown.pedestal.body", "-1")
+    provide { marrow.SimHost(s) } {
+        cfg_start(CFG_SERVER)
+        assert marrow.Save.cfg_get("misc.lookingAtDisplay", "") == "true"
+        assert marrow.Save.cfg_get("difficulty.covalenceLoss", "") == "1.0"
+        assert marrow.Save.cfg_get("cooldown.pedestal.body", "") == "-1"
+        assert marrow.Save.cfg_get("tooltips.emc", "") == ""
+        cfg_start(CFG_CLIENT)
+        assert marrow.Save.cfg_get("tooltips.emc", "") == "true"
+        assert cfg_on(CFG_LOOK_AT)
+        assert cfg_int(CFG_PED_BODY) == -1i32
+    }
+    sim_config(s, "misc.lookingAtDisplay", "no")
+    provide { marrow.SimHost(s) } { assert !cfg_on(CFG_LOOK_AT) }
+}

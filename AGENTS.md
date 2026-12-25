@@ -23,6 +23,11 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `emc_sell_value(v: u64) -> u64`, `emc_is_fuel(t, item_hash) -> bool`.
 - `emc_format(v: prim.U128) -> str` (`1,234`), `emc_format_short(v: prim.U128) -> str` (`1.23 Trillion`).
 
+`config.blood`
+- Every setting of `config/projecte-blood.bcfg` is a `CFG_*` constant with its default and limits. Read it with `cfg_on(CFG_LOOK_AT)`, `cfg_int(..) -> i32` or `cfg_num(..) -> f64`, all `needs { marrow.Save }`, on the server or the client. Reads are live, so do not keep a copy.
+- `CFG_SERVER` settings decide things on the server only. A remote client sees the server's values. `CFG_CLIENT` settings belong to the player and must also be listed under `client_config` in `marrow.blood`.
+- Never call `cfg_set` outside `cfg_start`, which writes missing defaults to the file.
+
 `star.blood`
 - `star_capacity(item_hash) -> u64`: 0 when the item stores no EMC.
 - `star_stored(meta_id) -> u64 needs { marrow.WorldRead }`.
