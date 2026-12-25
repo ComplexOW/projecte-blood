@@ -192,20 +192,22 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Two matter furnaces: fuel, stars, grids, progress, ore doubling, experience, sided hoppers, inventories above and below, comparator, save and drops|done|
 |Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|blocked|
 |Eternal Density: filter, whitelist and blacklist, five targets, switch, drops and tooltip|done|
-|Mercurial Eye target and Klein slot|todo|
-|Pedestal actions, dispenser and hopper paths, comparator updates, drops and persistence|todo|
+|Mercurial Eye: target and Klein slot, four modes, charge, undo of cost on refused blocks|done, gaps below|
+|Dark matter pedestal: 16 item effects, hand and redstone switching, comparator, hoppers, drops, save, floating item and tooltips|done, gaps below|
 |Matter tools: charge speed, modes, area mining, tree felling, vein mining, tilling, flattening, stripping and area attack|done|
 |Dark matter, red matter and gem armor: damage reduction, set behavior and gem abilities|done, gaps below|
 |Nova catalyst and cataclysm: ignition by hand, power, dispenser and fire charge, chaining and explosion|done, gaps below|
 |Interdiction torch: repulsion, wall and floor placement|done|
-|Rings, rods, talisman, amulets, catalysts, lenses and stones, use, use on block or entity, release, inventory tick and cooldowns|todo|
+|Philosopher's stone: area transmutation, three shapes, charge, outline, mob randomizer, portable crafting grid and stone smelting|done|
+|Destruction and hyperkinetic catalysts, lenses, divining rods and their shots|done, gaps below|
+|Rings, amulets, life, body, soul and mind stones, watch, talisman and arcana ring|done, gaps below|
 |Matter tool charge bars and modes|done|
 |EMC tooltips, other charge bars and item modes, overlays, looking-at display, shift details and key hints|todo|
 |Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
 |Vanilla tab placements and additional Arcana mode stacks|todo|
 
 The 15 upstream menus are grouped above. The two matter furnaces, six energy machines, two condensers, chest, bag, table, Eye and Density each have a separate menu.
-Stored EMC has a component implementation. Full behavior is todo for eye_inventory, cooldown, charge, stored_exp, unprocessed_emc, active, step_assist, night_vision, gem_data, time_watch_mode, arcana_mode, swrg_mode, mercurial_eye_mode, philosophers_stone_mode, katar_mode, pickaxe_mode, gem_mode, divining_rod_mode.
+Stored EMC has a component implementation. The mod keeps the same values as upstream for charge, mode, active, stored experience, eye inventory and gem data. They use the encoding of this mod, and items from an upstream world are untested.
 
 ## Controls, audio and entities
 
@@ -246,7 +248,7 @@ All 15 upstream Ogg files are included. Eight have events. Default volume and pi
 Marrow 0.3.7 reuses the same NoopRenderer provider for every plain entity. A second registration crashes client startup.
 A lit Nova uses the vanilla primed TNT entity with its own fuse, power and block. It saves and reloads with the world.
 Seven projectiles use the thrown item base. Their default item sprites differ from upstream entity textures.
-Homing logic and exact lighting are todo.
+Homing arrows are done with vanilla arrows that the mod steers. Exact lighting is todo.
 
 ## Commands and networking
 
@@ -284,7 +286,7 @@ Test stale windows, replay, malicious lengths, overflow, disconnect and save rec
 ## Config
 
 Defaults and inclusive limits follow the upstream config builders. Reload, validation and config UI are todo.
-Boolean entries show only a default. Cooldowns are integer ticks with -1 disabling the action.
+Boolean entries show only a default. Settings marked done always use the default, as there is no config file yet. Cooldowns are integer ticks with -1 disabling the action.
 
 |Scope|Key|Default and bounds|Status|
 |---|---|---|---|
@@ -292,7 +294,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Client|emc|true|todo|
 |Client|shift_emc|false|todo|
 |Client|shift_learned|true|todo|
-|Client|pedestal|true|todo|
+|Client|pedestal|true|done|
 |Client|statToolTips|true|todo|
 |Client|tag|false|todo|
 |Common|debugLogging|false|todo|
@@ -304,34 +306,34 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Mapping|mapper.enabled|mapper.isAvailable()|todo|
 |Mapping|processor.enabled|processor.isAvailable()|todo|
 |Mapping|processor.persistent|processor.usePersistentComponents()|todo|
-|Server.cooldown.pedestal|archangel|40, -1, 2147483647|todo|
-|Server.cooldown.pedestal|body|10, -1, 2147483647|todo|
-|Server.cooldown.pedestal|evertide|20, -1, 2147483647|todo|
-|Server.cooldown.pedestal|harvest|10, -1, 2147483647|todo|
-|Server.cooldown.pedestal|ignition|40, -1, 2147483647|todo|
-|Server.cooldown.pedestal|life|5, -1, 2147483647|todo|
-|Server.cooldown.pedestal|repair|20, -1, 2147483647|todo|
-|Server.cooldown.pedestal|swrg|70, -1, 2147483647|todo|
-|Server.cooldown.pedestal|soul|10, -1, 2147483647|todo|
-|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|todo|
-|Server.cooldown.pedestal|zero|40, -1, 2147483647|todo|
-|Server.cooldown.player|projectile|0, -1, 2147483647|todo|
+|Server.cooldown.pedestal|archangel|40, -1, 2147483647|done|
+|Server.cooldown.pedestal|body|10, -1, 2147483647|done|
+|Server.cooldown.pedestal|evertide|20, -1, 2147483647|done|
+|Server.cooldown.pedestal|harvest|10, -1, 2147483647|done|
+|Server.cooldown.pedestal|ignition|40, -1, 2147483647|done|
+|Server.cooldown.pedestal|life|5, -1, 2147483647|done|
+|Server.cooldown.pedestal|repair|20, -1, 2147483647|done|
+|Server.cooldown.pedestal|swrg|70, -1, 2147483647|done|
+|Server.cooldown.pedestal|soul|10, -1, 2147483647|done|
+|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|done|
+|Server.cooldown.pedestal|zero|40, -1, 2147483647|done|
+|Server.cooldown.player|projectile|0, -1, 2147483647|done|
 |Server.cooldown.player|gemChest|0, -1, 2147483647|todo|
-|Server.cooldown.player|repair|20, -1, 2147483647|todo|
-|Server.cooldown.player|heal|20, -1, 2147483647|todo|
-|Server.cooldown.player|feed|20, -1, 2147483647|todo|
+|Server.cooldown.player|repair|20, -1, 2147483647|done|
+|Server.cooldown.player|heal|20, -1, 2147483647|done|
+|Server.cooldown.player|feed|20, -1, 2147483647|done|
 |Server.difficulty|offensiveAbilities|false|done|
 |Server.difficulty|katarDeathAura|1_000F, 0, 2147483647|done|
 |Server.difficulty|covalenceLoss|1.0, 0.1, 1.0|todo|
 |Server.difficulty|covalenceLossRounding|true|todo|
-|Server.effects|timePedBonus|18, 0, 256|todo|
-|Server.effects|timePedMobSlowness|0.10, 0, 1|todo|
+|Server.effects|timePedBonus|18, 0, 256|done|
+|Server.effects|timePedMobSlowness|0.10, 0, 1|done|
 |Server.effects|interdictionMode|true|done|
 |Server.items|pickaxeAoeVeinMining|false|done|
-|Server.items|harvBandIndirect|false|todo|
+|Server.items|harvBandIndirect|false|done|
 |Server.items|disableAllRadiusMining|false|done|
-|Server.items|enableTimeWatch|true|todo|
-|Server.items|opEvertide|false|todo|
+|Server.items|enableTimeWatch|true|done|
+|Server.items|opEvertide|false|done|
 |Server.misc|unsafeKeyBinds|false|done|
 |Server.misc|lookingAtDisplay|true|todo|
 
@@ -340,7 +342,9 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Surface|Status|
 |---|---|
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
-|Active and mode predicates, tints, other item bars, particles, projectile and pedestal renderers|todo|
+|Pedestal item, name and particles. Charge bars, stone and eye outlines|done|
+|Upstream projectile textures. Shots use a thrown item sprite|todo|
+|Active and mode predicates and tints|todo|
 |Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids are not drawn yet. Instanced meshes may be able to draw them|todo|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
@@ -355,6 +359,27 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Nova drops gathered at one place|blocked:no hook owns the explosion's drop list|
 |Morning star charge speed on blocks where its base speed is 1|blocked:mining efficiency only applies above base speed 1|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
+
+### Gaps of rings, catalysts, the eye and the pedestal
+
+|Gap|Status|
+|---|---|
+|Weather from the evertide and volcanite amulets, their shots and pedestals. The SDK only sets weather with the `.Host` capability|blocked|
+|Watch of Flowing Time changing the time of day. It needs the `.Host` capability too|blocked|
+|Watch and pedestal speeding up vanilla block entities and random ticks. The SDK has no extra tick for them. ProjectE machines do run faster|blocked|
+|Walking on water and lava with the amulets and the arcana ring. There is no fluid collision hook. Evertide gives water breathing instead|blocked|
+|Filling tanks of other mods with the amulets. Vanilla cauldrons work|blocked|
+|Lightning from shots and pedestals does not name the player who caused it|blocked|
+|Shots in flight are lost when the world closes|todo|
+|Clearing a target's hurt invulnerability before an archangel arrow hits|blocked|
+|The mob randomizer never makes a hostile killer bunny|todo|
+|Catalysts drop items at each broken block instead of one place|todo|
+|Divining rods read loot without block entity or modded loot context|blocked|
+|The harvest band grows plants by its own rules and skips water plants|todo|
+|The repair talisman never repairs the item selected in the main hand, so a swing is not reset|todo|
+|The void ring lands in front of the clicked face|todo|
+|Rings other than the gem and the void ring do nothing inside an alchemical chest or bag|todo|
+|The outline of a pedestal is the block shape, without upstream's extra item box|todo|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
 For custom recipes, expose optional ingredients, result and category in `marrow:custom_crafting` so the recipe book can show and place them.

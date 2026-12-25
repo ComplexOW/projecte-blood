@@ -433,7 +433,7 @@ pub fn ring_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bo
     if block && (k <= R_VOLCANITE || k == R_HARVEST || k == R_IGNITION) && !may_edit(p, ev.dim, ev.x, ev.y, ev.z) { return false }
     if k == R_EVERTIDE {
         if !block || !place_fluid(p, ev.dim, ev.x, ev.y, ev.z, ev.face, true) { return false }
-        sound_at(p, pe_hash("water_magic"), 1.0f32, 1.0f32)
+        sound_at(p, pe_hash("watermagic"), 1.0f32, 1.0f32)
         return true
     }
     if k == R_VOLCANITE {
@@ -499,7 +499,7 @@ pub fn ring_fire(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marr
     let p = h.player
     if k == R_EVERTIDE {
         if marrow.WorldRead.player_dim(p) == -1i32 || !shot_fire(mut st, p, SHOT_WATER, 0u8, 1.5f64, 1.0f64) { return false }
-        sound_at(p, pe_hash("water_magic"), 1.0f32, 1.0f32)
+        sound_at(p, pe_hash("watermagic"), 1.0f32, 1.0f32)
         return true
     }
     if k == R_VOLCANITE {
