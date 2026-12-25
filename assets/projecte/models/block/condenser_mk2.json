@@ -1,5 +1,5 @@
 {
-  "parent": "projecte:block/base_chest",
+  "parent": "projecte:block/chest",
   "textures": {
     "chest": "projecte:block/condenser_mk2",
     "particle": "projecte:block/condenser_mk2"

@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/emerald_to_diamond"
+  "id": "projecte:conversions/emerald_to_diamond",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "#c:gems/emerald"
+  },
+  "result": {
+    "id": "minecraft:diamond",
+    "count": 2
+  }
 }

@@ -122,12 +122,16 @@ test "all 107 item IDs resolve once in the serialized pack" {
         }
         i += 1u64
     }
-    assert content.item_at(bytes.view_of(), 107u32) is .None
+    // Six hidden items follow, which only give projectiles their look.
+    for path in ["fireball", "lava_orb", "lens_explosive", "lightning", "randomizer", "water_orb"] {
+        assert content.find_item(bytes.view_of(), pe_hash("projectile_$path")) is .Some(_)
+    }
+    assert content.item_at(bytes.view_of(), 113u32) is .None
 }
 
-test "all 22 block IDs resolve once in the serialized pack" {
+test "all 25 block IDs resolve once in the serialized pack" {
     let bytes: Vec<u8> = build_content_defs()
-    let paths: [str; 22] = [
+    let paths: [str; 25] = [
         "transmutation_table",
         "alchemical_coal_block",
         "mobius_fuel_block",
@@ -150,6 +154,9 @@ test "all 22 block IDs resolve once in the serialized pack" {
         "nova_catalyst",
         "nova_cataclysm",
         "wall_interdiction_torch",
+        "alchemical_chest_open",
+        "condenser_mk1_open",
+        "condenser_mk2_open",
     ]
     let i: u64 = 0u64
     while i < paths.len() {
@@ -162,7 +169,7 @@ test "all 22 block IDs resolve once in the serialized pack" {
         }
         i += 1u64
     }
-    assert content.block_at(bytes.view_of(), 22u32) is .None
+    assert content.block_at(bytes.view_of(), 25u32) is .None
 }
 
 test "all 7 keybind IDs resolve once in the serialized pack" {

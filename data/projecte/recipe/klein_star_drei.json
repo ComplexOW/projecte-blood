@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:klein_star_drei"
+  "id": "projecte:klein_star_drei",
+  "category": "equipment",
+  "pattern": [
+    "AA",
+    "AA"
+  ],
+  "key": {
+    "A": "projecte:klein_star_zwei"
+  },
+  "result": {
+    "id": "projecte:klein_star_drei",
+    "count": 1
+  }
 }

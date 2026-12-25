@@ -216,7 +216,7 @@ priv fn density_player(player: u32, slot: u64, emc: EmcTable) needs { marrow.Wor
     let _ = player_store(player, before.view_of(), inv.view_of())
 }
 
-/// Runs active gems in player inventories and in the bags players carry.
+/// Runs active gems in player inventories, and gems and rings in the bags players carry.
 pub fn gem_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let ids: [u32; 256] = [0u32; 256]
     let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
@@ -237,10 +237,15 @@ pub fn gem_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.Wo
         if colors == 0u32 { continue }
         ensure_emc(mut st)
         let .Some(pi) = player_index(mut st, player) else { continue }
+        let pull: bool = false
         for b in 0u64..st.players[pi].bags.len() {
             if (colors >> st.players[pi].bags[b].color.to_u32()) & 1u32 == 0u32 { continue }
             if gems_tick(mut st.players[pi].bags[b].slots, st.emc) { bags_changed(mut st.players[pi]) }
+            let (mended, hole): (bool, bool) = bag_rings(mut st.players[pi].bags[b].slots)
+            if mended { bags_changed(mut st.players[pi]) }
+            pull = pull || hole
         }
+        if pull { bag_pull_items(player) }
     }
 }
 

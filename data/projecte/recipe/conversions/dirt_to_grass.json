@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/dirt_to_grass"
+  "id": "projecte:conversions/dirt_to_grass",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:arcana_ring",
+    "B": "minecraft:dirt"
+  },
+  "result": {
+    "id": "minecraft:grass_block",
+    "count": 1
+  }
 }

@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/gold_ingot_to_iron_ingot"
+  "id": "projecte:conversions/gold_ingot_to_iron_ingot",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "#c:ingots/gold"
+  },
+  "result": {
+    "id": "minecraft:iron_ingot",
+    "count": 8
+  }
 }

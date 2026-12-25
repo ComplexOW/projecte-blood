@@ -1,4 +1,22 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/water_to_ice"
+  "id": "projecte:conversions/water_to_ice",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": [
+      "projecte:arcana_ring",
+      "projecte:zero_ring"
+    ],
+    "B": [
+      "minecraft:water_bucket",
+      "projecte:evertide_amulet"
+    ]
+  },
+  "result": {
+    "id": "minecraft:ice",
+    "count": 1
+  }
 }

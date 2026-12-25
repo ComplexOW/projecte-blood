@@ -88,7 +88,10 @@ priv fn machine_live(m: Machine) -> bool needs { marrow.WorldRead } {
 priv fn machine_step(mut st: ServerState, i: u64) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let k: u8 = st.machines.list[i].kind
     let changed: bool = false
-    if k == M_CHEST { changed = gems_tick(mut st.machines.list[i].slots, st.emc) }
+    if k == M_CHEST {
+        changed = gems_tick(mut st.machines.list[i].slots, st.emc)
+        changed = chest_rings(mut st, i) || changed
+    }
     if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
     if machine_is_collector(k) { changed = collector_tick(mut st, i) }
     if machine_is_relay(k) { changed = relay_tick(mut st, i) }

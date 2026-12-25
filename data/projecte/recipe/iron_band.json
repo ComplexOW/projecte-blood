@@ -1,4 +1,21 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:iron_band"
+  "id": "projecte:iron_band",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    "ILI",
+    "III"
+  ],
+  "key": {
+    "I": "#c:ingots/iron",
+    "L": [
+      "minecraft:lava_bucket",
+      "projecte:volcanite_amulet"
+    ]
+  },
+  "result": {
+    "id": "projecte:iron_band",
+    "count": 1
+  }
 }

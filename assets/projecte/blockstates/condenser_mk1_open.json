@@ -1,0 +1,36 @@
+{
+  "variants": {
+    "facing=north,lid=false": {
+      "model": "projecte:block/condenser_mk1_base",
+      "y": 0
+    },
+    "facing=north,lid=true": {
+      "model": "projecte:block/condenser_mk1_lid",
+      "y": 0
+    },
+    "facing=east,lid=false": {
+      "model": "projecte:block/condenser_mk1_base",
+      "y": 90
+    },
+    "facing=east,lid=true": {
+      "model": "projecte:block/condenser_mk1_lid",
+      "y": 90
+    },
+    "facing=south,lid=false": {
+      "model": "projecte:block/condenser_mk1_base",
+      "y": 180
+    },
+    "facing=south,lid=true": {
+      "model": "projecte:block/condenser_mk1_lid",
+      "y": 180
+    },
+    "facing=west,lid=false": {
+      "model": "projecte:block/condenser_mk1_base",
+      "y": 270
+    },
+    "facing=west,lid=true": {
+      "model": "projecte:block/condenser_mk1_lid",
+      "y": 270
+    }
+  }
+}

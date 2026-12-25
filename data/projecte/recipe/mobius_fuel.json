@@ -1,4 +1,17 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:mobius_fuel"
+  "id": "projecte:mobius_fuel",
+  "category": "misc",
+  "pattern": [
+    "ABB",
+    "BB "
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "projecte:alchemical_coal"
+  },
+  "result": {
+    "id": "projecte:mobius_fuel",
+    "count": 1
+  }
 }

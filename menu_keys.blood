@@ -92,9 +92,21 @@ pub fn menu_key_edges(mut c: ClientState) -> u32 needs { marrow.Input } {
     for k in 0u64..MK_COUNT {
         if menu_key_on(c, k) { now = now | (1u32 << k.to_u32()) }
     }
-    let edge: u32 = now & (c.prev_menu ^ 0xFFFF_FFFFu32)
+    // A held drop key keeps throwing, at the rate the system repeats it.
+    let edge: u32 = (now & (c.prev_menu ^ 0xFFFF_FFFFu32)) | (now & c.repeats & (1u32 << MK_DROP.to_u32()))
+    c.repeats = 0u32
     c.prev_menu = now
     edge
+}
+
+/// Notes which menu keys a raw input event repeats.
+pub fn menu_key_repeat(mut c: ClientState, ev: marrow.RawInputEvent) {
+    if ev.kind != marrow.RAW_INPUT_KEY || ev.action != marrow.RAW_INPUT_ACTION_REPEAT { return }
+    let code: u32 = key_from_scancode(ev.native_code)
+    if code == 0u32 { return }
+    for k in 0u64..MK_COUNT {
+        if c.keys[k] == code { c.repeats = c.repeats | (1u32 << k.to_u32()) }
+    }
 }
 
 /// Turns pressed keys into a click on the hovered slot, as vanilla menus do: `(action, param)`.

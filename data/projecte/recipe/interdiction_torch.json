@@ -1,4 +1,20 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:interdiction_torch"
+  "id": "projecte:interdiction_torch",
+  "category": "misc",
+  "pattern": [
+    "RDR",
+    "DPD",
+    "GGG"
+  ],
+  "key": {
+    "D": "#c:gems/diamond",
+    "G": "#c:dusts/glowstone",
+    "P": "projecte:philosophers_stone",
+    "R": "minecraft:redstone_torch"
+  },
+  "result": {
+    "id": "projecte:interdiction_torch",
+    "count": 1
+  }
 }

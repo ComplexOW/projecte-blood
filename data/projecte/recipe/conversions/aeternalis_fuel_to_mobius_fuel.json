@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/aeternalis_fuel_to_mobius_fuel"
+  "id": "projecte:conversions/aeternalis_fuel_to_mobius_fuel",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "projecte:aeternalis_fuel"
+  },
+  "result": {
+    "id": "projecte:mobius_fuel",
+    "count": 4
+  }
 }

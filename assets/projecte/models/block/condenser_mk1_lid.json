@@ -1,0 +1,7 @@
+{
+  "parent": "projecte:block/chest_lid",
+  "textures": {
+    "chest": "projecte:block/condenser_mk1",
+    "particle": "projecte:block/condenser_mk1"
+  }
+}

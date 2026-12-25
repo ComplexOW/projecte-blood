@@ -1,0 +1,183 @@
+namespace projecte_blood
+
+/// Blocks from a player within which open chests are sent.
+pub const LID_RANGE: i32 = 64i32
+/// Most open chests one client shows.
+pub const LID_MAX: u64 = 256u64
+
+/// Chests that are open, and what each player was told about them.
+pub struct LidState {
+    /// Open chests.
+    pub open: Vec<BlockAt>
+    /// Hash of the last list sent, by player.
+    pub told: Vec<(u32, u64)>
+}
+
+/// No open chests.
+pub fn lids_new() -> LidState { LidState { open: Vec.new<BlockAt>(), told: Vec.new<(u32, u64)>() } }
+
+/// Forgets a player who left.
+pub fn lids_left(mut l: LidState, player: u32) {
+    let keep: Vec<(u32, u64)> = Vec.new<(u32, u64)>()
+    for t in l.told {
+        let (p, _): (u32, u64) = t
+        if p != player { keep.push(t) }
+    }
+    l.told = move keep
+}
+
+/// Plays the chest sounds and tells players which chests are open.
+pub fn lids_sync(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net } {
+    let now: Vec<BlockAt> = Vec.new<BlockAt>()
+    for s in st.sessions {
+        if s.kind != KIND_MACHINE || s.extra < M_CHEST || s.extra > M_CONDENSER2 { continue }
+        let p: BlockAt = session_pos(s)
+        if !now.contains(p) { now.push(p) }
+    }
+    if now != st.lids.open {
+        for p in now { if !st.lids.open.contains(p) { lid_sound(mut st.rng, p, true) } }
+        for p in st.lids.open { if !now.contains(p) { lid_sound(mut st.rng, p, false) } }
+        st.lids.open = move now
+    }
+    let ids: [u32; 256] = [0u32; 256]
+    let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
+    for k in 0u64..(if n < 256u64 { n } else { 256u64 }) {
+        let player: u32 = ids[k]
+        if player == 0u32 { continue }
+        let dim: i32 = marrow.WorldRead.player_dim(player)
+        let at: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+        let list: Vec<BlockAt> = Vec.new<BlockAt>()
+        for p in st.lids.open {
+            let dx: i32 = p.x - block_of(at.x)
+            let dz: i32 = p.z - block_of(at.z)
+            if p.dim == dim && dx >= -LID_RANGE && dx <= LID_RANGE && dz >= -LID_RANGE && dz <= LID_RANGE && list.len() < LID_MAX { list.push(p) }
+        }
+        let i: u64 = st.lids.told.len()
+        for j in 0u64..st.lids.told.len() {
+            let (p, _): (u32, u64) = st.lids.told[j]
+            if p == player { i = j }
+        }
+        let raw: Vec<u8> = encode_s2c(.Lids { dim: dim, list: move list })
+        let digest: u64 = std.hash.xxh64(raw.view_of(), 0u64)
+        if i < st.lids.told.len() {
+            let (_, old): (u32, u64) = st.lids.told[i]
+            if old == digest { continue }
+        }
+        if !marrow.Net.send_player(player, chan_s2c(), raw.view_of()) { continue }
+        if i < st.lids.told.len() { st.lids.told[i] = (player, digest) } else { st.lids.told.push((player, digest)) }
+    }
+}
+
+priv fn lid_sound(mut rng: u64, p: BlockAt, open: bool) needs { marrow.Core, marrow.WorldWrite } {
+    let sound: u64 = if open { mc_hash("block.chest.open") } else { mc_hash("block.chest.close") }
+    marrow.WorldWrite.play_sound(sound, 0u64, p.dim, center_of(p.x, p.y, p.z), 0.5f32, 0.9f32 + (rnd_unit(mut rng) * 0.1f64).to_f32(), 0u16)
+}
+
+/// A chest lid that moves on the client.
+@derive(Copy, Eq)
+pub struct Lid {
+    /// Block position.
+    pub at: BlockAt
+    /// Whether someone uses the chest.
+    pub open: bool
+    /// How far it is open, from 0 to 10 tenths.
+    pub now: u8
+    /// `now` one tick ago.
+    pub was: u8
+    /// Whether the block is drawn without its lid.
+    pub bare: bool
+}
+
+/// Applies the server's list of open chests.
+pub fn lids_apply(mut lids: Vec<Lid>, dim: i32, list: Vec<BlockAt>) {
+    let keep: Vec<Lid> = Vec.new<Lid>()
+    for l in lids {
+        if l.at.dim != dim { continue }
+        let next: Lid = l
+        next.open = list.contains(l.at)
+        keep.push(next)
+    }
+    for p in list {
+        let known: bool = false
+        for l in keep { if l.at == p { known = true } }
+        if !known { keep.push(Lid { at: p, open: true, now: 0u8, was: 0u8, bare: false }) }
+    }
+    lids = move keep
+}
+
+/// Moves every lid by a tenth.
+pub fn lids_step(mut lids: Vec<Lid>) {
+    for i in 0u64..lids.len() {
+        lids[i].was = lids[i].now
+        if lids[i].open && lids[i].now < 10u8 { lids[i].now += 1u8 }
+        if !lids[i].open && lids[i].now > 0u8 { lids[i].now -= 1u8 }
+    }
+}
+
+/// Turn of a lid in radians, eased like a vanilla chest. `part` is the time since the last tick.
+pub fn lid_angle(l: Lid, part: f64) -> f64 {
+    let o: f64 = (l.was.to_f64() + (l.now.to_f64() - l.was.to_f64()) * part) / 10.0f64
+    let c: f64 = 1.0f64 - o
+    (1.0f64 - c * c * c) * 1.5707963267948966f64
+}
+
+/// Where a lid turned by `t` sits: the offset of its model centre from the block centre, and its rotation.
+/// `back` is the unit step from the chest's front to its hinge.
+pub fn lid_pose(back: (i32, i32), t: f64) -> ([f64; 3], [f32; 4]) {
+    let (bx, bz): (i32, i32) = back
+    let s: f64 = std.f64.sin(t)
+    let c: f64 = std.f64.cos(t)
+    // The hinge is 9 pixels up and 1 pixel from the back.
+    let y: f64 = 0.0625f64 - 0.0625f64 * c + 0.4375f64 * s
+    let b: f64 = 0.4375f64 - 0.0625f64 * s - 0.4375f64 * c
+    let half: f64 = std.f64.sin(t / 2.0f64)
+    ([b * bx.to_f64(), y, b * bz.to_f64()], [(half * bz.to_f64()).to_f32(), 0.0f32, (0.0f64 - half * bx.to_f64()).to_f32(), std.f64.cos(t / 2.0f64).to_f32()])
+}
+
+/// Draws open chests: the block without its lid, and the lid turned around its hinge.
+pub fn lids_draw(mut lids: Vec<Lid>, cam: marrow.CameraPose) needs { marrow.Gpu, marrow.WorldRead } {
+    if lids.is_empty() { return }
+    let out: Vec<marrow.WorldItemInstance> = Vec.new<marrow.WorldItemInstance>()
+    let keep: Vec<Lid> = Vec.new<Lid>()
+    for old in lids {
+        let l: Lid = old
+        let BlockAt { dim: d, x, y, z } = l.at
+        if d != cam.dim { continue }
+        let id: u32 = marrow.WorldRead.get_block(d, x, y, z)
+        let (base, _): (str, str) = philo_split(philo_name(id))
+        let chest: bool = base == "projecte:alchemical_chest" || base == "projecte:condenser_mk1" || base == "projecte:condenser_mk2"
+        if !chest || (!l.open && l.now == 0u8 && l.was == 0u8) {
+            if l.bare { let _ = marrow.Gpu.set_block_mimic(d, x, y, z, 0u32) }
+            // An open chest may still be on its way to this client.
+            if l.open {
+                l.bare = false
+                keep.push(l)
+            }
+            continue
+        }
+        let facing: str = lid_facing(id)
+        if !l.bare {
+            if marrow.WorldRead.block_state_id("${base}_open[facing=$facing,lid=false]") is .Some(bare) { l.bare = marrow.Gpu.set_block_mimic(d, x, y, z, bare) }
+        }
+        keep.push(l)
+        let .Some(lid) = marrow.WorldRead.block_state_id("${base}_open[facing=$facing,lid=true]") else { continue }
+        let back: (i32, i32) = if facing == "north" { (0i32, 1i32) } else if facing == "south" { (0i32, -1i32) } else if facing == "east" { (-1i32, 0i32) } else { (1i32, 0i32) }
+        let (off, quat): ([f64; 3], [f32; 4]) = lid_pose(back, lid_angle(l, cam.partial_tick.to_f64()))
+        let mid: marrow.Vec3d = center_of(x, y, z)
+        out.push(marrow.WorldItemInstance {
+            item_hash: 0u64, meta_id: lid, display_ctx: marrow.ITEM_DISPLAY_NONE, space: marrow.WORLD_ITEM_SPACE_WORLD, block_light: 0u8, sky_light: 0u8,
+            pos: [mid.x + off[0u64], mid.y + off[1u64], mid.z + off[2u64]], quat: quat, scale: [1.0f32, 1.0f32, 1.0f32],
+            flags: marrow.WORLD_ITEM_FLAG_AUTO_LIGHT | marrow.WORLD_ITEM_FLAG_BLOCK_STATE, pad: 0u16,
+        })
+    }
+    lids = move keep
+    if !out.is_empty() { let _ = marrow.Gpu.world_item_draw(out.view_of()) }
+}
+
+priv fn lid_facing(id: u32) -> str needs { marrow.WorldRead } {
+    let buf: [u8; 16] = [0u8; 16]
+    let n: i32 = marrow.WorldRead.block_state_prop(id, "facing", mut buf)
+    if n <= 0i32 || n > 16i32 { return "north" }
+    let .Ok { value } = (try std.text.from_utf8_slice(buf[0u64..n.to_u64()])) else { return "north" }
+    value
+}

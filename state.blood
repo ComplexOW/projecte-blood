@@ -38,6 +38,8 @@ pub struct ServerState {
     pub stands: Vec<StandView>
     /// Extra ticks of the watch of flowing time.
     pub flow: FlowState
+    /// Open chests.
+    pub lids: LidState
 }
 
 /// Boxed server state.
@@ -67,6 +69,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         rings: rings_new()
         stands: Vec.new<StandView>()
         flow: flow_new()
+        lids: lids_new()
     }) }
 }
 

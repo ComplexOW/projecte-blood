@@ -1,8 +1,8 @@
 namespace projecte_blood
 
-/// Draws pedestal items and the held stone's area in camera-relative coordinates.
+/// Draws pedestal items, chest lids and the held stone's area.
 pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
-    pedestal_draw()
+    client_world_draw()
     let p = marrow.LOCAL_PLAYER_ID
     let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
     if slot > 8u32 { return }
@@ -27,10 +27,25 @@ pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.World
     let high = [low[0u64] + 2.0f32 * rx.to_f32() + 1.006f32,
                 low[1u64] + 2.0f32 * ry.to_f32() + 1.006f32,
                 low[2u64] + 2.0f32 * rz.to_f32() + 1.006f32]
+    marrow.Gpu.line_draw(box_lines(low, high, 0xD04444FFu32, marrow.BEAM_NO_DEPTH), false)
+}
+
+/// Draws what the server told this client about nearby blocks.
+priv fn client_world_draw() needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    let cam = marrow.Gpu.camera_pose()
+    pedestal_draw(c[0u64], cam)
+    lids_draw(mut c[0u64].lids, cam)
+}
+
+/// The twelve edges of a box in camera-relative coordinates. `rgba` has red in its lowest byte.
+pub fn box_lines(low: [f32; 3], high: [f32; 3], rgba: u32, flags: u16) -> [marrow.BeamSegment; 12] {
     let edge = marrow.BeamSegment {
         rel_start: low, rel_end: high, width: 2.0f32, glow_or_dash: 0.0f32,
-        rgba_start: 0xD04444FFu32, rgba_end: 0xD04444FFu32,
-        uv_flags: [marrow.BEAM_PIXEL_WIDTH | marrow.BEAM_NO_DEPTH, 0u16, 0u16, 0u16]
+        rgba_start: rgba, rgba_end: rgba,
+        uv_flags: [marrow.BEAM_PIXEL_WIDTH | flags, 0u16, 0u16, 0u16]
     }
     let lines = [edge; 12]
     for axis in 0u64..3u64 {
@@ -45,7 +60,7 @@ pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.World
             lines[axis * 4u64 + i] = edge
         }
     }
-    marrow.Gpu.line_draw(lines, false)
+    lines
 }
 
 /// Draws what the held stone would make of the block in view in the corner of the screen.

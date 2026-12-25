@@ -1,4 +1,17 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/charcoal_to_coal"
+  "id": "projecte:conversions/charcoal_to_coal",
+  "category": "misc",
+  "pattern": [
+    "ABB",
+    "BB "
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "minecraft:charcoal"
+  },
+  "result": {
+    "id": "minecraft:coal",
+    "count": 1
+  }
 }

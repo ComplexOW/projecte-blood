@@ -210,6 +210,7 @@ pub fn server_tick(mut st: ServerState) needs {
         i += 1u64
     }
     for pid in gone { close_menu(mut st, pid, true) }
+    lids_sync(mut st)
     tools_tick(mut st.gear)
     armor_tick(mut st.gear)
     torch_tick(mut st.gear)
@@ -234,6 +235,7 @@ pub fn player_left(mut st: ServerState, player_id: u32) needs {
     close_menu(mut st, player_id, false)
     gear_left(mut st.gear, player_id)
     rings_left(mut st.rings, player_id)
+    lids_left(mut st.lids, player_id)
     let kept: Vec<StandView> = Vec.new<StandView>()
     while !st.stands.is_empty() {
         let v: StandView = (try st.stands.pop()).ok() ?? StandView { player: player_id, digest: 0u64, metas: Vec.new<u64>() }

@@ -1,4 +1,18 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/redstone_to_lava"
+  "id": "projecte:conversions/redstone_to_lava",
+  "category": "misc",
+  "pattern": [
+    "AB",
+    "C "
+  ],
+  "key": {
+    "A": "projecte:volcanite_amulet",
+    "B": "minecraft:bucket",
+    "C": "#c:dusts/redstone"
+  },
+  "result": {
+    "id": "minecraft:lava_bucket",
+    "count": 1
+  }
 }

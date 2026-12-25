@@ -317,6 +317,20 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 5u16, [content.QuarterBox.from_block_shape(pe_box(0u8, 3u8, 5u8, 5u8, 13u8, 11u8))])
     let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 3u16, [content.QuarterBox.from_block_shape(pe_box(5u8, 3u8, 0u8, 11u8, 13u8, 5u8))])
     let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 4u16, [content.QuarterBox.from_block_shape(pe_box(11u8, 3u8, 5u8, 16u8, 13u8, 11u8))])
+
+    // Never placed. The client draws an open chest from these: the block without its lid, and the lid.
+    pack.add_state_prop(PE_NS, "lid", "", content.StatePropSpec {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, values_off: 0u32, values_len: 0u32,
+        kind: content.PROP_BOOL, bit_width: 1u8, value_count: 2u16, min_val: 0i16, default_val: 0u16,
+    })
+    for path in ["alchemical_chest_open", "condenser_mk1_open", "condenser_mk2_open"] {
+        pack.add_block_with_shape(PE_NS, path, pe_block(10.0f32, 3600000.0f32, 0u8, content.BLK_SUB_BOX_SHAPE | content.BLK_TICKLESS, content.STATE_FACING),
+            pe_box(1u8, 0u8, 1u8, 15u8, 14u8, 15u8))
+        let ex: content.BlockExtras = content.block_extras_default()
+        ex.flags = content.MBLX_NO_LOOT_TABLE
+        let _ = pack.set_block_extras(PE_NS, path, ex)
+        let _ = pack.set_block_state_props(PE_NS, path, [pe_hash("lid")])
+    }
 }
 
 priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
@@ -437,6 +451,23 @@ priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
     pack.add_item_in_tab(PE_NS, "interdiction_torch", pe_item(64u16, content.RARITY_COMMON, 0u32, 19u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "nova_catalyst", pe_item(64u16, content.RARITY_COMMON, 0u32, 20u32), PE_NS, "projecte")
     pack.add_item_in_tab(PE_NS, "nova_cataclysm", pe_item(64u16, content.RARITY_COMMON, 0u32, 21u32), PE_NS, "projecte")
+    // Upstream items do not dip in the hand when their charge or stored EMC changes. Tools and armor do.
+    for path in [
+        "philosophers_stone", "repair_talisman", "klein_star_ein", "klein_star_zwei", "klein_star_drei", "klein_star_vier", "klein_star_sphere",
+        "klein_star_omega", "destruction_catalyst", "hyperkinetic_lens", "catalytic_lens", "black_hole_band", "archangel_smite", "harvest_goddess_band",
+        "ignition_ring", "zero_ring", "swiftwolf_rending_gale", "watch_of_flowing_time", "evertide_amulet", "volcanite_amulet", "gem_of_eternal_density",
+        "mercurial_eye", "void_ring", "arcana_ring", "body_stone", "soul_stone", "mind_stone", "life_stone", "divining_rod_1", "divining_rod_2", "divining_rod_3",
+    ] {
+        let ex: content.ItemExtras = content.item_extras_empty()
+        ex.flags = content.MITX_FLAG_NO_REEQUIP_ANIM
+        let _ = pack.set_item_extras(PE_NS, path, ex)
+    }
+    // Only the look of projectiles, since the game draws them as items.
+    for path in ["fireball", "lava_orb", "lens_explosive", "lightning", "randomizer", "water_orb"] {
+        let orb: content.ItemDef = pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32)
+        orb.tab_id = content.CREATIVE_TAB_HIDDEN
+        pack.add_item(PE_NS, "projectile_$path", orb)
+    }
 }
 
 priv fn pe_projectile(mut pack: content.ContentPackBuilder, path: str, item: u64) {
@@ -478,12 +509,12 @@ priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
     pe_entity(mut pack, "water_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
 
     let _ = pack.set_entity_thrown_item(PE_NS, "homing_arrow", mc_hash("arrow"), 0.0f32, 0u64, 0u8, 0.05f32)
-    pe_projectile(mut pack, "fire_projectile", mc_hash("fire_charge"))
-    pe_projectile(mut pack, "lava_projectile", mc_hash("magma_cream"))
-    pe_projectile(mut pack, "lens_projectile", pe_hash("hyperkinetic_lens"))
-    pe_projectile(mut pack, "mob_randomizer", pe_hash("philosophers_stone"))
-    pe_projectile(mut pack, "swrg_projectile", mc_hash("wind_charge"))
-    pe_projectile(mut pack, "water_projectile", mc_hash("heart_of_the_sea"))
+    pe_projectile(mut pack, "fire_projectile", pe_hash("projectile_fireball"))
+    pe_projectile(mut pack, "lava_projectile", pe_hash("projectile_lava_orb"))
+    pe_projectile(mut pack, "lens_projectile", pe_hash("projectile_lens_explosive"))
+    pe_projectile(mut pack, "mob_randomizer", pe_hash("projectile_randomizer"))
+    pe_projectile(mut pack, "swrg_projectile", pe_hash("projectile_lightning"))
+    pe_projectile(mut pack, "water_projectile", pe_hash("projectile_water_orb"))
 
     pack.add_damage_type(PE_NS, "player_attack", content.DamageTypeDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32, exhaustion: 0.1f32,

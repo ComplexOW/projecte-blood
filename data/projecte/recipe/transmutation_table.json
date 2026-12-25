@@ -1,4 +1,19 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:transmutation_table"
+  "id": "projecte:transmutation_table",
+  "category": "misc",
+  "pattern": [
+    "OSO",
+    "SPS",
+    "OSO"
+  ],
+  "key": {
+    "O": "#c:obsidians/normal",
+    "P": "projecte:philosophers_stone",
+    "S": "#c:stones"
+  },
+  "result": {
+    "id": "projecte:transmutation_table",
+    "count": 1
+  }
 }

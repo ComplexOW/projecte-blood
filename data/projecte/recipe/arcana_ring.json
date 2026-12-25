@@ -1,4 +1,21 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:arcana_ring"
+  "id": "projecte:arcana_ring",
+  "category": "equipment",
+  "pattern": [
+    "ZIH",
+    "SMM",
+    "MMM"
+  ],
+  "key": {
+    "H": "projecte:harvest_goddess_band",
+    "I": "projecte:ignition_ring",
+    "M": "projecte:red_matter",
+    "S": "projecte:swiftwolf_rending_gale",
+    "Z": "projecte:zero_ring"
+  },
+  "result": {
+    "id": "projecte:arcana_ring",
+    "count": 1
+  }
 }

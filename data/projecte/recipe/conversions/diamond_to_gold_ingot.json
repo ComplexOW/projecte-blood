@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/diamond_to_gold_ingot"
+  "id": "projecte:conversions/diamond_to_gold_ingot",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "#c:gems/diamond"
+  },
+  "result": {
+    "id": "minecraft:gold_ingot",
+    "count": 4
+  }
 }

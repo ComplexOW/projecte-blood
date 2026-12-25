@@ -1,0 +1,128 @@
+namespace projecte_blood
+
+/// What the rings in a chest or bag do.
+@derive(Copy, Eq)
+pub struct InsideRings {
+    /// Whether an active Black Hole Band or Void Ring is inside.
+    pub hole: bool
+    /// Repair Talismans inside.
+    pub mends: u32
+}
+
+/// Finds the working rings in a list of slots.
+pub fn inside_rings(slots: [storage.SlotStack]) -> InsideRings needs { marrow.WorldRead } {
+    let hole: u64 = pe_hash("black_hole_band")
+    let both: u64 = pe_hash("void_ring")
+    let mend: u64 = pe_hash("repair_talisman")
+    let out: InsideRings = InsideRings { hole: false, mends: 0u32 }
+    for a in slots {
+        if a.item_hash == 0u64 || a.count <= 0i32 { continue }
+        if a.item_hash == mend { out.mends += 1u32 }
+        if (a.item_hash == hole || a.item_hash == both) && !out.hole { out.hole = item_active(a.meta_id) }
+    }
+    out
+}
+
+/// Repairs `points` on every damaged item in a list of slots, except items with modes.
+pub fn mend_slots(mut slots: Vec<storage.SlotStack>, points: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let changed: bool = false
+    for i in 0u64..slots.len() {
+        let a: storage.SlotStack = slots[i]
+        if st_is_empty(a) || a.count != 1i32 || a.meta_id == 0u32 || a.meta_id == marrow.META_ID_INVALID { continue }
+        let .Some(d) = marrow.WorldRead.item_details_for(a.item_hash, a.meta_id) else { continue }
+        if d.max_damage == 0u32 || d.damage == 0u32 || gear_modes(a.item_hash) > 0u8 { continue }
+        let .Some(id) = craft_damage(a.meta_id, if d.damage > points { d.damage - points } else { 0u32 }) else { continue }
+        a.meta_id = id
+        st_pin(a)
+        slots[i] = a
+        changed = true
+    }
+    changed
+}
+
+/// Moves a dropped item into a list of slots. What the slots refuse stays in the world.
+priv fn slots_take(mut slots: Vec<storage.SlotStack>, id: ai.EntityId, dim: i32, at: marrow.Vec3d) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let s: storage.SlotStack = st_from_handle(marrow.WorldRead.entity_item(id, 0u8))
+    if st_is_empty(s) || s.meta_id == marrow.META_ID_INVALID { return false }
+    let trial: Vec<storage.SlotStack> = slots.clone()
+    let n: u64 = slots.len()
+    let fits: i32 = s.count - slots_insert(mut trial, s, n).count
+    if fits <= 0i32 { return false }
+    let took: storage.SlotStack = st_from_handle(marrow.WorldWrite.entity_item_take(id, fits.to_u32()))
+    if st_is_empty(took) { return false }
+    st_pin(took)
+    let left: storage.SlotStack = slots_insert(mut slots, took, n)
+    if left.count > 0i32 && !marrow.WorldWrite.drop_item_ex(dim, at, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, st_to_handle(left), 10i32) {
+        marrow.Core.log(.Error, "[ProjectE] The host refused an item drop.")
+    }
+    true
+}
+
+/// Runs the rings inside an alchemical chest.
+pub fn chest_rings(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let r: InsideRings = inside_rings(st.machines.list[i].slots.view_of())
+    let changed: bool = false
+    if r.mends > 0u32 && marrow.Core.tick() % 20u64 == 0u64 { changed = mend_slots(mut st.machines.list[i].slots, r.mends) }
+    if !r.hole { return changed }
+    let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
+    let to: marrow.Vec3d = center_of(x, y, z)
+    let (lo, hi): (marrow.Vec3d, marrow.Vec3d) = box_around(to, 5.5f64)
+    let kind: u64 = mc_hash("item")
+    for pair in near_entities(d, lo, hi) {
+        let (id, e): (ai.EntityId, marrow.EntityInfo) = pair
+        if e.type_hash != kind || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        if vec_len(vec_add(to, e.pos, -1.0f64)) < 1.1f64 {
+            changed = slots_take(mut st.machines.list[i].slots, id, d, e.pos) || changed
+            // The mirror still shows what was just taken, so ask the server.
+            if marrow.WorldRead.entity_details(id) is .None { continue }
+        }
+        pull_to(id, e, to)
+    }
+    changed
+}
+
+/// Runs the rings inside one carried bag. Returns whether the bag changed and whether it pulls items.
+pub fn bag_rings(mut slots: Vec<storage.SlotStack>) -> (bool, bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let r: InsideRings = inside_rings(slots.view_of())
+    let changed: bool = r.mends > 0u32 && marrow.Core.tick() % 20u64 == 0u64 && mend_slots(mut slots, r.mends)
+    (changed, r.hole)
+}
+
+/// Pulls dropped items to a player whose bag holds an active Black Hole Band.
+pub fn bag_pull_items(player: u32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let to: marrow.Vec3d = marrow.WorldRead.player_pos(player)
+    let lo: marrow.Vec3d = marrow.Vec3d { x: to.x - 5.3f64, y: to.y - 5.0f64, z: to.z - 5.3f64 }
+    let hi: marrow.Vec3d = marrow.Vec3d { x: to.x + 5.3f64, y: to.y + 6.8f64, z: to.z + 5.3f64 }
+    let kind: u64 = mc_hash("item")
+    for pair in near_entities(marrow.WorldRead.player_dim(player), lo, hi) {
+        let (id, e): (ai.EntityId, marrow.EntityInfo) = pair
+        if e.type_hash == kind { pull_to(id, e, to) }
+    }
+}
+
+/// Puts a picked up item into the player's first bag with an active Black Hole Band.
+pub fn bag_catch(mut st: ServerState, ev: marrow.ItemPickupEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if ev.kind != marrow.PICKUP_KIND_ITEM_ENTITY || ev.count == 0u32 || ev.meta_id == marrow.META_ID_INVALID { return }
+    let (ok, _): (bool, bool) = player_can_act(ev.player_id)
+    if !ok { return }
+    let seen: u32 = 0u32
+    for slot in 0u16..36u16 {
+        let .Some(color) = bag_color(marrow.WorldRead.player_slot_get(ev.player_id, slot).key.bits) else { continue }
+        if (seen >> color.to_u32()) & 1u32 != 0u32 { continue }
+        seen = seen | (1u32 << color.to_u32())
+        let .Some(pi) = player_index(mut st, ev.player_id) else { return }
+        let .Some(b) = bag_at(st.players[pi], color) else { continue }
+        if st.players[pi].bags_failed || !inside_rings(st.players[pi].bags[b].slots.view_of()).hole { continue }
+        let s: storage.SlotStack = st_from_handle(marrow.WorldRead.entity_item(ev.entity, 0u8))
+        if s.item_hash != ev.item_hash || s.count.to_u32() != ev.count || s.meta_id != ev.meta_id { return }
+        let next: Vec<storage.SlotStack> = st.players[pi].bags[b].slots.clone()
+        let left: storage.SlotStack = slots_insert(mut next, s, BAG_SLOTS)
+        let n: i32 = s.count - left.count
+        // The host removes the items first. Only then do they appear in the bag.
+        if n <= 0i32 || !marrow.WorldWrite.item_pickup_set_consumed(n.to_u32()) { return }
+        st_pin(s)
+        st.players[pi].bags[b].slots = move next
+        bags_changed(mut st.players[pi])
+        return
+    }
+}

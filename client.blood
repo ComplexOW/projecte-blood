@@ -68,6 +68,12 @@ pub struct ClientState {
     pub stands: Vec<Stand>
     /// Dimension of `stands`.
     pub stand_dim: i32
+    /// Chest lids that are open or moving.
+    pub lids: Vec<Lid>
+    /// Whether entity hitboxes were switched on in this session.
+    pub hitboxes: bool
+    /// Menu keys the system repeated since the last frame, as `MK_*` bits.
+    pub repeats: u32
     /// Receive buffer.
     pub buf: Vec<u8>
 }
@@ -100,6 +106,7 @@ pub fn client_state_new() -> ClientState {
         prev_buttons: 0u32, prev_keys: 0u32, out: Vec.new<C2s>(),
         know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, refocus: false, page: 0u64,
         outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32, stands: Vec.new<Stand>(), stand_dim: 0i32,
+        lids: Vec.new<Lid>(), hitboxes: false, repeats: 0u32,
         buf: Vec.filled<u8>(MAX_S2C, 0u8),
     }
 }
@@ -310,6 +317,7 @@ pub fn client_apply(mut c: ClientState, move p: S2c) needs { marrow.Ui } {
             c.stand_dim = dim
             c.stands = move list
         },
+        .Lids { dim, list } => { lids_apply(mut c.lids, dim, list) },
         .Learn { learned } => { c.learn_ticks = if learned { 300i32 } else { -300i32 } },
         .Close { sid } => {
             if sid != c.sid { return }
@@ -351,6 +359,7 @@ pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.N
 /// Tracks the host screen and text timers.
 pub fn client_tick(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
     client_prepare(mut c)
+    lids_step(mut c.lids)
     menu_keys_load(mut c)
     if c.sid == 0u32 && !marrow.Ui.gui_screen_open() { item_keys() }
     if c.learn_ticks > 0i32 { c.learn_ticks -= 1i32 } else if c.learn_ticks < 0i32 { c.learn_ticks += 1i32 }

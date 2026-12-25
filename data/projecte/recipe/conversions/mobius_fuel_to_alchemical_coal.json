@@ -1,4 +1,16 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/mobius_fuel_to_alchemical_coal"
+  "id": "projecte:conversions/mobius_fuel_to_alchemical_coal",
+  "category": "misc",
+  "pattern": [
+    "AB"
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "projecte:mobius_fuel"
+  },
+  "result": {
+    "id": "projecte:alchemical_coal",
+    "count": 4
+  }
 }

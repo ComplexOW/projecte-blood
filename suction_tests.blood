@@ -1,0 +1,146 @@
+namespace projecte_blood
+
+priv fn active_ring(name: str) -> storage.SlotStack needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: storage.SlotStack = st_plain(pe_hash(name), 1i32)
+    a.max_stack = 1i32
+    a.meta_id = item_with_active(0u32, true) ?? 0u32
+    a
+}
+
+test "a black hole band in a chest takes items and leaves what does not fit" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    let near = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 5.5f64, y: 64.9f64, z: 5.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    let off = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 9.5f64, y: 64.5f64, z: 5.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    let far = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 12.5f64, y: 64.5f64, z: 5.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    provide { marrow.SimHost(s) } {
+        for id in [near, off, far] { marrow.sim_set_entity_item(s, id, 0u8, st_to_handle(st_plain(mc_hash("stone"), 60i32))) }
+        place(s, M_CHEST, PX, PY, PZ)
+        ticks(s, 1u64)
+        assert still(s, off) && marrow.WorldRead.entity_item(near, 0u8).amount == 60i64
+        let ring = active_ring("black_hole_band")
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            // Room for 24 more: every slot is full except one.
+            for i in 0u64..104u64 { b[0u64].machines.list[0u64].slots[i] = st_plain(mc_hash("stone"), if i == 50u64 { 40i32 } else { 64i32 }) }
+            b[0u64].machines.list[0u64].slots[3u64] = ring
+        }
+        ticks(s, 1u64)
+        assert peek(PX, PY, PZ, 50u64) == (0u64, mc_hash("stone"), 64i32)
+        assert marrow.WorldRead.entity_item(near, 0u8).amount == 36i64
+        assert !still(s, off) && still(s, far)
+        assert marrow.sim_dropped_items_ex(s).is_empty()
+    }
+}
+
+test "a talisman in a chest repairs one point a second" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let meta = craft_damage(0u32, 7u32) ?? 0u32
+        marrow.sim_set_item_details_for(s, mc_hash("iron_pickaxe"), meta, marrow.sim_item_details_new(1u32, 7u32, 250u32, 0u64, 0u32, "", "", [], [], "", "", []))
+        place(s, M_CHEST, PX, PY, PZ)
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            b[0u64].machines.list[0u64].slots[0u64] = st_plain(pe_hash("repair_talisman"), 1i32)
+            b[0u64].machines.list[0u64].slots[1u64] = storage.SlotStack { item_hash: mc_hash("iron_pickaxe"), count: 1i32, max_stack: 1i32, meta_id: meta }
+        }
+        ticks(s, 20u64)
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let b = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            assert b[0u64].machines.list[0u64].slots[1u64].meta_id == (craft_damage(0u32, 6u32) ?? 0u32)
+        }
+    }
+}
+
+priv fn caught(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u32 {
+    std.sync.Shared.with_mutex<marrow.SimState, u32>(s, |mut st: marrow.SimState| -> u32 { st.entity_combat.last_pickup_consumed })
+}
+
+test "a bag with a black hole band catches picked up items" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let drop = marrow.sim_add_entity(s, "minecraft:item", 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 }, 0.25f32, 0.25f32, 5.0f32)
+    provide { marrow.SimHost(s) } {
+        marrow.sim_set_entity_item(s, drop, 0u8, st_to_handle(st_plain(mc_hash("stone"), 20i32)))
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let ev = marrow.ItemPickupEvent {
+            kind: marrow.PICKUP_KIND_ITEM_ENTITY, player_id: 1u32, dim: 0i32, entity: drop, item_hash: mc_hash("stone"), meta_id: 0u32, count: 20u32,
+            pos: marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 },
+        }
+        let .Some(pi) = player_index(mut b[0u64], 1u32) else {
+            assert false
+            return
+        }
+        let red = bag_make(mut b[0u64].players[pi], 14u8)
+        b[0u64].players[pi].bags[red].slots[0u64] = st_plain(pe_hash("black_hole_band"), 1i32)
+        assert marrow.WorldWrite.set_player_slot(1u32, 5u16, st_to_handle(st_plain(pe_hash("red_alchemical_bag"), 1i32)))
+        // A ring that is off leaves the item alone.
+        bag_catch(mut b[0u64], ev)
+        assert caught(s) == 0u32 && st_is_empty(b[0u64].players[pi].bags[red].slots[1u64])
+        b[0u64].players[pi].bags[red].slots[0u64] = active_ring("void_ring")
+        bag_catch(mut b[0u64], ev)
+        assert caught(s) == 20u32
+        assert b[0u64].players[pi].bags[red].slots[1u64] == st_plain(mc_hash("stone"), 20i32)
+        // A count that does not match the item in the world is refused.
+        ev.count = 64u32
+        bag_catch(mut b[0u64], ev)
+        assert b[0u64].players[pi].bags[red].slots[1u64].count == 20i32
+    }
+}
+
+test "lids open, close and turn around their hinge" {
+    let lids = Vec.new<Lid>()
+    let p = block_at(0i32, 1i32, 2i32, 3i32)
+    lids_apply(mut lids, 0i32, [p])
+    lids_apply(mut lids, 0i32, [p])
+    assert lids.len() == 1u64
+    for _i in 0u32..12u32 { lids_step(mut lids) }
+    assert lids[0u64].now == 10u8 && lids[0u64].was == 10u8
+    let t = lid_angle(lids[0u64], 0.5f64)
+    assert t > 1.57f64 && t < 1.571f64
+    let (off, _) = lid_pose((0i32, 1i32), t)
+    assert std.f64.abs(off[1u64] - 0.5f64) < 0.0001f64 && std.f64.abs(off[2u64] - 0.375f64) < 0.0001f64
+    let (rest, quat) = lid_pose((1i32, 0i32), 0.0f64)
+    assert rest == [0.0f64, 0.0f64, 0.0f64] && quat[3u64] == 1.0f32
+    lids_apply(mut lids, 0i32, [])
+    lids_step(mut lids)
+    assert lids[0u64].now == 9u8 && !lids[0u64].open
+    lids_apply(mut lids, 1i32, [])
+    assert lids.is_empty()
+    let raw = encode_s2c(.Lids { dim: -1i32, list: [block_at(-1i32, -5i32, 6i32, 7i32)] })
+    let ok = false
+    if decode_s2c(raw.view_of()) is .Some(back) {
+        match back {
+            .Lids { dim, list } => { ok = dim == -1i32 && list.len() == 1u64 && list[0u64] == block_at(-1i32, -5i32, 6i32, 7i32) },
+            _ => {},
+        }
+    }
+    assert ok
+}
+
+test "only a repeated drop key keeps throwing" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let c = client_state_new()
+        marrow.sim_set_key(s, marrow.KEY_Q, true)
+        marrow.sim_set_key(s, marrow.KEY_F, true)
+        let drop = 1u32 << MK_DROP.to_u32()
+        assert menu_key_edges(mut c) == (drop | (1u32 << MK_SWAP.to_u32()))
+        assert menu_key_edges(mut c) == 0u32
+        let ev = marrow.raw_input_event_empty()
+        ev.kind = marrow.RAW_INPUT_KEY
+        ev.action = marrow.RAW_INPUT_ACTION_REPEAT
+        for code in [20i32, 9i32] {
+            ev.native_code = code
+            menu_key_repeat(mut c, ev)
+        }
+        assert menu_key_edges(mut c) == drop
+        assert menu_key_edges(mut c) == 0u32
+    }
+}

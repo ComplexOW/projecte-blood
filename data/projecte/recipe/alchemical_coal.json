@@ -1,4 +1,17 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:alchemical_coal"
+  "id": "projecte:alchemical_coal",
+  "category": "misc",
+  "pattern": [
+    "ABB",
+    "BB "
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "minecraft:coal"
+  },
+  "result": {
+    "id": "projecte:alchemical_coal",
+    "count": 1
+  }
 }

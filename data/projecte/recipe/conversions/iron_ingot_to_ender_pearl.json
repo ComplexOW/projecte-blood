@@ -1,4 +1,17 @@
 {
   "type": "marrow:custom_crafting",
-  "id": "projecte:conversions/iron_ingot_to_ender_pearl"
+  "id": "projecte:conversions/iron_ingot_to_ender_pearl",
+  "category": "misc",
+  "pattern": [
+    "ABB",
+    "BB "
+  ],
+  "key": {
+    "A": "projecte:philosophers_stone",
+    "B": "#c:ingots/iron"
+  },
+  "result": {
+    "id": "minecraft:ender_pearl",
+    "count": 1
+  }
 }

@@ -195,11 +195,14 @@ pub fn drop_at_player(player_id: u32, s: storage.SlotStack) -> bool needs { marr
 }
 
 /// Puts a stack into slots 0 to 35 of a player inventory held in `inv` and returns what does not fit.
-pub fn inv_insert(mut inv: Vec<storage.SlotStack>, s: storage.SlotStack) -> storage.SlotStack {
+pub fn inv_insert(mut inv: Vec<storage.SlotStack>, s: storage.SlotStack) -> storage.SlotStack { slots_insert(mut inv, s, 36u64) }
+
+/// Puts a stack into the first `n` slots of a list, equal stacks first, and returns what does not fit.
+pub fn slots_insert(mut inv: Vec<storage.SlotStack>, s: storage.SlotStack, n: u64) -> storage.SlotStack {
     let left: i32 = if st_is_empty(s) { 0i32 } else { s.count }
     let cap: i32 = if s.max_stack > 0i32 { s.max_stack } else { 64i32 }
     let i: u64 = 0u64
-    while i < 36u64 && i < inv.len() && left > 0i32 {
+    while i < n && i < inv.len() && left > 0i32 {
         if st_same(inv[i], s) && inv[i].count < cap {
             let room: i32 = cap - inv[i].count
             let put: i32 = if room < left { room } else { left }
@@ -209,7 +212,7 @@ pub fn inv_insert(mut inv: Vec<storage.SlotStack>, s: storage.SlotStack) -> stor
         i += 1u64
     }
     i = 0u64
-    while i < 36u64 && i < inv.len() && left > 0i32 {
+    while i < n && i < inv.len() && left > 0i32 {
         if st_is_empty(inv[i]) {
             let put: i32 = if cap < left { cap } else { left }
             inv[i] = st_with_count(s, put)
