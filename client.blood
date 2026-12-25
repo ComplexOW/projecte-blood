@@ -303,6 +303,7 @@ pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.N
 /// Tracks the host screen and text timers.
 pub fn client_tick(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Data, marrow.Net } {
     client_prepare(mut c)
+    if c.sid == 0u32 && !marrow.Ui.gui_screen_open() { item_keys() }
     if c.learn_ticks > 0i32 { c.learn_ticks -= 1i32 } else if c.learn_ticks < 0i32 { c.learn_ticks += 1i32 }
     client_keys(mut c)
     if c.sid == 0u32 { return }

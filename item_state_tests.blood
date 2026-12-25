@@ -1,0 +1,39 @@
+namespace projecte_blood
+
+test "item components merge independently and reject invalid metadata" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = item_with_charge(0u32, 3u8) ?? 0u32
+        let b = item_with_mode(a, 2u8) ?? 0u32
+        let c = item_with_active(b, true) ?? 0u32
+        let d = item_with_emc(c, 300u64) ?? 0u32
+        assert item_charge(d) == 3u8 && item_mode(d) == 2u8 && item_active(d) && item_emc(d) == 300u64
+        assert !item_active(b) && item_mode(a) == 0u8
+        assert item_with_mode(marrow.META_ID_INVALID, 2u8) is .None
+    }
+}
+
+test "fuel prefers stars and never spends partial payment" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+    let t = emc_table_new()
+    provide { marrow.SimHost(s) } {
+        let fuel = st_plain(mc_hash("coal"), 2i32)
+        let star = st_plain(pe_hash("klein_star_ein"), 1i32)
+        star.meta_id = item_with_emc(0u32, 50u64) ?? 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(fuel))
+        assert marrow.WorldWrite.set_player_slot(1u32, 8u16, st_to_handle(star))
+        assert consume_player_fuel(t, 1u32, 300u64) is .None
+        assert consume_player_fuel(t, 2u32, 1u64) is .None
+        assert (consume_player_fuel(t, 1u32, 40u64) ?? 0u64) == 40u64
+        assert item_emc(st_from_handle(marrow.WorldRead.player_slot_get(1u32, 8u16)).meta_id) == 10u64
+        assert (consume_player_fuel(t, 1u32, 129u64) ?? 0u64) == 256u64
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 0u16))
+    }
+}
