@@ -261,6 +261,7 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let interdiction_torch_ex: content.BlockExtras = content.block_extras_default()
     interdiction_torch_ex.push_reaction = content.PUSH_POPPED
     interdiction_torch_ex.flags = content.MBLX_RANDOM_TICKS
+    interdiction_torch_ex.support_rule = content.SUPPORT_STURDY_BELOW
     let _ = pack.set_block_extras(PE_NS, "interdiction_torch", interdiction_torch_ex)
 
     let nova_catalyst: content.BlockDef = pe_block(0.0f32, 0.0f32, 0u8,

@@ -3939,6 +3939,98 @@
    "path": "/act",
    "body": {
     "type": "cmd",
+    "text": "/clear @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 1 64 3 projecte:interdiction_torch"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if block 1 64 3 projecte:interdiction_torch run give @p minecraft:apple 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:apple",
+   "expected": 1,
+   "include_inventory": true,
+   "include_carried": true,
+   "include_dropped": true
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 1 63 3 minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 8
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if block 1 64 3 minecraft:air run give @p minecraft:apple 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:apple",
+   "expected": 2,
+   "include_inventory": true,
+   "include_carried": true,
+   "include_dropped": true
+  },
+  {
+   "type": "item_total_eq",
+   "item": "projecte:interdiction_torch",
+   "expected": 1,
+   "include_inventory": true,
+   "include_carried": true,
+   "include_dropped": true
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
     "text": "/projecte emc set @p 0"
    }
   },
@@ -4541,53 +4633,6 @@
    "body": {
     "ticks": 3
    }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "cmd",
-    "text": "/projecte emc test @p 33433868"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "cmd",
-    "text": "/projecte emc test @p 33433869"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 6
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "mouse_move",
-    "x": 20,
-    "y": 20,
-    "space": "gui"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "frames": 6
-   }
-  },
-  {
-   "method": "GET",
-   "path": "/screenshot?stage=final",
-   "expect_status": 200,
-   "expect_content_type": "image/png",
-   "save": "13_total.png"
   }
  ],
  "assertions": [

@@ -315,3 +315,17 @@ test "table mounts on all six faces and tablet opens through the use hook" {
     assert content.find_item(bytes.view_of(), pe_hash("wall_interdiction_torch")) is .None
     assert content.find_item(bytes.view_of(), mc_hash("transmutation_tablet")) is .None
 }
+
+test "floor torch needs ground and no item names itself as remainder" {
+    let bytes: Vec<u8> = build_content_defs()
+    let .Some(torch) = content.find_block_extras_by_hash(bytes.view_of(), pe_hash("interdiction_torch")) else { assert false; return }
+    assert torch.support_rule == content.SUPPORT_STURDY_BELOW
+    let .Ok(view) = content.ContentPackView.open(bytes.view_of()) else { assert false; return }
+    let i: u32 = 0u32
+    while i < 107u32 {
+        if view.item_extras(bytes.view_of(), i) is .Some(entry) {
+            assert view.decode_item_extras(bytes.view_of(), entry).craft_remainder.is_empty()
+        }
+        i += 1u32
+    }
+}
