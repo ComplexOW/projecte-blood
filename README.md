@@ -28,6 +28,8 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - Philosopher's stone, catalysts, lenses, divining rods, rings, amulets and the dark matter pedestal
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
 - Repair talismans mend the held item when the player is not swinging
+- Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
+- World transmutations and collector fuel upgrades for the JEI and EMI ports, and filling the stone's crafting grid from JEI. The mod does not need a viewer
 
 [CHANGELOG.md](CHANGELOG.md) has the longer list. [PARITY.md](PARITY.md) compares the port with ProjectE feature by feature.
 
@@ -40,6 +42,8 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - A nova lights as soon as fire or lava touches it. ProjectE waits for the fire to burn the block.
 - Matter blocks and collectors have no special note block sounds.
 - The interdiction torch cannot stand on top of a fence or wall.
+- JEI shows ProjectE's own recipe kinds without a proper title, and does not list the stone, collectors and matter furnaces as workstations. EMI does both.
+- EMI cannot fill the stone's crafting grid, and items cannot be dragged from it onto filter and target slots.
 
 ### Left out on purpose
 
@@ -49,7 +53,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 
 - The settings `craftableTome` and `fullKleinStars` do nothing yet. The Tome of Knowledge can always be crafted.
 - `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
-- There is no display for the block you look at, and no recipe viewer support.
 - Shots in flight are lost when the world closes.
 - Catalysts drop items at each broken block instead of in one place.
 - The harvest band skips some water plants and does not grow plants in open water.
@@ -57,6 +60,8 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 
 ### Works differently
 
+- Items dragged from JEI onto the target of a condenser, collector or Mercurial Eye only count when you carry that item. Filters take any item with EMC.
+- The game and the mods in a pack number their recipes apart from each other, and JEI only sends the number. When it fits two crafting recipes, the stone's grid takes the one you have the items for.
 - The watch and pedestals give at most 512 extra random block ticks per server tick, so plants in very large areas grow more slowly.
 - Stones, rings and Klein Stars do not dip in the hand when their charge or mode changes.
 - F3 + B also shows the reach of pedestals. If hitboxes were on when the game closed, the reach display is inverted until the next start.

@@ -172,7 +172,12 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 |31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
 |21 loot tables, player_attack damage type and four vanilla damage tags. Each loot table and advancement was compared with upstream|done|
 |167 of 173 advancements. The other six unlock the full_star recipes|done|
-|Recipe viewer visibility, transfer and ghost slots|todo|
+|World transmutations and collector fuel upgrades as recipe data, which JEI and EMI read. Recipes checked by the server show up through their pattern|done|
+|EMI: both categories with title, icon, stone, collectors and matter furnaces as workstations, the EMC cost of upgrades, search aliases and default recipes|done|
+|Recipe transfer from JEI into the stone's crafting grid. The server looks up the recipe and moves the player's own items, all or nothing|done|
+|Items dragged from JEI's list onto filter and target slots. A target needs the item in the inventory|done|
+|JEI: titles, icons, workstations, search aliases, click areas and the EMC cost for ProjectE's categories|blocked:JEI for Marrow has no interface for other mods, and compiled recipes carry no names|
+|EMI: recipe transfer and dragging into ProjectE's screens|blocked:EMI for Marrow only transfers into its own list of screens and shares no dragged item|
 |No upstream worldgen, dimensions, professions, trades, fluids, registered effects or enchantments|done|
 
 ### EMC rounding
@@ -207,7 +212,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Number keys, drop, offhand swap, middle click and drags in ProjectE screens. They follow the player's key bindings. Marrow's slot widget only reports clicks, so the mod reads the keys itself|done|
 |Icon of what the philosopher's stone would make, in the corner of the screen|done|
 |Holding the drop key keeps throwing in ProjectE screens, at the rate the system repeats keys|done|
-|Looking-at display|todo|
+|Looking-at display: name and EMC at the top of the screen, below boss bars. Marrow has no shared display like Jade, and The One Probe for Marrow takes no lines from other mods|done|
 |Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
 |Vanilla tab placements and additional Arcana mode stacks|todo|
 
@@ -342,7 +347,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Server.items|enableTimeWatch|true|done|
 |Server.items|opEvertide|false|done|
 |Server.misc|unsafeKeyBinds|false|done|
-|Server.misc|lookingAtDisplay|true|todo|
+|Server.misc|lookingAtDisplay|true|done|
 
 ## Art, provenance and remaining gaps
 
@@ -395,4 +400,4 @@ No separate asset license was found. GUI sheets are outside this asset audit. Ch
 The 150 non-GUI PNGs were compared as decoded pixels against vanilla 26.4.1. No exact matches were found.
 The 16 by 16 comparison also found no match above 30 percent of visible pixels. This does not establish the origin of modified art.
 Chest UVs, armor silhouettes, furnace faces, torch and explosive textures warrant visual review. Vanilla trim sprites come from the game atlas.
-Curios, EMI, CraftTweaker, Patreon and kappa art are excluded.
+Curios, CraftTweaker, Patreon and kappa art are excluded.

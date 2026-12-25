@@ -1,0 +1,262 @@
+namespace projecte_blood
+
+// Recipe transfer into the crafting grid of the philosopher's stone.
+// A recipe viewer names a recipe on Marrow's shared channel. The server looks the recipe up by itself
+// and moves the player's own items. The result slot always comes from the server's own recipe check.
+
+/// Channel recipe viewers ask for a transfer on.
+pub fn chan_transfer() -> u64 { marrow.channel_hash("marrow:recipe_transfer") }
+
+/// What one grid cell accepts, as `(item or tag, is tag)`. Empty for an empty cell.
+pub struct GridCell {
+    /// Accepted items and tags.
+    pub any: Vec<(u64, bool)>
+}
+
+priv const TRANSFER_MAX_FRAMES: u32 = 32u32
+priv const RECIPES_MAX: i64 = 33554432i64
+
+/// Grid cells of recipe `index`, or `.None` when it is no crafting recipe of `category`.
+pub fn transfer_layout(raw: [u8], index: u32, category: u64) -> Option<Vec<GridCell>> {
+    let .Ok(view) = craft.MrcpView.open_any(raw) else { return .None }
+    let .Some(r) = view.recipe_at(raw, index) else { return .None }
+    let own: bool = r.cat_hash == prim.id_hash_full("marrow:custom_crafting")
+    if !own && r.recipe_type != craft.MRCP_TYPE_SHAPED && r.recipe_type != craft.MRCP_TYPE_SHAPELESS { return .None }
+    // Viewers name the recipe's own type or the shared crafting category.
+    if category != 0u64 && category != r.cat_hash {
+        let shared: bool = category == prim.id_hash_full("minecraft:crafting") || category == prim.id_hash_full("minecraft:crafting_shaped")
+            || category == prim.id_hash_full("minecraft:crafting_shapeless")
+        if own || !shared { return .None }
+    }
+    let cells: Vec<GridCell> = Vec.new<GridCell>()
+    for _i in 0u64..CRAFT_GRID { cells.push(GridCell { any: Vec.new<(u64, bool)>() }) }
+    let shape: Option<craft.ShapedPattern> = view.recipe_pattern(raw, index)
+    let at: u64 = 0u64
+    let i: u32 = 0u32
+    while i < r.in_len.to_u32() {
+        let any: Vec<(u64, bool)> = Vec.new<(u64, bool)>()
+        // One record may stand for several cells of a shapeless recipe.
+        let times: i64 = 1i64
+        for a in 0u16..view.ingredient_alt_count(raw, r.in_off + i) {
+            let .Some(g) = view.ingredient_alt_at(raw, r.in_off + i, a) else { return .None }
+            if g.count > times { times = g.count }
+            any.push((g.key_or_tag, g.is_tag))
+        }
+        if any.is_empty() { return .None }
+        i += 1u32
+        let .Some(p) = shape else {
+            for _n in 0i64..std.num.min(times, 10i64) {
+                if at >= CRAFT_GRID { return .None }
+                cells[at].any = any.clone()
+                at += 1u64
+            }
+            continue
+        }
+        // A pattern cell holds the first thing its slot accepts.
+        let (first, tag): (u64, bool) = any[0u64]
+        for c in 0u64..p.grid_w.to_u64() * p.grid_h.to_u64() {
+            if p.cells[c] != first || ((p.is_tag_mask >> c.to_u16()) & 1u16 != 0u16) != tag { continue }
+            let w: u64 = p.grid_w.to_u64()
+            let to: u64 = c / w * 3u64 + c % w
+            if to < CRAFT_GRID && cells[to].any.is_empty() { cells[to].any = any.clone() }
+            at += 1u64
+        }
+    }
+    if at == 0u64 { return .None }
+    .Some(move cells)
+}
+
+priv fn cell_accepts(cell: GridCell, item: u64) -> bool needs { marrow.Data } {
+    for e in cell.any {
+        let (key, tag): (u64, bool) = e
+        if !tag && key == item { return true }
+        if tag && marrow.Data.tag_has(key, resource.ResourceKey { bits: item }) { return true }
+    }
+    false
+}
+
+/// Stacks to put in the grid for `crafts` crafts, and the cells nothing was found for.
+priv fn transfer_plan(s: Session, cells: Vec<GridCell>, crafts: i32) -> (Vec<storage.SlotStack>, u64) needs { marrow.Data } {
+    // Everything that may move: the old grid and the player's main slots, summed by kind.
+    let pool: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    for i in 0u64..s.own + 36u64 {
+        let a: storage.SlotStack = s.cs.slots[i]
+        if i == CRAFT_GRID || st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { continue }
+        let seen: bool = false
+        for j in 0u64..pool.len() {
+            if !st_same(pool[j], a) { continue }
+            pool[j].count += a.count
+            seen = true
+        }
+        if !seen { pool.push(a) }
+    }
+    let out: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    let missing: u64 = 0u64
+    for c in 0u64..CRAFT_GRID {
+        out.push(st_empty())
+        if cells[c].any.is_empty() { continue }
+        let best: Option<u64> = .None
+        for j in 0u64..pool.len() {
+            let want: i32 = std.num.min(crafts, pool[j].max_stack)
+            if pool[j].count < want || want <= 0i32 || !cell_accepts(cells[c], pool[j].item_hash) { continue }
+            let better: bool = if best is .Some(b) { pool[j].count > pool[b].count } else { true }
+            if better { best = .Some(j) }
+        }
+        let .Some(b) = best else {
+            missing = missing | (1u64 << c)
+            continue
+        }
+        let n: i32 = std.num.min(crafts, pool[b].max_stack)
+        out[c] = st_with_count(pool[b], n)
+        pool[b].count -= n
+    }
+    (move out, missing)
+}
+
+/// Lays a recipe out in the grid with the player's own items: all of it or nothing.
+/// Returns the outcome, how many crafts were laid out and the cells that lack an item.
+pub fn transfer_apply(mut s: Session, cells: Vec<GridCell>, mode: net.TransferMode) -> (net.JeiTransferStatus, u32, u64) needs { marrow.Data } {
+    if s.kind != KIND_CRAFT || cells.len() != CRAFT_GRID || mode == .FillGhostPattern { return (.InvalidRequest, 0u32, 0u64) }
+    let (plan, missing): (Vec<storage.SlotStack>, u64) = transfer_plan(s, cells, 1i32)
+    if missing != 0u64 { return (.MissingIngredients, 0u32, missing) }
+    let crafts: i32 = 1i32
+    if mode != .CraftOne {
+        for n in 2i32..65i32 {
+            let (more, gap): (Vec<storage.SlotStack>, u64) = transfer_plan(s, cells, n)
+            if gap != 0u64 { break }
+            plan = move more
+            crafts = n
+        }
+    }
+    let was: Vec<storage.SlotStack> = s.cs.slots.clone()
+    let same: bool = true
+    for c in 0u64..CRAFT_GRID { if !st_eq(plan[c], was[c]) { same = false } }
+    if same { return (.NoChange, 0u32, 0u64) }
+    s.cs.slots[CRAFT_GRID] = st_empty()
+    for c in 0u64..CRAFT_GRID {
+        let left: i32 = plan[c].count
+        if st_is_empty(plan[c]) { continue }
+        for i in 0u64..s.own + 36u64 {
+            // The grid comes first, so its items stay out of the inventory.
+            let a: storage.SlotStack = s.cs.slots[i]
+            if left == 0i32 || i == CRAFT_GRID || st_is_empty(a) || !st_same(a, plan[c]) { continue }
+            let n: i32 = std.num.min(left, a.count)
+            s.cs.slots[i] = st_with_count(a, a.count - n)
+            left -= n
+        }
+        if left != 0i32 {
+            s.cs.slots = move was
+            return (.InvalidRequest, 0u32, 0u64)
+        }
+    }
+    // What is still in the grid goes back to the player.
+    for c in 0u64..CRAFT_GRID {
+        let old: storage.SlotStack = s.cs.slots[c]
+        s.cs.slots[c] = st_empty()
+        if st_is_empty(old) { continue }
+        let rest: storage.SlotStack = craft_move(mut s.cs, s.own, s.own + 36u64, old)
+        if !st_is_empty(rest) {
+            s.cs.slots = move was
+            return (.InventoryFull, 0u32, 0u64)
+        }
+    }
+    for c in 0u64..CRAFT_GRID { s.cs.slots[c] = plan[c] }
+    (.Ok, crafts.to_u32(), 0u64)
+}
+
+priv fn transfer_section() -> Vec<u8> needs { marrow.Data } {
+    let empty: [u8; 0] = []
+    let size: i64 = marrow.Data.read_clot_section(11u8, mut empty)
+    if size <= 0i64 || size > RECIPES_MAX { return Vec.new<u8>() }
+    let raw: Vec<u8> = Vec.filled<u8>(size.to_u64(), 0u8)
+    if marrow.Data.read_clot_section(11u8, mut raw.view_of_mut()) != size { return Vec.new<u8>() }
+    raw
+}
+
+priv fn transfer_vanilla() -> Vec<u8> needs { marrow.Core } {
+    let hex: str = marrow.Core.cfg_get_str("ui.vanilla_recipes_mrc2_hex", "")
+    let b: [u8] = hex
+    let out: Vec<u8> = Vec.new<u8>()
+    if b.len() % 2u64 != 0u64 || b.len().to_i64() > RECIPES_MAX { return out }
+    let i: u64 = 0u64
+    while i < b.len() {
+        let (hi, lo): (u8, u8) = (hex_digit(b[i]), hex_digit(b[i + 1u64]))
+        if hi > 15u8 || lo > 15u8 { return Vec.new<u8>() }
+        out.push(hi * 16u8 + lo)
+        i += 2u64
+    }
+    out
+}
+
+priv fn hex_digit(c: u8) -> u8 {
+    if c >= 48u8 && c <= 57u8 { return c - 48u8 }
+    if c >= 97u8 && c <= 102u8 { return c - 87u8 }
+    if c >= 65u8 && c <= 70u8 { return c - 55u8 }
+    255u8
+}
+
+/// Runs one transfer request for a player.
+/// Viewers number the recipes of the pack and of the game apart from each other, so a number can mean two recipes.
+/// The one the player has the items for wins, and the pack's own when that is no help.
+pub fn transfer_run(mut st: ServerState, si: u64, player_id: u32, p: net.JeiTransferC2sV2) -> (net.JeiTransferStatus, u32, u64) needs {
+    marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    if st.sessions[si].kind != KIND_CRAFT || p.screen_id != SCREEN_ID.to_u32() { return (.InvalidRequest, 0u32, 0u64) }
+    if !session_valid(st.sessions[si]) { return (.OutOfReach, 0u32, 0u64) }
+    let found: Vec<Vec<GridCell>> = Vec.new<Vec<GridCell>>()
+    if transfer_layout(transfer_section().view_of(), p.recipe_id, p.category_hash) is .Some(l) { found.push(move l) }
+    if transfer_layout(transfer_vanilla().view_of(), p.recipe_id, p.category_hash) is .Some(l) { found.push(move l) }
+    let tick: u64 = marrow.Core.tick()
+    session_pull_player(mut st.sessions[si], tick)
+    let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
+    let out: (net.JeiTransferStatus, u32, u64) = (.InvalidRequest, 0u32, 0u64)
+    for i in 0u64..found.len() {
+        let got: (net.JeiTransferStatus, u32, u64) = transfer_apply(mut st.sessions[si], found[i], p.mode)
+        let (status, _, _): (net.JeiTransferStatus, u32, u64) = got
+        if i == 0u64 || status == .Ok || status == .NoChange { out = got }
+        if status != .MissingIngredients { break }
+    }
+    finish_click(mut st, si, player_id, before.view_of(), tick)
+    out
+}
+
+/// Answers transfer requests of players who have a ProjectE menu open. Other requests stay in the queue for their owner.
+pub fn transfer_drain(mut st: ServerState) needs {
+    marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    let tick: u64 = marrow.Core.tick()
+    let ch: u64 = chan_transfer()
+    let skip: u32 = 0u32
+    let buf: [u8; 128] = [0u8; 128]
+    for _i in 0u32..TRANSFER_MAX_FRAMES {
+        let .Some(m) = marrow.Net.peek_at(ch, skip, mut buf) else { return }
+        let si: Option<u64> = if m.sender_id == 0u32 { .None } else { session_index(st, m.sender_id) }
+        let .Some(at) = si else {
+            skip += 1u32
+            continue
+        }
+        let .Some((sender, len)) = marrow.Net.recv_seq(ch, m.seq, mut buf) else { return }
+        if sender != m.sender_id || len > 128u32 || !rate_ok(mut st, sender, tick) { continue }
+        let r: net.BitReader = net.BitReader.new(buf[0u64..len.to_u64()])
+        let .Ok { value } = (try net.decode_jei_transfer_c2s_compat(mut r)) else { continue }
+        let (status, crafts, missing): (net.JeiTransferStatus, u32, u64) = transfer_run(mut st, at, sender, value)
+        let gaps: u8 = 0u8
+        for c in 0u64..CRAFT_GRID { if ((missing >> c) & 1u64) != 0u64 { gaps += 1u8 } }
+        let w: net.BitWriter = net.BitWriter.new()
+        net.encode_jei_transfer_result_s2c(net.JeiTransferResultS2c {
+            player_entity_id: value.player_entity_id
+            screen_id: value.screen_id
+            screen_rev: value.screen_rev
+            recipe_id: value.recipe_id
+            status: status
+            mode: value.mode
+            changed: status == .Ok
+            craft_count: crafts
+            dirty_count: if status == .Ok { CRAFT_GRID.to_u32() } else { 0u32 }
+            missing_mask: missing
+            ghost_mask: 0u64
+            missing_count: gaps
+        }, mut w)
+        let _ = marrow.Net.send_player(sender, ch, w.finish().view_of())
+    }
+}

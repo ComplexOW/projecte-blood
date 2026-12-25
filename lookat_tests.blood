@@ -1,0 +1,79 @@
+namespace projecte_blood
+
+test "the look-at panel stays below boss bars" {
+    assert look_top(0u32, 360.0f32) == 4.0f32
+    assert look_top(1u32, 360.0f32) == 23.0f32
+    assert look_top(3u32, 360.0f32) == 61.0f32
+    // Vanilla stops drawing bars at a third of the screen.
+    assert look_top(40u32, 360.0f32) == look_top(6u32, 360.0f32)
+}
+
+test "the look-at panel names the block in view and hides with the HUD" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 })
+    marrow.sim_set_chunk_loaded(s, 0i32, 0i32, 0i32, true)
+    marrow.sim_register_block_state(s, 21u32, "minecraft:diamond_block", true, 0u32, 1.0f32, [])
+    marrow.sim_register_block_state(s, 22u32, "minecraft:bedrock", true, 0u32, 1.0f32, [])
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.target_kind = marrow.TARGET_BLOCK
+    v.target_bx = 2i32
+    v.target_by = 63i32
+    v.target_bz = 2i32
+    marrow.sim_set_player_vitals(s, marrow.LOCAL_PLAYER_ID, .Some(v))
+    provide { marrow.SimHost(s) } {
+        let c = client_state_new()
+        marrow.WorldWrite.fill_box(0i32, 2i32, 63i32, 2i32, 2i32, 63i32, 2i32, 21u32)
+        let .Some((name, line)) = look_lines(c) else { assert false; return }
+        assert name == "minecraft:diamond_block"
+        assert line == "§eEMC: §f73,728"
+        marrow.WorldWrite.fill_box(0i32, 2i32, 63i32, 2i32, 2i32, 63i32, 2i32, 22u32)
+        assert look_lines(c) is .None
+        assert !look_hidden()
+    }
+    let bars = marrow.hud_bars_info_default()
+    bars.flags = bars.flags | marrow.HUD_BAR_FLAG_HUD_HIDDEN
+    marrow.sim_set_hud_bars(s, .Some(bars))
+    provide { marrow.SimHost(s) } { assert look_hidden() }
+    marrow.sim_set_hud_bars(s, .None)
+    marrow.sim_set_gui_screen(s, true, 5u32)
+    provide { marrow.SimHost(s) } { assert look_hidden() }
+}
+
+priv fn drawn_at(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> Option<f32> needs {
+    marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead, marrow.Net, marrow.Save, marrow.Data
+} {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.glyphs.clear() })
+    on_hud_2d()
+    std.sync.Shared.with_mutex<marrow.SimState, Option<f32>>(s, |mut st: marrow.SimState| -> Option<f32> {
+        for g in st.glyphs { if g.content == "§eEMC: §f73,728" { return .Some(g.y) } }
+        .None
+    })
+}
+
+test "the HUD hook draws the look-at panel and obeys the setting" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 })
+    marrow.sim_set_chunk_loaded(s, 0i32, 0i32, 0i32, true)
+    marrow.sim_register_block_state(s, 21u32, "minecraft:diamond_block", true, 0u32, 1.0f32, [])
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.target_kind = marrow.TARGET_BLOCK
+    v.target_bx = 2i32
+    v.target_by = 63i32
+    v.target_bz = 2i32
+    marrow.sim_set_player_vitals(s, marrow.LOCAL_PLAYER_ID, .Some(v))
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.fill_box(0i32, 2i32, 63i32, 2i32, 2i32, 63i32, 2i32, 21u32)
+        assert drawn_at(s) == .Some(19.0f32)
+        assert marrow.sim_set_boss_bar(s, 0u32, "Boss", 1.0f32, 0u8)
+        assert drawn_at(s) == .Some(38.0f32)
+        sim_config(s, "hud.hidden", "1")
+        assert drawn_at(s) is .None
+        sim_config(s, "hud.hidden", "0")
+        sim_config(s, "misc.lookingAtDisplay", "false")
+        assert drawn_at(s) is .None
+    }
+}

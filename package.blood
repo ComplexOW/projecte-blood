@@ -10,6 +10,7 @@ Package {
         Dep { name: "resource", caps: [] },
         Dep { name: "craft", caps: [] },
         Dep { name: "storage", caps: [] },
+        Dep { name: "net", caps: [] },
         Dep { name: "ai", caps: [] },
         Dep { name: "mesh", caps: [] },
         Dep { name: "theme", caps: [] },

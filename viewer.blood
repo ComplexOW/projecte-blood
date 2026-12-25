@@ -1,0 +1,98 @@
+namespace projecte_blood
+
+// Recipe viewers. Both recipe kinds also ship as data in `data/projecte/marrow_recipe`, which viewers read by themselves.
+// EMI offers a service with titles, icons, workstations and notes, so it gets the full entries here.
+// `assets/emi/recipe/filters/projecte.json` hides the plain data there. Without a viewer nothing of this runs.
+
+/// Category of the data that describes the stone's block changes.
+pub const VIEW_STONE: str = "projecte:stone_transmutation"
+/// Category of the data that describes the collector's fuel upgrades.
+pub const VIEW_FUEL: str = "projecte:fuel_upgrade"
+
+/// Service of EMI for Marrow.
+pub const EMI_SERVICE: str = "emi.api.v1"
+priv const EMI_WORLD: str = "projecte:world_transmutation"
+priv const EMI_FUEL: str = "projecte:collector"
+priv const EMI_CATEGORY: u16 = 2u16
+priv const EMI_WORKSTATION: u16 = 3u16
+priv const EMI_RECIPE: u16 = 4u16
+
+/// Whether a recipe category only describes something for viewers and is no recipe the game runs.
+pub fn view_only(category: u64) -> bool { category == prim.id_hash_full(VIEW_STONE) || category == prim.id_hash_full(VIEW_FUEL) }
+
+/// Text as a JSON string.
+pub fn json_text(s: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(34u8)
+    let raw: [u8] = s
+    for c in raw {
+        if c == 34u8 || c == 92u8 { b.push_byte(92u8) }
+        b.push_byte(if c < 32u8 { 32u8 } else { c })
+    }
+    b.push_byte(34u8)
+    std.text.from_utf8_slice(b.view_of()) ?? "\"\""
+}
+
+priv fn view_spec(id: str) -> str {
+    let (base, _) = philo_split(id)
+    if base == "minecraft:water" || base == "minecraft:lava" { "fluid:$base" } else { "item:$base" }
+}
+
+priv fn view_slug(id: str) -> str {
+    let (base, _) = philo_split(id)
+    base.replace(":", "_")
+}
+
+priv fn view_amount(spec: str) -> str { if spec.starts_with("fluid:") { "1000" } else { "1" } }
+
+/// One recipe for EMI. An empty `alt` means there is a single result.
+pub fn emi_recipe(id: str, category: str, input: str, output: str, alt: str, note: str) -> str {
+    let (a, b): (str, str) = (view_spec(input), view_spec(output))
+    let outs: str = "{\"id\":${json_text(b)},\"amount\":${view_amount(b)}}"
+    if !alt.is_empty() {
+        let c: str = view_spec(alt)
+        outs = "$outs,{\"id\":${json_text(c)},\"amount\":${view_amount(c)}}"
+    }
+    "{\"id\":${json_text(id)},\"category\":${json_text(category)},\"inputs\":[{\"spec\":${json_text(a)},\"amount\":${view_amount(a)}}],\"outputs\":[$outs],\"note\":${json_text(note)}}"
+}
+
+priv fn emi_call(op: u16, body: str) -> bool needs { marrow.Core } {
+    let out: [u8; 256] = [0u8; 256]
+    marrow.Core.service_call(marrow.service_hash(EMI_SERVICE), op, body, mut out) >= 0i64
+}
+
+/// Tells EMI once about both categories, their workstations and every recipe.
+pub fn viewer_step(mut c: ClientState) needs { marrow.Core, marrow.Assets, marrow.Input } {
+    if c.viewer_done || !c.emc_loaded || !marrow.Core.service_exists(marrow.service_hash(EMI_SERVICE)) { return }
+    let title: str = tr("jei.projecte.world_transmute", "World Transmutation")
+    // EMI may still be starting. The next tick tries again.
+    if !emi_call(EMI_CATEGORY, "{\"id\":\"$EMI_WORLD\",\"title\":${json_text(title)},\"icon\":\"projecte:philosophers_stone\",\"order\":0}") { return }
+    c.viewer_done = true
+    let _ = emi_call(EMI_CATEGORY, "{\"id\":\"$EMI_FUEL\",\"title\":${json_text(tr("jei.projecte.collector", "Collector Fuel Upgrades"))},\"icon\":\"projecte:collector_mk1\",\"order\":0}")
+    for w in [
+        (EMI_WORLD, "philosophers_stone"), ("minecraft:crafting", "philosophers_stone"),
+        (EMI_FUEL, "collector_mk1"), (EMI_FUEL, "collector_mk2"), (EMI_FUEL, "collector_mk3"),
+        ("minecraft:smelting", "dm_furnace"), ("minecraft:smelting", "rm_furnace"),
+        ("emi:fuel", "dm_furnace"), ("emi:fuel", "rm_furnace"),
+    ] {
+        let (cat, item): (str, str) = w
+        let _ = emi_call(EMI_WORKSTATION, "{\"category\":\"$cat\",\"item\":\"projecte:$item\"}")
+    }
+    let note: str = tr("jei.projecte.world_transmute.description", "")
+        .replace("%1$$s", key_label("key.use", "Right Button")).replace("%2$$s", key_label("key.sneak", "Left Shift"))
+    for r in PHILO_RULES {
+        let (from, to, sneak): (str, str, str) = r
+        let alt: str = if sneak == to { "" } else { sneak }
+        let tail: str = if alt.is_empty() { "" } else { "/${view_slug(alt)}" }
+        let _ = emi_call(EMI_RECIPE, emi_recipe("projecte:/world_transmutation/${view_slug(from)}/${view_slug(to)}$tail", EMI_WORLD, from, to, alt, note))
+    }
+    let ring: Vec<(u64, u64)> = fuel_ring(c.emc)
+    for i in 1u64..ring.len() {
+        let (low, a): (u64, u64) = ring[i - 1u64]
+        let (high, b): (u64, u64) = ring[i]
+        let (from, to): (str, str) = (item_id(c, a), item_id(c, b))
+        if from.is_empty() || to.is_empty() { continue }
+        let cost: str = tr1("emc.projecte.emc", "%1$$s EMC", emc_format(prim.U128.from_u64(high - low)))
+        let _ = emi_call(EMI_RECIPE, emi_recipe("projecte:/fuel_upgrade/${view_slug(from)}/${view_slug(to)}", EMI_FUEL, from, to, "", cost))
+    }
+}

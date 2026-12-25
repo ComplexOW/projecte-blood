@@ -6,6 +6,9 @@
 - The void ring lands at the target block coordinates.
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits. It covers tooltips, cooldowns, covalence loss, the watch, tools and rings.
 - Repair talismans mend the main hand when the player is not swinging.
+- Shows the name and EMC of the block you look at. `misc.lookingAtDisplay` turns it off.
+- World transmutations and collector fuel upgrades show in the JEI and EMI ports.
+- JEI can fill the crafting grid of the philosopher's stone, and items can be dragged from its list onto filters and targets.
 
 ## 0.3.10 (2026-12-26)
 

@@ -70,6 +70,7 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, ma
         let p: Option<C2s> = decode_c2s(s[0u64].buf.view_of()[0u64..len.to_u64()])
         if p is .Some(pkt) { handle_c2s(mut s[0u64], sender, pkt) }
     }
+    transfer_drain(mut s[0u64])
 }
 
 /// Right click on a block.
@@ -161,7 +162,7 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
 }
 
 /// Client tick.
-pub fn on_client_tick() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.InputWrite, marrow.Data, marrow.Net, marrow.WorldRead, marrow.Save } {
+pub fn on_client_tick() needs { marrow.Core, marrow.Assets, marrow.Ui, marrow.Input, marrow.InputWrite, marrow.Data, marrow.Net, marrow.WorldRead, marrow.Save } {
     boots_client()
     let .Some(lease) = claim_client() else { return }
     defer marrow.state_release<ClientAnchor>(move lease)
@@ -192,10 +193,11 @@ pub fn on_debug_key() needs { marrow.Core, marrow.Input } {
     c[0u64].hitboxes = !c[0u64].hitboxes
 }
 
-/// Draws the open menu, or what the philosopher's stone would make.
+/// Draws the open menu, or what the philosopher's stone would make and the block in view.
 pub fn on_hud_2d() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead, marrow.Net, marrow.Save, marrow.Data } {
     if !marrow.Ui.gui_screen_open() {
         philo_hud()
+        look_hud()
         return
     }
     if marrow.Ui.gui_screen_id() != SCREEN_ID.to_u32() { return }

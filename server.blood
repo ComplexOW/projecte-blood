@@ -112,6 +112,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             if st.sessions[si].sid != sid || st.sessions[si].kind != KIND_GEM || !session_valid(st.sessions[si]) { return }
             gem_button(mut st.sessions[si], id, marrow.Core.tick())
         },
+        .Ghost { sid, slot, item } => ghost_set(mut st, player_id, sid, slot, item),
         .Close { sid } => {
             let .Some(si) = session_index(st, player_id) else { return }
             if st.sessions[si].sid == sid { close_menu(mut st, player_id, false) }

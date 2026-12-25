@@ -57,6 +57,15 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 
 `hooks.blood`, `state.blood`, `session.blood`, `protocol.blood`, `transmute*.blood`: live state, menus, networking and the transmutation table.
 
+`lookat.blood`
+- `look_hud()` draws the panel for the block in view. `look_top(bars, vh)` is its place below the boss bars.
+
+`viewer.blood`, `viewer_transfer.blood`, `viewer_ghost.blood`
+- `data/projecte/marrow_recipe` only describes things for recipe viewers. `view_only(category)` is true for it, and everything that reads compiled recipes must skip it.
+- When `PHILO_RULES` or the fuel list changes, change those files too.
+- `viewer_step(mut c)` registers with EMI's service once. `transfer_drain(mut st)` answers transfer requests on Marrow's shared channel.
+- `ghost_slot(kind, extra, slot)` names the slots a dragged item may be dropped on. `ghost_set` checks it on the server.
+
 ## Live framework
 
 - State: server state in `state.blood` (`claim_server`), client state in `client.blood` (`claim_client`). They are separate state boxes. Never hold both.

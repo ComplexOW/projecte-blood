@@ -1,0 +1,221 @@
+namespace projecte_blood
+
+priv fn ask(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, player: u32, screen: u32, recipe: u32, cat: str, mode: net.TransferMode) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let w: net.BitWriter = net.BitWriter.new()
+    net.encode_jei_transfer_c2s_v2(net.JeiTransferC2sV2 {
+        player_entity_id: 1u64, screen_id: screen, screen_rev: 0u32, recipe_id: recipe,
+        category_hash: prim.id_hash_full(cat), mode: mode, allow_partial_ghost: false,
+    }, mut w)
+    marrow.sim_push_packet(sim, chan_transfer(), player, w.finish().view_of())
+    on_net_c2s()
+}
+
+priv fn send_ghost(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, sid: u32, slot: u8, item: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let raw: Vec<u8> = encode_c2s(.Ghost { sid: sid, slot: slot, item: item })
+    marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+    on_net_c2s()
+}
+
+priv fn grid_at(i: u64) -> (u64, i32) needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return (1u64, -1i32) }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let a: storage.SlotStack = s[0u64].sessions[0u64].cs.slots[i]
+    (a.item_hash, a.count)
+}
+
+test "a viewer fills the stone's grid with the player's own items only" {
+    let sim = eye_sim()
+    defer marrow.sim_close(move sim)
+    let log: u64 = mc_hash("oak_log")
+    let stick: u64 = mc_hash("stick")
+    let coal: u64 = mc_hash("coal")
+    let char: u64 = mc_hash("charcoal")
+    let torch: u64 = mc_hash("torch")
+    let coals: u64 = prim.id_hash_full("minecraft:coals")
+    marrow.sim_add_tag(sim, coals, resource.key_from_bits(coal))
+    marrow.sim_add_tag(sim, coals, resource.key_from_bits(char))
+    let b = craft.MrcpBuilder.new()
+    let _a = b.add_shapeless(0u32, [craft.Ingredient.tag(coals, 1i64), craft.Ingredient.item(stick, 1i64)], [craft.Output.guaranteed(torch, 4i64)], "example:torch")
+    let raw = craft.MrcpBuilder.finish(move b)
+    let cat: u64 = prim.id_hash_full("minecraft:crafting")
+    let .Some(cells) = transfer_layout(raw.view_of(), 0u32, cat) else { assert false; return }
+    assert cells.len() == 9u64 && cells[0u64].any.len() == 1u64 && cells[1u64].any.len() == 1u64 && cells[2u64].any.is_empty()
+    assert transfer_layout(raw.view_of(), 0u32, prim.id_hash_full(VIEW_STONE)) is .None && transfer_layout(raw.view_of(), 9u32, 0u64) is .None
+    marrow.sim_set_clot_section(sim, 11u8, move raw)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        let _ = give_gear(0u16, "projecte:philosophers_stone", 0u64, 0u8, 0u8)
+        let key: Vec<u8> = encode_c2s(.Key { id: KEY_EXTRA })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, key.view_of())
+        on_net_c2s()
+        assert menus() == 1u64
+        let none: str = "minecraft:none"
+        let name: str = "minecraft:crafting_shapeless"
+        let screen: u32 = SCREEN_ID.to_u32()
+        // Without the items nothing appears.
+        ask(sim, 1u32, screen, 0u32, name, .CraftOne)
+        assert grid_at(0u64) == (0u64, 0i32)
+        assert marrow.WorldWrite.set_player_slot(1u32, 1u16, st_to_handle(st_plain(char, 5i32)))
+        ask(sim, 1u32, screen, 0u32, name, .CraftOne)
+        assert grid_at(0u64) == (0u64, 0i32) && marrow.WorldRead.player_slot_get(1u32, 1u16).amount == 5i64
+        assert marrow.WorldWrite.set_player_slot(1u32, 2u16, st_to_handle(st_plain(stick, 3i32)))
+        // Another player, another screen and another kind of recipe change nothing.
+        ask(sim, 2u32, screen, 0u32, name, .CraftOne)
+        ask(sim, 1u32, screen + 1u32, 0u32, name, .CraftOne)
+        ask(sim, 1u32, screen, 0u32, none, .CraftOne)
+        ask(sim, 1u32, screen, 77u32, name, .CraftOne)
+        ask(sim, 1u32, screen, 0u32, name, .FillGhostPattern)
+        assert grid_at(0u64) == (0u64, 0i32)
+        ask(sim, 1u32, screen, 0u32, name, .CraftOne)
+        assert grid_at(0u64) == (char, 1i32) && grid_at(1u64) == (stick, 1i32)
+        // As many as the sticks allow. The rest stays with the player.
+        ask(sim, 1u32, screen, 0u32, name, .CraftStack)
+        assert grid_at(0u64) == (char, 3i32) && grid_at(1u64) == (stick, 3i32)
+        assert craft_count(char) == 2i64 && craft_count(stick) == 0i64
+        // What was in the grid goes back.
+        ask(sim, 1u32, screen, 0u32, name, .CraftOne)
+        assert craft_count(char) == 4i64 && craft_count(stick) == 2i64
+        // Items the recipe does not use leave the grid as well.
+        assert marrow.WorldWrite.set_player_slot(1u32, 5u16, st_to_handle(st_plain(log, 7i32)))
+        click_as(sim, 1u32, 1u32, 10i32 + 27i32 + 5i32, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, 8i32, 0u8, 0i32)
+        assert grid_at(8u64) == (log, 7i32)
+        ask(sim, 1u32, screen, 0u32, name, .CraftOne)
+        assert grid_at(8u64) == (0u64, 0i32) && craft_count(log) == 7i64
+        assert craft_count(char) == 4i64 && craft_count(stick) == 2i64
+    }
+}
+
+test "requests of players without a ProjectE menu stay in the queue" {
+    let sim = eye_sim()
+    defer marrow.sim_close(move sim)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        ask(sim, 1u32, 5u32, 0u32, "minecraft:crafting_shaped", .CraftOne)
+        let buf: [u8; 128] = [0u8; 128]
+        assert marrow.Net.peek_at(chan_transfer(), 0u32, mut buf) is .Some(_)
+    }
+}
+
+test "ghost items only reach slots that take them" {
+    let gem: u64 = gem_item()
+    let cob: u64 = mc_hash("cobblestone")
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, gem, 1i32, gem_of(0u8, 0u64, false))
+        use_item(sim, 1u32, gem, 0u8, 0u32)
+        assert menus() == 1u64
+        send_ghost(sim, 1u32, 9u8, cob)
+        send_ghost(sim, 2u32, 0u8, cob)
+        send_ghost(sim, 1u32, 0u8, prim.id_hash_full("example:unknown"))
+        send_ghost(sim, 1u32, 3u8, cob)
+        send_ghost(sim, 1u32, 4u8, cob)
+        let .Some(d) = gem_read(marrow.WorldRead.player_slot_get(1u32, 0u16).aux_val.to_u32()) else { assert false; return }
+        assert d.filter.len() == 1u64 && d.filter[0u64].item_hash == cob
+        // A filter shows a copy. No item came into the world.
+        assert craft_count(cob) == 0i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "a target needs the item in the inventory" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let coal: u64 = mc_hash("coal")
+    let dia: u64 = mc_hash("diamond")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 6u8, 1i32, 64i32, 2i32)
+        use_block(sim, 6u8, 1i32, 64i32, 2i32, 1u32)
+        send_ghost(sim, 1u32, 0u8, coal)
+        assert st_is_empty(stack_at(1i32, 0u64))
+        give(0u16, coal, 9i32, 0u32)
+        give(1u16, dia, 1i32, 0u32)
+        send_ghost(sim, 1u32, 0u8, dia)
+        assert st_is_empty(stack_at(1i32, 0u64))
+        send_ghost(sim, 1u32, 0u8, coal)
+        assert stack_at(1i32, 0u64).item_hash == coal && craft_count(coal) == 9i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "dropping from a viewer's list sends one request" {
+    let sim = marrow.sim_new()
+    provide { marrow.SimHost(sim) } {
+        let c: ClientState = client_state_new()
+        client_apply(mut c, .Open { sid: 5u32, kind: KIND_GEM, extra: 0u8 })
+        marrow.Ui.set_drag_payload(marrow.DragPayload { kind: marrow.DRAG_KIND_ITEM, key: mc_hash("dirt"), meta_hash: 0u64, amount: 0i64 })
+        c.prev_buttons = 1u32
+        ghost_drop(mut c, 2u64, 1u32)
+        ghost_drop(mut c, 9u64, 0u32)
+        assert c.out.is_empty()
+        ghost_drop(mut c, 2u64, 0u32)
+        ghost_drop(mut c, 2u64, 0u32)
+        assert c.out.len() == 1u64
+        let ok: bool = false
+        if decode_c2s(encode_c2s(c.out[0u64]).view_of()) is .Some(p) {
+            if p is .Ghost { sid, slot, item } { ok = sid == 5u32 && slot == 2u8 && item == mc_hash("dirt") }
+        }
+        assert ok
+    }
+    marrow.sim_close(move sim)
+}
+
+test "display recipes never give a value" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let made: u64 = prim.id_hash_full("example:made")
+    let b = craft.MrcpBuilder.new()
+    for cat in [VIEW_STONE, VIEW_FUEL] {
+        let one = craft.MrcpIngredient { key_or_tag: mc_hash("diamond"), count: 1i64, is_tag: false, match_meta: false, reusable: false, slot_idx: 0u8, remaining_item: 0u64 }
+        let _ = b.add_recipe_raw(0u32, craft.MRCP_TYPE_CUSTOM, 0u32, 0u32, 0i64, 0i16, 0u32, prim.id_hash_full(cat), [one], [craft.Output.guaranteed(made, 1i64)], "")
+    }
+    marrow.sim_set_clot_section(sim, 11u8, craft.MrcpBuilder.finish(move b))
+    let t: EmcTable = emc_table_new()
+    provide { marrow.SimHost(sim) } { emc_table_load(mut t) }
+    assert emc_base(t, made) == 0u64 && emc_base(t, mc_hash("diamond")) == 8192u64
+}
+
+test "EMI entries are valid JSON, and nothing is sent without EMI" {
+    let one: str = emi_recipe("projecte:/a", "projecte:b", "minecraft:ice", "minecraft:water[level=0]", "minecraft:stone", "a \"b\"")
+    assert one == "{\"id\":\"projecte:/a\",\"category\":\"projecte:b\",\"inputs\":[{\"spec\":\"item:minecraft:ice\",\"amount\":1}],\"outputs\":[{\"id\":\"fluid:minecraft:water\",\"amount\":1000},{\"id\":\"item:minecraft:stone\",\"amount\":1}],\"note\":\"a \\\"b\\\"\"}"
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let c: ClientState = client_state_new()
+    c.emc_loaded = true
+    provide { marrow.SimHost(sim) } {
+        viewer_step(mut c)
+        assert !c.viewer_done
+        let h: u64 = marrow.service_hash(EMI_SERVICE)
+        for op in 2u16..5u16 { marrow.sim_register_service_reply(sim, h, op, [1u8, 0u8]) }
+        viewer_step(mut c)
+        assert c.viewer_done
+    }
+}
+
+test "a shaped recipe keeps its shape in the grid" {
+    let b = craft.MrcpBuilder.new()
+    let (a, s): (u64, u64) = (mc_hash("cobblestone"), mc_hash("stick"))
+    let pat: craft.ShapedPattern = craft.ShapedPattern.empty()
+    pat.grid_w = 2u8
+    pat.grid_h = 3u8
+    pat.cells = [a, a, a, s, 0u64, s, 0u64, 0u64, 0u64]
+    let ins: [craft.Ingredient] = [craft.Ingredient.item(a, 1i64), craft.Ingredient.item(s, 1i64)]
+    let i: u32 = b.add_recipe(0u32, craft.MRCP_TYPE_SHAPED, 0u32, 0u32, 0i64, 0i16, 0u32, 0u64, ins, [craft.Output.guaranteed(mc_hash("stone_axe"), 1i64)], "minecraft:stone_axe")
+    assert b.set_recipe_pattern(i, pat)
+    let raw: Vec<u8> = craft.MrcpBuilder.finish(move b)
+    let .Some(cells) = transfer_layout(raw.view_of(), 0u32, prim.id_hash_full("minecraft:crafting")) else { assert false; return }
+    let want: [u64; 9] = [a, a, 0u64, a, s, 0u64, 0u64, s, 0u64]
+    for c in 0u64..9u64 {
+        assert cells[c].any.is_empty() == (want[c] == 0u64)
+        if want[c] != 0u64 { assert cells[c].any[0u64].0 == want[c] }
+    }
+}

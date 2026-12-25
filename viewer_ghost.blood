@@ -1,0 +1,62 @@
+namespace projecte_blood
+
+// Items dragged from a recipe viewer's list onto a filter or target slot.
+// The client only names an item. The slot shows a copy, so nothing is created or taken.
+
+/// Whether a menu slot takes a ghost item.
+pub fn ghost_slot(kind: u8, extra: u8, slot: u64) -> bool {
+    if kind == KIND_GEM { return slot < 9u64 }
+    if kind == KIND_EYE { return slot == 1u64 }
+    kind == KIND_MACHINE && slot == 0u64 && machine_ghost(extra)
+}
+
+/// Sends the item when the player lets go of it over a slot that takes one.
+pub fn ghost_drop(mut c: ClientState, slot: u64, buttons: u32) needs { marrow.Ui } {
+    if (c.prev_buttons & 1u32) == 0u32 || (buttons & 1u32) != 0u32 { return }
+    if c.carried.item != 0u64 || !ghost_slot(c.kind, c.extra, slot) { return }
+    let d: marrow.DragPayload = marrow.Ui.drag_payload()
+    if d.kind != marrow.DRAG_KIND_ITEM || d.key == 0u64 { return }
+    c.out.push(.Ghost { sid: c.sid, slot: slot.to_u8(), item: d.key })
+    marrow.Ui.set_drag_payload(marrow.drag_payload_none())
+}
+
+/// Sets a filter or target slot. A filter takes any item with a value.
+/// A target decides what a machine or an eye makes, so the player must carry the item, as for a click.
+pub fn ghost_set(mut st: ServerState, player_id: u32, sid: u32, slot: u8, item: u64) needs {
+    marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    let .Some(si) = session_index(st, player_id) else { return }
+    let kind: u8 = st.sessions[si].kind
+    let extra: u8 = st.sessions[si].extra
+    let at: u64 = slot.to_u64()
+    if st.sessions[si].sid != sid || !ghost_slot(kind, extra, at) || !session_valid(st.sessions[si]) { return }
+    if !item_exists(st.items, item) || emc_base(st.emc, item) == 0u64 { return }
+    let tick: u64 = marrow.Core.tick()
+    session_pull_player(mut st.sessions[si], tick)
+    if !menu_pull(mut st.sessions[si], st.machines, st.players) { return }
+    let (_, creative): (bool, bool) = player_can_act(player_id)
+    if kind != KIND_GEM && !creative && !ghost_carried(st.sessions[si], item) { return }
+    let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
+    let held: storage.SlotStack = st.sessions[si].cs.carried
+    // The same rules as a click with the item on the cursor, on an emptied slot.
+    if kind == KIND_GEM {
+        st.sessions[si].cs.slots[at] = st_empty()
+        gem_list_item(mut st.sessions[si], at, st_plain(item, 1i32))
+    } else if kind == KIND_EYE {
+        if !eye_target_ok(st.emc, st_plain(item, 1i32)) { return }
+        if !st_is_empty(st.sessions[si].cs.slots[at]) { eye_click(mut st.sessions[si], st.emc, 1i32, .PickupLeft, 0i32, creative) }
+        st.sessions[si].cs.carried = st_plain(item, 1i32)
+        eye_click(mut st.sessions[si], st.emc, 1i32, .PickupLeft, 0i32, creative)
+    } else {
+        if machine_is_collector(extra) && !emc_is_fuel(st.emc, item) { return }
+        st.sessions[si].cs.slots[at] = st_plain(item, 1i32)
+    }
+    st.sessions[si].cs.carried = held
+    finish_click(mut st, si, player_id, before.view_of(), tick)
+}
+
+priv fn ghost_carried(s: Session, item: u64) -> bool {
+    if s.cs.carried.item_hash == item { return true }
+    for i in s.own..s.cs.slots.len() { if !st_is_empty(s.cs.slots[i]) && s.cs.slots[i].item_hash == item { return true } }
+    false
+}

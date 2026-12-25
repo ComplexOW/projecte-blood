@@ -7,7 +7,8 @@ priv fn inside(mx: f32, my: f32, r: marrow.Rect) -> bool {
     mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h
 }
 
-priv fn fill(r: marrow.Rect, rgba: u32) needs { marrow.Ui } {
+/// Fills a rectangle with one color.
+pub fn fill(r: marrow.Rect, rgba: u32) needs { marrow.Ui } {
     marrow.Ui.surface(r, marrow.SurfaceStyle {
         mode: marrow.SURF_SOLID_RECT, rgba0: rgba, rgba1: rgba, radius_px: 0u8, border_half_px: 0u8,
         uv: (0u16, 0u16, 0u16, 0u16), aux: (0u8, 0u8, 0u8, 0u8), flags: 0u8,
@@ -116,6 +117,7 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
         }
     }
     let edge: u32 = buttons & (c.prev_buttons ^ 0xFFFF_FFFFu32)
+    if hover is .Some(at) { ghost_drop(mut c, at, buttons) }
     c.prev_buttons = buttons
     if was_typing && c.kind == KIND_TRANSMUTE && (edge & 3u32) != 0u32 && !inside(mx, my, search_box(ox, oy)) {
         // A click on an item or with one on the cursor keeps the search box open.

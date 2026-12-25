@@ -1,0 +1,76 @@
+namespace projecte_blood
+
+// The block under the crosshair and its EMC, in a small panel at the top of the screen.
+// ProjectE adds this line to Jade, WTHIT and The One Probe. Marrow mods share no such display, so the mod draws its own.
+
+priv const LOOK_BACK: u32 = 0x1010_10C0u32
+priv const LOOK_EDGE: u32 = 0x5000_FFA0u32
+
+/// Whether the player hid the HUD, or something covers it.
+pub fn look_hidden() -> bool needs { marrow.Core, marrow.Ui } {
+    if marrow.Ui.gui_screen_open() { return true }
+    let f1: str = marrow.Core.cfg_get_str("hud.hidden", "")
+    if f1 == "1" || f1 == "true" { return true }
+    let .Some(b) = marrow.Ui.hud_bars() else { return false }
+    let covers: u32 = marrow.HUD_BAR_FLAG_HUD_HIDDEN | marrow.HUD_BAR_FLAG_DEBUG_OPEN | marrow.HUD_BAR_FLAG_OVERLAY_OPEN | marrow.HUD_BAR_FLAG_SCREEN_OPEN | marrow.HUD_BAR_FLAG_CHAT_OPEN
+    (b.flags & covers) != 0u32
+}
+
+/// Top edge of the panel below `bars` boss bars, on a screen of height `vh`.
+/// Vanilla draws a bar every 19 pixels and stops at a third of the screen.
+pub fn look_top(bars: u32, vh: f32) -> f32 {
+    let y: f32 = 4.0f32
+    let n: u32 = 0u32
+    while n < bars && (n == 0u32 || 12.0f32 + n.to_f32() * 19.0f32 < vh / 3.0f32) {
+        y += 19.0f32
+        n += 1u32
+    }
+    y
+}
+
+/// Item a block state stands for, and its name.
+priv fn look_block(state: u32) -> Option<(u64, str)> needs { marrow.Assets, marrow.WorldRead } {
+    let (id, _) = philo_split(philo_name(state))
+    if id.is_empty() { return .None }
+    let item: u64 = prim.id_hash_full(id)
+    if marrow.WorldRead.block_meta(state) is .Some(m) { item = m.block_item_hash }
+    if item == 0u64 { return .None }
+    let name: str = tr("block.${id.replace(":", ".").replace("/", ".")}", id)
+    .Some((item, name))
+}
+
+/// Name and EMC line of the block in view, or `.None` when it has no EMC.
+pub fn look_lines(c: ClientState) -> Option<(str, str)> needs { marrow.Assets, marrow.WorldRead } {
+    let p: u32 = marrow.LOCAL_PLAYER_ID
+    let .Some(v) = marrow.WorldRead.player_vitals(p) else { return .None }
+    if v.target_kind != marrow.TARGET_BLOCK { return .None }
+    let state: u32 = marrow.WorldRead.get_block(marrow.WorldRead.player_dim(p), v.target_bx, v.target_by, v.target_bz)
+    let .Some((item, name)) = look_block(state) else { return .None }
+    let emc: u64 = emc_value(c.emc, item, 0u32)
+    if emc == 0u64 { return .None }
+    let one: str = emc_format(prim.U128.from_u64(emc))
+    .Some((name, "§e${tr1("emc.projecte.tooltip", "EMC: %s", "§f$one")}"))
+}
+
+/// Draws the panel. `misc.lookingAtDisplay` turns it off.
+pub fn look_hud() needs { marrow.Core, marrow.Ui, marrow.Assets, marrow.WorldRead, marrow.Save } {
+    if look_hidden() || !cfg_on(CFG_LOOK_AT) { return }
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    let .Some((name, line)) = look_lines(c[0u64]) else { return }
+    let bars: u32 = 0u32
+    let text: [u8; 4] = [0u8; 4]
+    while bars < marrow.BOSS_BAR_MAX_COUNT && marrow.Ui.boss_bar(bars, mut text) is .Some(_) { bars += 1u32 }
+    let (vw, vh): (f32, f32) = marrow.Ui.viewport()
+    let flags: u8 = marrow.GLYPH_FLAG_RICH
+    let a: f32 = marrow.Ui.measure_text(name, 0u8, 1.0f32, flags)
+    let b: f32 = marrow.Ui.measure_text(line, 0u8, 1.0f32, flags)
+    let w: f32 = (if a > b { a } else { b }) + 10.0f32
+    let x: f32 = kit_vanilla.snap_px((vw - w) * 0.5f32)
+    let y: f32 = look_top(bars, vh)
+    fill(marrow.rect(x, y, w, 28.0f32), LOOK_EDGE)
+    fill(marrow.rect(x + 1.0f32, y + 1.0f32, w - 2.0f32, 26.0f32), LOOK_BACK)
+    kit_vanilla.mc_label_styled_sdk("projecte.look.name", name, x + 5.0f32, y + 5.0f32, 1.0f32, WHITE_TEXT, true)
+    kit_vanilla.mc_label_styled_sdk("projecte.look.emc", line, x + 5.0f32, y + 15.0f32, 1.0f32, WHITE_TEXT, true)
+}

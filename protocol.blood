@@ -50,6 +50,8 @@ pub enum C2s {
     Close { sid: u32 },
     /// A key press outside a screen.
     Key { id: u16 },
+    /// An item dropped on a target or filter slot from a recipe viewer's list. It only names the item.
+    Ghost { sid: u32, slot: u8, item: u64 },
 }
 
 /// Packets from the server.
@@ -106,6 +108,12 @@ pub fn encode_c2s(p: C2s) -> Vec<u8> {
             b.push_byte(5u8)
             b.push_u16_le(id)
         },
+        .Ghost { sid, slot, item } => {
+            b.push_byte(6u8)
+            b.push_u32_le(sid)
+            b.push_byte(slot)
+            b.push_u64_le(item)
+        },
     }
     std.bytes.Bytes.into_vec(move b)
 }
@@ -147,6 +155,10 @@ pub fn decode_c2s(raw: [u8]) -> Option<C2s> {
         out = .Some(.Close { sid: rd_u32(mut r, raw) })
     } else if tag == 5u8 {
         out = .Some(.Key { id: rd_u16(mut r, raw) })
+    } else if tag == 6u8 {
+        let sid: u32 = rd_u32(mut r, raw)
+        let slot: u8 = rd_u8(mut r, raw)
+        out = .Some(.Ghost { sid: sid, slot: slot, item: rd_u64(mut r, raw) })
     }
     if r.bad || r.pos != raw.len() { return .None }
     out

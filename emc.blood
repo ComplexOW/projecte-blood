@@ -178,7 +178,7 @@ priv fn live_recipes(mut t: EmcTable, raw: [u8]) needs { marrow.Data } {
         while i < view.recipe_count() {
             let .Some(r) = view.recipe_at(raw, i) else { return }
             i += 1u32
-            if r.out_len != 1u16 || r.in_len == 0u16 { continue }
+            if r.out_len != 1u16 || r.in_len == 0u16 || view_only(r.cat_hash) { continue }
             let .Some(out) = view.output_at(raw, r.out_off) else { return }
             if out.chance_bps != 10000u16 || out.count <= 0i64 { continue }
             let cost = if view.is_compact() { compact_cost(idx, i - 1u32, values, tags) } else { recipe_cost(view, raw, r, values, tags) }
