@@ -23,3 +23,39 @@ test "stored EMC round trip and rejected metadata" {
         assert star_with_stored(marrow.META_ID_INVALID, 1u64) is .None
     }
 }
+
+test "charge writes preserve all sibling components" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let patch = component.ComponentPatch.new()
+    patch.set_key("minecraft:custom_name", "Sun")
+    patch.set_key("example:marker", [1u8, 2u8])
+    let raw = component.encode_patch(patch)
+    marrow.sim_set_component_bytes(s, 10u32, 0u64, raw.view_of())
+    provide { marrow.SimHost(s) } {
+        let id = star_with_stored(10u32, 42000u64) ?? 0u32
+        assert star_stored(id) == 42000u64
+        let buf: [u8; 3] = [0u8; 3]
+        assert marrow.WorldRead.component_read(id, mc_hash("custom_name"), mut buf) == 3i64
+        assert std.bytes.eq(buf, "Sun")
+        assert marrow.WorldRead.component_read(id, prim.id_hash_full("example:marker"), mut buf) == 2i64
+        assert buf[0u64] == 1u8 && buf[1u64] == 2u8
+        let t = emc_table_new()
+        assert emc_value(t, pe_hash("klein_star_ein"), id) == 24576u64 + 42000u64
+        let bad = star_with_stored(id, 18446744073709551615u64) ?? 0u32
+        assert emc_value(t, pe_hash("klein_star_ein"), bad) == 0u64
+    }
+}
+
+test "damage is scaled before rarity bonuses" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let t = emc_table_new()
+    let hash = mc_hash("diamond_pickaxe")
+    let enchant = marrow.ItemEnchantment { hash: mc_hash("efficiency"), level: 2u32 }
+    let details = marrow.sim_item_details_new(1u32, 50u32, 100u32, 0u64, 0u32, "", "", [enchant], [], "", "", [])
+    marrow.sim_set_item_details_for(s, hash, 1u32, move details)
+    provide { marrow.SimHost(s) } {
+        assert emc_value(t, hash, 1u32) == 12292u64 + 1000u64
+    }
+}

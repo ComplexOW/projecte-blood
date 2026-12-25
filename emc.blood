@@ -34,19 +34,93 @@ pub fn emc_table_load(mut t: EmcTable) needs { marrow.Core, marrow.Data } {
 }
 
 /// Plain item value. Zero means unavailable.
+@budget(max_heap_allocs: 0)
 pub fn emc_base(t: EmcTable, item_hash: u64) -> u64 {
     if t.solver.get(item_hash) is .Some(v) { return v.to_u64() }
     0u64
 }
 
 /// Value of one item including its charge.
+@budget(max_heap_allocs: 0)
 pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marrow.WorldRead } {
     let v = emc_base(t, item_hash)
     if v == 0u64 || meta_id == 0u32 { return v }
-    v.saturating_add(star_stored(meta_id))
+    if marrow.WorldRead.item_details_for(item_hash, meta_id) is .Some(info) {
+        if info.damage > 0u32 && info.damage <= info.max_damage {
+            let remaining = info.max_damage - info.damage
+            let .Some(scaled) = prim.U128.mul_div_u64(v, remaining.to_u64(), info.max_damage.to_u64()) else { return 0u64 }
+            if scaled == 0u64 { return 0u64 }
+            v = scaled
+        }
+    }
+    let ench: [marrow.ItemEnchantment; 64] = [marrow.item_enchantment_empty(); 64]
+    let count = marrow.WorldRead.item_enchantments_for(item_hash, meta_id, mut ench)
+    let i = 0u64
+    while i < count.to_u64() {
+        let bonus = enchant_bonus(ench[i].hash) * ench[i].level.to_u64()
+        v = v.saturating_add(bonus)
+        i += 1u64
+    }
+    let cap = star_capacity(item_hash)
+    if cap > 0u64 {
+        let stored = star_stored(meta_id)
+        if stored > cap { return 0u64 }
+        v = v.saturating_add(stored)
+    }
+    v
+}
+
+// ProjectE's optional enchantment processor awards 5000 / rarity weight per level.
+// Vanilla 26.4.1 weights come from data/minecraft/enchantment.
+priv fn enchant_bonus(hash: u64) -> u64 {
+    if hash == prim.id_hash_full("minecraft:aqua_affinity") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:bane_of_arthropods") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:binding_curse") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:blast_protection") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:breach") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:channeling") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:density") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:depth_strider") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:efficiency") { return 500u64 }
+    if hash == prim.id_hash_full("minecraft:feather_falling") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:fire_aspect") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:fire_protection") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:flame") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:fortune") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:frost_walker") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:impaling") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:infinity") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:knockback") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:looting") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:loyalty") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:luck_of_the_sea") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:lunge") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:lure") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:mending") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:multishot") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:piercing") { return 500u64 }
+    if hash == prim.id_hash_full("minecraft:power") { return 500u64 }
+    if hash == prim.id_hash_full("minecraft:projectile_protection") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:protection") { return 500u64 }
+    if hash == prim.id_hash_full("minecraft:punch") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:quick_charge") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:respiration") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:riptide") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:sharpness") { return 500u64 }
+    if hash == prim.id_hash_full("minecraft:silk_touch") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:smite") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:soul_speed") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:sweeping_edge") { return 2500u64 }
+    if hash == prim.id_hash_full("minecraft:swift_sneak") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:thorns") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:unbreaking") { return 1000u64 }
+    if hash == prim.id_hash_full("minecraft:vanishing_curse") { return 5000u64 }
+    if hash == prim.id_hash_full("minecraft:wind_burst") { return 2500u64 }
+    0u64
 }
 
 /// Default sell rate is one to one.
+@budget(max_heap_allocs: 0)
 pub fn emc_sell_value(v: u64) -> u64 { v }
 
 /// All valued hashes in ascending order for full knowledge.
@@ -55,6 +129,7 @@ pub fn emc_items(t: EmcTable) -> Vec<u64> {
 }
 
 /// Whether a valued item belongs in the fuel ring.
+@budget(max_heap_allocs: 0)
 pub fn emc_is_fuel(t: EmcTable, item_hash: u64) -> bool {
     if emc_base(t, item_hash) == 0u64 { return false }
     if item_hash == prim.id_hash_full("minecraft:charcoal") { return true }
@@ -74,6 +149,7 @@ pub fn emc_is_fuel(t: EmcTable, item_hash: u64) -> bool {
     if item_hash == prim.id_hash_full("projecte:aeternalis_fuel_block") { return true }
     false
 }
+
 /// Group decimal digits in threes.
 pub fn emc_format(v: prim.U128) -> str {
     let .Some((q, tail)) = prim.U128.div_rem_u64(v, 1000u64) else { return "" }
@@ -88,11 +164,18 @@ pub fn emc_format(v: prim.U128) -> str {
 pub fn emc_format_short(v: prim.U128) -> str {
     let .Some((q, rem)) = prim.U128.div_rem_u64(v, 1000000000000u64) else { return "" }
     if q.is_zero() { return emc_format(v) }
-    let whole = emc_format(q)
+    let whole = q
     let fraction = rem / 10000000000u64
-    if fraction < 10u64 { return "${whole}.0$fraction Trillion" }
-    "${whole}.$fraction Trillion"
+    let suffix = ["Trillion", "Quadrillion", "Quintillion", "Sextillion", "Septillion", "Octillion", "Nonillion", "Decillion", "Undecillion"]
+    let i = 0u64
+    while whole.hi > 0u64 || whole.lo >= 1000u64 {
+        let .Some((next, rest)) = prim.U128.div_rem_u64(whole, 1000u64) else { return "" }
+        whole = next
+        fraction = rest / 10u64
+        i += 1u64
+    }
+    let n = whole.lo
+    let unit = suffix[i].clone()
+    if fraction < 10u64 { return "${n}.0$fraction $unit" }
+    "${n}.$fraction $unit"
 }
-
-
-

@@ -1,6 +1,7 @@
 namespace projecte_blood
 
 /// Maximum charge for a Klein star, or zero for other items.
+@budget(max_heap_allocs: 0)
 pub fn star_capacity(item_hash: u64) -> u64 {
     if item_hash == prim.id_hash_full("projecte:klein_star_ein") { return 50000u64 }
     if item_hash == prim.id_hash_full("projecte:klein_star_zwei") { return 200000u64 }
@@ -12,6 +13,7 @@ pub fn star_capacity(item_hash: u64) -> u64 {
 }
 
 /// Read a canonical little-endian charge. Ignore malformed components.
+@budget(max_heap_allocs: 0)
 pub fn star_stored(meta_id: u32) -> u64 needs { marrow.WorldRead } {
     let buf: [u8; 8] = [0u8; 8]
     if marrow.WorldRead.component_read(meta_id, prim.id_hash_full("projecte:stored_emc"), mut buf) != 8i64 { return 0u64 }
@@ -20,19 +22,11 @@ pub fn star_stored(meta_id: u32) -> u64 needs { marrow.WorldRead } {
 
 /// Merge a one-entry MCP1 patch without replacing sibling components.
 pub fn star_with_stored(meta_id: u32, stored: u64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
-    let key: [u8] = "projecte:stored_emc"
-    let out = std.bytes.Bytes.with_capacity(36u64 + key.len())
-    out.push_u32_le(0x3150434Du32)
-    out.push_u16_le(1u16)
-    out.push_u16_le(0u16)
-    out.push_u32_le(1u32)
-    out.push_u64_le(std.hash.xxh64(key, 0u64))
-    out.push_u16_le(key.len().to_u16())
-    out.push_u16_le(0u16)
-    out.push_u32_le(8u32)
-    out.push_bytes(key)
-    out.push_u64_le(stored)
-    let patch = std.bytes.Bytes.into_vec(move out)
+    let data: [u8; 8] = [0u8; 8]
+    wire.put_u64_le(mut data, 0u64, stored)
+    let overlay = component.ComponentPatch.new()
+    overlay.set_key("projecte:stored_emc", data)
+    let .Some(patch) = component.encode_patch_checked(overlay) else { return .None }
     let id = marrow.WorldWrite.component_merge(meta_id, patch.view_of())
     if id == marrow.META_ID_INVALID || id == 0u32 { return .None }
     .Some(id)
