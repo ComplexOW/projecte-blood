@@ -2,7 +2,7 @@
  "version": 1,
  "id": "06_edges_720p",
  "title": "Command placed machines, gem product and relay restart",
- "description": "Hoppers feed machines set by command, the gem makes iron, and a relay keeps its EMC over a restart.",
+ "description": "Hoppers feed machines and a pedestal set by command, the gem makes iron, and a relay and a pedestal keep their contents over a restart.",
  "mods": [
   "projecte-blood"
  ],
@@ -659,6 +659,97 @@
    "include_inventory": true,
    "include_carried": false,
    "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 1 projecte:dm_pedestal"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 2 minecraft:comparator[facing=north]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 3 minecraft:redstone_wire"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 65 1 minecraft:hopper[facing=down]{Items:[{Slot:0b,id:\"minecraft:diamond\",count:1}]}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 65 1 minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/execute if block -3 64 3 minecraft:redstone_wire[power=5] run give @p minecraft:lime_dye 1"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:lime_dye",
+   "expected": 1,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
   }
  ],
  "assertions": [
@@ -783,6 +874,96 @@
    "expect_status": 200,
    "expect_content_type": "image/png",
    "save": "04_relay_restarted.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     -2.5,
+     64,
+     -1.5
+    ],
+    "yaw": 0,
+    "pitch": 25,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 8
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "05_pedestal_restarted.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 1 minecraft:air destroy"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/tp @e[type=item] @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:diamond",
+   "expected": 1,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
   }
  ]
 }

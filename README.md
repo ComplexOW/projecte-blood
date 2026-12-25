@@ -8,7 +8,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 ## Build
 
-Needs Marrow 0.3.7.
+Needs Marrow 0.3.8. Built and tested on a source build of Marrow from just before that release.
 
 ```sh
 marrow check . --blood
