@@ -2,7 +2,7 @@
 
 Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.7.
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
-No Minecraft session or visual comparison was run for this inventory.
+`tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 
 ## Blocks
 
@@ -43,7 +43,7 @@ The 107 rows give the upstream order of unique IDs, including 21 block items. Th
 Tab `projecte:projecte` uses `misc.projecte.mod_name` and the philosopher's stone icon.
 All have zero durability, enchantability, food and compost values. USE_FLAGS means ITEM_USE_ON_HOOK and ITEM_CONSUME_USE_CLIENT.
 Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter.
-Stone, both amulets, Zero and Arcana have same-item crafting remainders. Preserving all components needs runtime verification.
+Stone, both amulets, Zero and Arcana come back from crafting as the same stack with every component. `craft_eval.blood` does this, because the host cannot resolve an item that names itself as `craft_remainder`.
 
 |ID|Stack|Rarity|Flags|Stats|Definition|
 |---|---|---|---|---|---|
@@ -159,15 +159,19 @@ Stone, both amulets, Zero and Arcana have same-item crafting remainders. Preserv
 
 |Surface|Status|
 |---|---|
-|90 shaped and 58 shapeless recipes of 156 upstream files, including 36 ordinary conversions|done|
-|Covalence repair and philosopher's stone smelting|blocked:custom crafting matchers and results|
-|Six full_star alternatives for gem armor and tome|blocked:require a full charge component predicate|
-|Tome and alternate recipe included by request, upstream craftableTome defaults to false|todo|
-|Phantom conversions from pe_custom_conversions defaults and metals|base table generated|
+|86 shaped, 33 shapeless and 31 server-evaluated recipes, 150 of 156 upstream files|done|
+|Catalysts return with their components, buckets come back empty, each craft pays one item per slot|done|
+|Klein star upgrades add up stored EMC and cap it at the new star, as upstream|done|
+|Covalence repair keeps enchantments and names|done|
+|Philosopher's stone smelting of seven items, vanilla and pack furnace recipes|done|
+|Recipe book entry, ghost placement and recipe viewer data for the 29 catalyst and star recipes that upstream lists there|blocked:`marrow:custom_crafting` has no display, ingredients or result|
+|Six full_star alternatives for gem armor and tome. Off by default upstream, needs the fullKleinStars option|todo|
+|craftableTome option. The tome recipes are always on, upstream they are off by default|todo|
+|Phantom conversions from pe_custom_conversions defaults and metals, built into the generated EMC table|done|
 |World transmutations for colors, defaults, oxidization and wood|todo|
 |31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
-|21 loot tables, player_attack damage type and four vanilla damage tags|done|
-|167 of 173 advancements, six conditional recipe unlocks excluded with full_star|done|
+|21 loot tables, player_attack damage type and four vanilla damage tags. Each loot table and advancement was compared with upstream|done|
+|167 of 173 advancements. The other six unlock the full_star recipes|done|
 |Recipe viewer visibility, transfer and ghost slots|todo|
 |No upstream worldgen, dimensions, professions, trades, fluids, registered effects or enchantments|done|
 
@@ -246,10 +250,10 @@ Homing logic and exact lighting are todo.
 
 |Command under /projecte|Status|
 |---|---|
-|setemc value, removeemc and resetemc with held item, item or tag, level 2|todo|
+|setemc value, removeemc and resetemc with held item, item or tag, level 2. Not implemented|todo|
 |showbag color with target or UUID, level 2|todo|
-|emc add, remove, set, test and get with player and value as applicable, level 2|todo|
-|knowledge learn, unlearn, test and clear with player, item or targets, level 2|todo|
+|emc add, remove, set, test and get with player and value, level 2|done|
+|knowledge learn, unlearn, test and clear with one player and item, level 2|done|
 |Client dumpmissingemc with optional skip_expected|todo|
 |Permission denials, invalid player, amount, item, tag, bag and knowledge errors|todo|
 
@@ -338,6 +342,8 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids need block entity rendering|todo|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
+|Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|
+|Note block instruments, bass drum under stone blocks and pling under collectors|blocked:BlockExtras only offers bass|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
 |Matter shears on entities: area shearing, double drops and cloning|blocked:no API shears an entity or reads its shear state|
@@ -349,7 +355,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
-For crafting, the server needs matches, assemble and component-preserving remainders in CraftingRecipe with bounded grids and failure on invalid results.
+For custom recipes, expose optional ingredients, result and category in `marrow:custom_crafting` so the recipe book can show and place them.
 
 See LICENSE-UPSTREAM and THIRD_PARTY_NOTICES.md. The pinned MIT tree credits x3n0ph0b3 for EE2 assets, Magic Banana for texture work and MidnightLightning for GUI art.
 No separate asset license was found. GUI sheets are outside this asset audit. Check for vanilla container elements before distributing them.

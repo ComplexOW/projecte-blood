@@ -48,6 +48,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - Player slots go through `session_pull_player` and `session_push_player`, because the host mirror lags a tick behind.
 - Stacks held outside a player slot need `st_pin`. Save them with `st_encode` and `st_decode`, never by component ID.
 - `player.blood` holds balance and knowledge: `rec_available`, `rec_add_emc`, `rec_remove_emc`, `rec_knows`, `rec_learn`.
+- Some host calls allocate only in the real game, so `@budget(max_heap_allocs: 0)` around them passes in tests and traps live. A trap while the server state is claimed blocks every later claim.
 - Keep `hooks.blood` thin. A feature lives in its own files and gets one call per hook.
 
 ## Working in parallel
