@@ -18,10 +18,12 @@ pub fn parse_u128(s: str) -> Option<prim.U128> {
     .Some(v)
 }
 
-priv fn find_player(name: str, sender: u32) -> Option<u32> needs { marrow.WorldRead } {
-    if name == "@s" || name == "@p" { return if sender == 0u32 { .None } else { .Some(sender) } }
+priv fn find_player(name: str, sender: u32) -> Option<u32> needs { marrow.Core, marrow.WorldRead } {
+    if (name == "@s" || name == "@p") && sender != 0u32 { return .Some(sender) }
     let ids: [u32; 256] = [0u32; 256]
     let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
+    // The console has no position, so `@p` only names a player when just one is online.
+    if name == "@p" { return if n == 1u64 { .Some(ids[0u64]) } else { .None } }
     let i: u64 = 0u64
     while i < n && i < 256u64 {
         if marrow.WorldRead.player_name(ids[i]) == name { return .Some(ids[i]) }

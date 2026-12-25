@@ -1083,11 +1083,19 @@
    "save": "10_tablet.png"
   },
   {
+   "type": "item_total_eq",
+   "item": "minecraft:gold_ingot",
+   "expected": 0,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
    "method": "POST",
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/projecte emc set @p 1234567"
+    "text": "/projecte emc set @p 8191"
    }
   },
   {
@@ -1110,6 +1118,145 @@
    "expect_status": 200,
    "expect_content_type": "image/png",
    "save": "11_command.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 306,
+    "y": 95,
+    "button": "left",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "type_text",
+    "text": "gold ingot"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 372,
+    "y": 99,
+    "button": "left",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:gold_ingot",
+   "expected": 28,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "12_spent.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": false,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
   }
  ],
  "assertions": [
@@ -1127,6 +1274,222 @@
    "type": "state_eq",
    "field": "quarantined_count",
    "value": 0
+  }
+ ],
+ "relaunch": {
+  "reuse_game_dir": true,
+  "world": "projecte_e2e"
+ },
+ "reload_steps": [
+  {
+   "type": "wait_state",
+   "field": "client.ready",
+   "value": true,
+   "timeout_ms": 30000,
+   "poll_ms": 50
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:gold_ingot",
+   "expected": 28,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:iron_ingot",
+   "expected": 0,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": -45,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": true,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "13_restarted.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 306,
+    "y": 95,
+    "button": "left",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "type_text",
+    "text": "iron ingot"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 372,
+    "y": 99,
+    "button": "left",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "type": "item_total_eq",
+   "item": "minecraft:iron_ingot",
+   "expected": 3,
+   "include_inventory": true,
+   "include_carried": false,
+   "include_dropped": false
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "14_restarted_spent.png"
   }
  ]
 }

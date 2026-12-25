@@ -23,7 +23,13 @@ test "emc_and_knowledge_commands" {
         assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc remove Alex 4001").contains("negative")
         assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc set Alex -1").contains("invalid")
         assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc get Bob").contains("No player")
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc set @s 1").contains("No player")
         assert s[0u64].players[0u64].emc.lo == 4000u64
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc set @p 1234567").contains("1,234,567")
+        assert s[0u64].players[0u64].emc.lo == 1234567u64
+        let _ = marrow.sim_add_player(sim, 2u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc set @p 7").contains("No player")
+        assert s[0u64].players[0u64].emc.lo == 1234567u64
         assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s diamond").contains("has successfully learned")
         assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s minecraft:diamond").contains("already")
         assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s minecraft:bedrock").contains("does not have an EMC")
