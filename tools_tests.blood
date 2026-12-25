@@ -1,6 +1,59 @@
 namespace projecte_blood
 
-priv fn tool_player(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+/// Registers a full block with its item.
+pub fn sim_block(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, state: u32, name: str, hardness: f32) {
+    sim_named_block(s, state, "minecraft:$name", "minecraft:$name", hardness, 0u32)
+}
+
+/// Registers a state by full name.
+pub fn sim_named_block(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, state: u32, id: str, name: str, hardness: f32, facts: u32) {
+    marrow.sim_register_block_state(s, state, name, true, facts | marrow.BLOCK_KNOWN, hardness, [0.0f32, 0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let h = prim.id_hash_full(id)
+    marrow.sim_set_block_meta(s, state, .Some(marrow.BlockMeta {
+        block_hash: h, block_item_hash: h, clone_item_hash: h, fluid_hash: 0u64,
+        fluid_bucket_hash: 0u64, host_state_id: state, light_emission: 0u8, flags: 0u8
+    }))
+}
+
+/// Loads the chunks around the test player.
+pub fn sim_load() needs { marrow.WorldWrite } {
+    for x in -2i32..3i32 { for z in -2i32..3i32 { let _ = marrow.WorldWrite.chunk_force(0i32, x, z, true) } }
+}
+
+/// Puts an item with a charge and mode in the first hotbar slot.
+pub fn sim_hold(item: str, charge: u8, mode: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let stack = st_plain(pe_hash(item), 1i32)
+    stack.meta_id = item_with_mode(item_with_charge(0u32, charge) ?? 0u32, mode) ?? 0u32
+    assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(stack))
+}
+
+priv fn sim_drop_count(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(s, |mut st: marrow.SimState| -> u64 { st.block_ops.loot_drops.len() })
+}
+
+/// Amount of a live attribute modifier, or 0.
+pub fn sim_modifier(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, id: str) -> f64 {
+    let want = id.clone()
+    std.sync.Shared.with_mutex<marrow.SimState, f64>(s, |mut st: marrow.SimState| -> f64 {
+        for m in st.wearables.attr_mods { if m.mod_id == want { return m.amount } }
+        0.0f64
+    })
+}
+
+/// A right click by the test player.
+pub fn tool_event(item: str, x: i32, y: i32, z: i32, face: u8) -> marrow.EventContext {
+    let ev = marrow.event_context_empty()
+    ev.player_id = 1u32
+    ev.item_hash = pe_hash(item)
+    ev.x = x
+    ev.y = y
+    ev.z = z
+    ev.face = face
+    ev
+}
+
+/// A test player with 20 health at `0.5, 64, 0.5`.
+pub fn tool_player(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
     let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
     let v = marrow.player_vitals_empty()
     v.health = 20.0f32
@@ -12,17 +65,18 @@ test "matter charge limits and mode wrap follow the selected server stack" {
     let s = marrow.sim_new()
     defer marrow.sim_close(move s)
     tool_player(s)
+    let g = gear_new()
     provide { marrow.SimHost(s) } {
         for h in [pe_hash("dm_pick"), pe_hash("rm_pick"), pe_hash("rm_morning_star"), pe_hash("rm_katar"), pe_hash("rm_sword")] {
             assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(h, 1i32)))
-            assert !tool_key(1u32, 999u16)
-            for _i in 0u8..tool_limit(h) { assert tool_key(1u32, KEY_CHARGE) }
-            assert !tool_key(1u32, KEY_CHARGE)
-            for _i in 0u8..tool_modes(h) { assert tool_key(1u32, KEY_MODE) }
+            assert !tool_key(mut g, 1u32, false, 999u16)
+            for _i in 0u8..tool_limit(h) { assert tool_key(mut g, 1u32, false, KEY_CHARGE) }
+            assert !tool_key(mut g, 1u32, false, KEY_CHARGE)
+            for _i in 0u8..tool_modes(h) { assert tool_key(mut g, 1u32, false, KEY_MODE) }
             let meta = st_from_handle(marrow.WorldRead.player_slot_get(1u32, 0u16)).meta_id
             assert item_charge(meta) == tool_limit(h) && item_mode(meta) == 0u8
         }
-        assert !tool_key(2u32, KEY_CHARGE)
+        assert !tool_key(mut g, 2u32, false, KEY_CHARGE)
     }
 }
 
@@ -36,6 +90,7 @@ test "charged hoe respects permission, reach and the block above" {
         block_hash: dirt, block_item_hash: dirt, clone_item_hash: dirt, fluid_hash: 0u64,
         fluid_bucket_hash: 0u64, host_state_id: 2u32, light_emission: 0u8, flags: 0u8
     }))
+    sim_block(s, 3u32, "farmland", 0.6f32)
     marrow.sim_set_protected_box(s, 0i32, 1i32, 63i32, 0i32, 1i32, 63i32, 0i32, false)
     provide { marrow.SimHost(s) } {
         let ev = marrow.event_context_empty()
@@ -56,5 +111,143 @@ test "charged hoe respects permission, reach and the block above" {
         assert marrow.WorldRead.get_block(0i32, -1i32, 63i32, 0i32) == 3u32
         assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 0i32) == 2u32
         assert marrow.WorldRead.get_block(0i32, 0i32, 63i32, 1i32) == 2u32
+    }
+}
+
+test "a charged hammer digs its box, spares wrong and unbreakable blocks, and drops each block once" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    sim_block(s, 5u32, "stone", 1.5f32)
+    sim_block(s, 6u32, "bedrock", -1.0f32)
+    sim_block(s, 7u32, "oak_planks", 2.0f32)
+    marrow.sim_set_block_tool_check(s, 1u32, 0u32, 5u32, marrow.TOOL_CHECK_KNOWN | marrow.TOOL_CHECK_ITEM_CORRECT)
+    marrow.sim_set_block_tool_check(s, 1u32, 0u32, 6u32, marrow.TOOL_CHECK_KNOWN | marrow.TOOL_CHECK_ITEM_CORRECT)
+    marrow.sim_deny_interact(s, 0i32, 1i32, 63i32, 1i32)
+    provide { marrow.SimHost(s) } {
+        sim_load()
+        for x in -2i32..3i32 { for y in 60i32..64i32 { for z in -2i32..3i32 { marrow.WorldWrite.set_block(0i32, x, y, z, 5u32) } } }
+        marrow.WorldWrite.set_block(0i32, 1i32, 62i32, 0i32, 6u32)
+        marrow.WorldWrite.set_block(0i32, 0i32, 62i32, 1i32, 7u32)
+        sim_hold("dm_hammer", 0u8, 0u8)
+        assert !tool_use(tool_event("dm_hammer", 0i32, 63i32, 0i32, 1u8))
+        sim_hold("dm_hammer", 1u8, 0u8)
+        assert !tool_use(tool_event("rm_hammer", 0i32, 63i32, 0i32, 1u8))
+        assert tool_use(tool_event("dm_hammer", 0i32, 63i32, 0i32, 1u8))
+        // 3 x 3 x 3 without one protected, one unbreakable and one wrong block.
+        assert sim_drop_count(s) == 24u64
+        assert marrow.WorldRead.get_block(0i32, 0i32, 61i32, 0i32) == 0u32
+        assert marrow.WorldRead.get_block(0i32, 0i32, 60i32, 0i32) == 5u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 0i32) == 5u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 1i32) == 5u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 62i32, 0i32) == 6u32
+        assert marrow.WorldRead.get_block(0i32, 0i32, 62i32, 1i32) == 7u32
+    }
+}
+
+test "a pickaxe mines a connected ore vein up to the limit" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    sim_block(s, 8u32, "iron_ore", 3.0f32)
+    marrow.sim_add_tag(s, prim.id_hash_full("c:ores"), resource.key_from_bits(mc_hash("iron_ore")))
+    marrow.sim_set_block_tool_check(s, 1u32, 0u32, 8u32, marrow.TOOL_CHECK_KNOWN | marrow.TOOL_CHECK_ITEM_CORRECT)
+    provide { marrow.SimHost(s) } {
+        sim_load()
+        for y in 63i32..363i32 { marrow.WorldWrite.set_block(0i32, 1i32, y, 0i32, 8u32) }
+        marrow.WorldWrite.set_block(0i32, 5i32, 63i32, 0i32, 8u32)
+        sim_hold("rm_pick", 0u8, 0u8)
+        assert tool_use(tool_event("rm_pick", 1i32, 63i32, 0i32, 4u8))
+        assert sim_drop_count(s) == 250u64
+        assert marrow.WorldRead.get_block(0i32, 1i32, 312i32, 0i32) == 0u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 313i32, 0i32) == 8u32
+        assert marrow.WorldRead.get_block(0i32, 5i32, 63i32, 0i32) == 8u32
+    }
+}
+
+test "an axe strips matching logs, then a charged one fells the tree" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    sim_named_block(s, 10u32, "minecraft:oak_log", "minecraft:oak_log[axis=y]", 2.0f32, 0u32)
+    sim_named_block(s, 11u32, "minecraft:stripped_oak_log", "minecraft:stripped_oak_log[axis=y]", 2.0f32, 0u32)
+    sim_block(s, 12u32, "oak_leaves", 0.2f32)
+    for h in [mc_hash("oak_log"), mc_hash("stripped_oak_log")] { marrow.sim_add_tag(s, prim.id_hash_full("minecraft:logs"), resource.key_from_bits(h)) }
+    marrow.sim_add_tag(s, prim.id_hash_full("minecraft:leaves"), resource.key_from_bits(mc_hash("oak_leaves")))
+    provide { marrow.SimHost(s) } {
+        sim_load()
+        for y in 64i32..80i32 { marrow.WorldWrite.set_block(0i32, 2i32, y, 0i32, 10u32) }
+        marrow.WorldWrite.set_block(0i32, 2i32, 80i32, 0i32, 12u32)
+        sim_hold("dm_axe", 1u8, 0u8)
+        let ev = tool_event("dm_axe", 2i32, 65i32, 0i32, 4u8)
+        assert tool_use(ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 0i32) == 11u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 66i32, 0i32) == 11u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 67i32, 0i32) == 10u32
+        assert sim_drop_count(s) == 0u64
+        assert tool_use(ev)
+        assert sim_drop_count(s) == 12u64
+        assert marrow.WorldRead.get_block(0i32, 2i32, 80i32, 0i32) == 12u32
+        sim_hold("dm_shears", 1u8, 0u8)
+        assert !tool_use(tool_event("dm_shears", 9i32, 80i32, 0i32, 4u8))
+        marrow.WorldWrite.set_block(0i32, 2i32, 65i32, 0i32, 12u32)
+        assert tool_use(tool_event("dm_shears", 2i32, 65i32, 0i32, 4u8))
+        assert sim_drop_count(s) == 13u64
+    }
+}
+
+test "pickaxe modes cover three blocks" {
+    assert mode_box(0i32, 0i32, 0i32, 2u8, 1u8, false) == DigBox { x0: 0i32, y0: -1i32, z0: 0i32, x1: 0i32, y1: 1i32, z1: 0i32 }
+    assert mode_box(0i32, 0i32, 0i32, 2u8, 2u8, false) == DigBox { x0: -1i32, y0: 0i32, z0: 0i32, x1: 1i32, y1: 0i32, z1: 0i32 }
+    assert mode_box(0i32, 0i32, 0i32, 1u8, 2u8, true) == DigBox { x0: 0i32, y0: 0i32, z0: -1i32, x1: 0i32, y1: 0i32, z1: 1i32 }
+    assert mode_box(0i32, 0i32, 0i32, 1u8, 3u8, false) == DigBox { x0: 0i32, y0: -2i32, z0: 0i32, x1: 0i32, y1: 0i32, z1: 0i32 }
+    assert broad_box(0i32, 0i32, 0i32, 4u8, 2i32, 4i32) == DigBox { x0: 0i32, y0: -2i32, z0: -2i32, x1: 4i32, y1: 2i32, z1: 2i32 }
+}
+
+test "charge grants mining speed and damage to the holder only" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    let g = gear_new()
+    provide { marrow.SimHost(s) } {
+        sim_hold("rm_morning_star", 2u8, 0u8)
+        tools_tick(mut g)
+        assert sim_modifier(s, "projecte:charge_speed") == 76.0f64
+        assert sim_modifier(s, "projecte:charge_modifier") == 2.0f64
+        sim_hold("dm_pick", 9u8, 0u8)
+        tools_tick(mut g)
+        assert sim_modifier(s, "projecte:charge_speed") == 0.0f64
+        sim_hold("dm_pick", 2u8, 0u8)
+        tools_tick(mut g)
+        assert sim_modifier(s, "projecte:charge_speed") == 24.0f64
+        assert sim_modifier(s, "projecte:charge_modifier") == 0.0f64
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.stack_handle_empty())
+        tools_tick(mut g)
+        assert sim_modifier(s, "projecte:charge_speed") == 0.0f64
+    }
+}
+
+test "the katar aura spares peaceful mobs until its mode changes" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    let g = gear_new()
+    let zombie = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, marrow.Vec3d { x: 3.0f64, y: 64.0f64, z: 0.5f64 }, 0.3f32, 1.8f32, 20.0f32)
+    let cow = marrow.sim_add_entity(s, "minecraft:cow", 0i32, marrow.Vec3d { x: -3.0f64, y: 64.0f64, z: 0.5f64 }, 0.3f32, 1.8f32, 10.0f32)
+    marrow.sim_set_entity_flags(s, zombie, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB | marrow.ENTITY_FLAG_HOSTILE)
+    marrow.sim_set_entity_flags(s, cow, marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB)
+    provide { marrow.SimHost(s) } {
+        sim_hold("rm_katar", 2u8, 0u8)
+        assert tool_key(mut g, 1u32, false, KEY_EXTRA)
+        assert (marrow.entity_health(zombie) ?? 0.0f32) <= 0.0f32
+        assert (marrow.entity_health(cow) ?? 0.0f32) == 10.0f32
+        sim_hold("rm_katar", 2u8, 1u8)
+        let g2 = gear_new()
+        assert tool_key(mut g2, 1u32, false, KEY_EXTRA)
+        assert (marrow.entity_health(cow) ?? 0.0f32) <= 0.0f32
+        assert g2.own.len() == 1u64
+        assert !tool_key(mut g2, 2u32, false, KEY_EXTRA)
+        sim_hold("dm_pick", 2u8, 0u8)
+        assert !tool_key(mut g2, 1u32, false, KEY_EXTRA)
     }
 }

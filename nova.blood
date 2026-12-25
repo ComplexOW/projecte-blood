@@ -1,0 +1,141 @@
+namespace projecte_blood
+
+priv const NOVA_FUSE: i32 = 20i32
+
+@budget(max_heap_allocs: 0)
+priv fn nova_power(h: u64) -> i32 {
+    if h == prim.id_hash_full("projecte:nova_catalyst") { return 16i32 }
+    if h == prim.id_hash_full("projecte:nova_cataclysm") { return 48i32 }
+    0i32
+}
+
+priv fn nova_owner(player: u32) -> str needs { marrow.WorldRead } {
+    if player == 0u32 { return "" }
+    let .Some((hi, lo)) = marrow.WorldRead.player_uuid(player) else { return "" }
+    ",owner:[I;${nova_int(hi >> 32u64)},${nova_int(hi)},${nova_int(lo >> 32u64)},${nova_int(lo)}]"
+}
+
+// The low 32 bits as a signed number.
+@budget(max_heap_allocs: 0)
+priv fn nova_int(v: u64) -> i64 {
+    let w = (v & 0xFFFF_FFFFu64).to_i64()
+    if w >= 2147483648i64 { w - 4294967296i64 } else { w }
+}
+
+/// Lights a nova explosive that is no longer a block. It uses the vanilla primed TNT entity, so its fuse, fall and blast are vanilla.
+pub fn nova_spawn(h: u64, dim: i32, x: i32, y: i32, z: i32, player: u32, fuse: i32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let power = nova_power(h)
+    if power == 0i32 { return false }
+    let name = if power == 16i32 { "nova_catalyst" } else { "nova_cataclysm" }
+    let at = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64(), z: z.to_f64() + 0.5f64 }
+    let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, prim.id_hash_full("minecraft:tnt"),
+        "{fuse:${fuse}s,explosion_power:$power.0f,block_state:{Name:\"projecte:$name\"}${nova_owner(player)}}")
+    !ai.EntityId.is_null(id)
+}
+
+/// Explodes at a point at once.
+pub fn nova_blast(player: u32, dim: i32, at: marrow.Vec3d, power: f32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let whole = power.to_i32()
+    !ai.EntityId.is_null(marrow.WorldWrite.spawn_entity_nbt(dim, at, prim.id_hash_full("minecraft:tnt"), "{fuse:0s,explosion_power:$whole.0f${nova_owner(player)}}"))
+}
+
+/// Replaces a nova block with a lit one.
+pub fn nova_prime(dim: i32, x: i32, y: i32, z: i32, player: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let state = marrow.WorldRead.get_block(dim, x, y, z)
+    let h = state_block(state)
+    if nova_power(h) == 0i32 || !marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) { return false }
+    if !nova_spawn(h, dim, x, y, z, player, NOVA_FUSE) {
+        let _ = marrow.WorldWrite.set_block_flags(dim, x, y, z, state, 3u32)
+        return false
+    }
+    marrow.WorldWrite.play_sound(prim.id_hash_full("minecraft:entity.tnt.primed"), 0u64, dim, block_center(x, y, z), 1.0f32, 1.0f32, 0u16)
+    true
+}
+
+/// Whether redstone powers a block.
+priv fn nova_powered(dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    if marrow.WorldRead.redstone_get(dim, x, y, z) > 0u8 { return true }
+    for f in 0u8..6u8 {
+        let (dx, dy, dz) = face_step(f)
+        let (weak, _) = marrow.WorldRead.redstone_signal(dim, x + dx, y + dy, z + dz, if f % 2u8 == 0u8 { f + 1u8 } else { f - 1u8 })
+        if weak > 0u8 { return true }
+    }
+    false
+}
+
+/// Whether fire or lava touches a block.
+priv fn nova_burns(dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    for f in 0u8..6u8 {
+        let (dx, dy, dz) = face_step(f)
+        let h = state_block(marrow.WorldRead.get_block(dim, x + dx, y + dy, z + dz))
+        if h == prim.id_hash_full("minecraft:fire") || h == prim.id_hash_full("minecraft:soul_fire") || h == prim.id_hash_full("minecraft:lava") { return true }
+    }
+    false
+}
+
+/// Lights a placed block that is already powered.
+pub fn nova_placed(dim: i32, x: i32, y: i32, z: i32, player: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !nova_powered(dim, x, y, z) { return false }
+    nova_prime(dim, x, y, z, player)
+}
+
+/// Reacts to redstone, nearby fire and burning projectiles.
+pub fn nova_event(ev: marrow.BlockHookEvent) needs { marrow.WorldRead, marrow.WorldWrite } {
+    if nova_power(ev.block_hash) == 0i32 { return }
+    if ev.kind == marrow.BEV_NEIGHBOR_CHANGED {
+        if nova_powered(ev.dim, ev.x, ev.y, ev.z) || nova_burns(ev.dim, ev.x, ev.y, ev.z) { let _ = nova_prime(ev.dim, ev.x, ev.y, ev.z, 0u32) }
+    } else if ev.kind == marrow.BEV_PROJECTILE_HIT && (ev.flags & marrow.BEV_FLAG_ON_FIRE) != 0u32 {
+        let _ = nova_prime(ev.dim, ev.x, ev.y, ev.z, 0u32)
+    }
+}
+
+/// Lights a block with flint and steel or a fire charge.
+pub fn nova_interact(ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if nova_power(ev.block_hash) == 0i32 || ev.player_id == 0u32 { return false }
+    let flint = ev.item_hash == prim.id_hash_full("minecraft:flint_and_steel")
+    if !flint && ev.item_hash != prim.id_hash_full("minecraft:fire_charge") { return false }
+    let p = ev.player_id
+    let (ok, creative) = player_can_act(p)
+    if !ok || marrow.WorldRead.player_dim(p) != ev.dim || !marrow.WorldRead.player_may_interact(p, ev.dim, ev.x, ev.y, ev.z) { return false }
+    let pos = marrow.WorldRead.player_pos(p)
+    if !storage.is_within_reach(pos.x, pos.y, pos.z, ev.x, ev.y, ev.z) { return false }
+    let .Some(slot) = hand_slot(p, (ev.flags & FLAG_OFFHAND) != 0u32) else { return false }
+    let .Some(stack) = held_stack(p, slot) else { return false }
+    if stack.item_hash != ev.item_hash || !nova_prime(ev.dim, ev.x, ev.y, ev.z, p) { return false }
+    if !creative {
+        if flint { let _ = marrow.WorldWrite.damage_player_item(p, slot, 1u32) }
+        else { let _ = marrow.WorldWrite.set_player_slot(p, slot, st_to_handle(st_with_count(stack, stack.count - 1i32))) }
+    }
+    let _ = marrow.WorldWrite.player_swing(p, if slot == 40u16 { 1u8 } else { 0u8 })
+    true
+}
+
+/// Lights an unstable block when a survival player breaks it. Returns whether the block turned into a lit one.
+pub fn nova_break(ev: marrow.EventContext) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.player_id == 0u32 || nova_power(ev.block_hash) == 0i32 { return false }
+    let (ok, creative) = player_can_act(ev.player_id)
+    if !ok || creative || !marrow.WorldRead.player_may_interact(ev.player_id, ev.dim, ev.x, ev.y, ev.z) { return false }
+    if !state_text(marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)).contains("unstable=true") { return false }
+    nova_prime(ev.dim, ev.x, ev.y, ev.z, ev.player_id)
+}
+
+/// Chains explosions. A nova block destroyed by an explosion rolls loot with the exploding entity, never a player.
+pub fn nova_loot(info: marrow.LootContextInfo, tick: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if nova_power(info.block_hash) == 0i32 { return false }
+    if (info.flags & marrow.LOOT_FLAG_HAS_ORIGIN) == 0u32 || (info.flags & marrow.LOOT_FLAG_HAS_ENTITY) == 0u32 || info.entity_type_hash == prim.id_hash_full("minecraft:player") { return false }
+    let x = std.f64.floor(info.origin_x).to_i32()
+    let y = std.f64.floor(info.origin_y).to_i32()
+    let z = std.f64.floor(info.origin_z).to_i32()
+    let mix = (tick + (x * 31i32 + z * 17i32 + y).to_u32().to_u64()) % (NOVA_FUSE / 4i32).to_u64()
+    nova_spawn(info.block_hash, info.dim, x, y, z, 0u32, NOVA_FUSE / 8i32 + mix.to_i32())
+}
+
+/// Throws a lit explosive out of a dispenser. Returns whether it was a nova item.
+pub fn nova_dispense(ev: marrow.DispenseEvent) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if ev.is_dropper || ev.count == 0u32 || ev.facing > 5u8 { return false }
+    let (dx, dy, dz) = face_step(ev.facing)
+    if !nova_spawn(ev.item_hash, ev.dim, ev.x + dx, ev.y + dy, ev.z + dz, 0u32, NOVA_FUSE) { return false }
+    let _ = marrow.WorldWrite.dispense_set_result(ev.item_hash, ev.meta_id, ev.count - 1u32)
+    marrow.WorldWrite.play_sound(prim.id_hash_full("minecraft:entity.tnt.primed"), 0u64, ev.dim, block_center(ev.x + dx, ev.y + dy, ev.z + dz), 1.0f32, 1.0f32, 0u16)
+    true
+}

@@ -305,7 +305,10 @@ pub fn machine_ensure(mut st: ServerState, ev: marrow.EventContext, k: u8) -> bo
 pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
     let k: u8 = machine_kind(ev.block_hash)
-    if k == 0u8 { return }
+    if k == 0u8 {
+        gear_block_place(ev)
+        return
+    }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
@@ -339,6 +342,7 @@ priv fn machine_evict(mut st: ServerState, i: u64) -> bool needs { marrow.Core, 
 /// Drops the contents of a broken machine. The block itself drops through its loot table.
 pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
+    gear_block_break(ev)
     if machine_kind(ev.block_hash) == 0u8 { return }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)

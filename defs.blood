@@ -48,6 +48,12 @@ priv fn pe_fuel(mut pack: content.ContentPackBuilder, path: str, ticks: u32) {
     let ex: content.ItemExtras = content.item_extras_empty()
     ex.fuel_burn_ticks = ticks
     let _ = pack.set_item_extras(PE_NS, path, ex)
+    let bar: content.ItemBarDef = content.item_bar_empty()
+    bar.value_key = "projecte:charge"
+    bar.default_max = tool_limit(pe_hash(path)).to_u64()
+    bar.vis_mode = content.BAR_VIS_ALWAYS
+    bar.flags = content.BAR_FLAG_ROUND_WIDTH
+    let _ = pack.set_item_bar_def(PE_NS, path, bar)
 }
 
 priv fn pe_tool(mut pack: content.ContentPackBuilder, path: str, tier: u8, damage: f32, speed: f32, mineable: str, weapon: bool) {

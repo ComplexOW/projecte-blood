@@ -30,6 +30,7 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     s[0u64].shots.clear()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
+    s[0u64].gear = gear_new()
 }
 
 /// Runs menus and saving.
@@ -68,6 +69,20 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, ma
 /// Right click on a block.
 pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
+    if nova_interact(ev) {
+        marrow.Core.cancel_event()
+        return
+    }
+    if ev.item_hash == pe_hash("interdiction_torch") && ev.face >= 2u8 {
+        if claim_server() is .Some(lease) {
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            if torch_wall_use(mut s[0u64].gear, ev) {
+                marrow.Core.cancel_event()
+                return
+            }
+        }
+    }
     let k = machine_kind(ev.block_hash)
     if ev.player_id == 0u32 || (k == 0u8 && ev.block_hash != pe_hash("transmutation_table")) { return }
     if (ev.flags & FLAG_OFFHAND) != 0u32 { return }
@@ -178,3 +193,55 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
 
 /// Evaluate server crafting grids with reusable ingredients.
 pub fn on_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } { pe_craft_eval() }
+
+/// Extra blocks of pickaxe modes and unstable explosives.
+pub fn gear_block_break(ev: marrow.EventContext) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    if nova_break(ev) {
+        marrow.Core.cancel_event()
+        return
+    }
+    tool_break(ev)
+}
+
+/// Remembers torches and lights powered explosives.
+pub fn gear_block_place(ev: marrow.EventContext) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    if nova_placed(ev.dim, ev.x, ev.y, ev.z, ev.player_id) { return }
+    if !is_torch(ev.block_hash) && !is_torch(ev.item_hash) { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
+}
+
+/// Block ticks, redstone and projectile hits.
+pub fn on_block_event() needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(ev) = marrow.WorldWrite.block_event() else { return }
+    nova_event(ev)
+    if ev.kind != marrow.BEV_RANDOM_TICK || !is_torch(ev.block_hash) { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
+}
+
+/// Chains explosives.
+pub fn on_loot_modify() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(info) = marrow.WorldWrite.loot_info() else { return }
+    if nova_loot(info, marrow.Core.tick()) { let _ = marrow.loot_clear() }
+}
+
+/// Dispenses explosives lit.
+pub fn on_dispense(ev: marrow.DispenseEvent) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if nova_dispense(ev) { marrow.Core.cancel_event() }
+}
+
+/// Weapon hits and armor.
+pub fn on_combat_damage() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let info = marrow.Core.combat_info()
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let own = gear_own_hit(mut s[0u64].gear, info.attacker_id, info.target_id)
+    armor_hurt(mut s[0u64].gear, info, own)
+    if own.is_none() { tool_hit(mut s[0u64].gear, info) }
+}

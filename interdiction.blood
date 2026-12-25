@@ -1,0 +1,136 @@
+namespace projecte_blood
+
+priv const TORCH_KEY: u64 = 0x5045_544F_5243_4801u64
+priv const TORCH_REACH: f64 = 8.0f64
+
+@budget(max_heap_allocs: 0)
+priv fn is_torch(h: u64) -> bool { h == prim.id_hash_full("projecte:interdiction_torch") || h == prim.id_hash_full("projecte:wall_interdiction_torch") }
+
+/// Whether an entity type is a projectile. The host has no projectile flag.
+pub fn is_projectile(h: u64) -> bool {
+    if named(h, [
+        "arrow", "spectral_arrow", "trident", "snowball", "egg", "ender_pearl", "experience_bottle", "splash_potion", "lingering_potion",
+        "fireball", "small_fireball", "dragon_fireball", "wither_skull", "shulker_bullet", "llama_spit", "wind_charge", "breeze_wind_charge",
+        "firework_rocket", "fishing_bobber",
+    ]) { return true }
+    h == prim.id_hash_full("projecte:fire_projectile") || h == prim.id_hash_full("projecte:homing_arrow") || h == prim.id_hash_full("projecte:lava_projectile") || h == prim.id_hash_full("projecte:lens_projectile")
+        || h == prim.id_hash_full("projecte:mob_randomizer") || h == prim.id_hash_full("projecte:swrg_projectile") || h == prim.id_hash_full("projecte:water_projectile")
+}
+
+/// Whether an entity can be pushed: any mob, or a projectile in flight.
+pub fn can_repel(e: marrow.EntityInfo) -> bool {
+    if (e.flags & (marrow.ENTITY_FLAG_DEAD | marrow.ENTITY_FLAG_SPECTATOR)) != 0u32 { return false }
+    if (e.flags & marrow.ENTITY_FLAG_MOB) != 0u32 { return true }
+    is_projectile(e.type_hash) && (e.flags & marrow.ENTITY_FLAG_ON_GROUND) == 0u32
+}
+
+/// Push an entity away from a point.
+pub fn repel_from(id: ai.EntityId, e: marrow.EntityInfo, from: marrow.Vec3d) needs { marrow.WorldWrite } {
+    let dx = e.pos.x - from.x
+    let dy = e.pos.y - from.y
+    let dz = e.pos.z - from.z
+    let k = 1.5f64 * (std.f64.sqrt(dx * dx + dy * dy + dz * dz) + 0.1f64)
+    let _ = marrow.WorldWrite.entity_set_velocity(id, (e.vel.x + dx / k).to_f32(), (e.vel.y + dy / k).to_f32(), (e.vel.z + dz / k).to_f32())
+}
+
+/// Remember a torch.
+pub fn torch_add(mut g: GearState, dim: i32, x: i32, y: i32, z: i32) needs { marrow.Save } {
+    torch_load(mut g)
+    for t in g.torches { if t == (dim, x, y, z) { return } }
+    g.torches.push((dim, x, y, z))
+    g.torches_dirty = true
+}
+
+priv fn torch_load(mut g: GearState) needs { marrow.Save } {
+    if g.torches_loaded { return }
+    g.torches_loaded = true
+    let probe: [u8; 0] = []
+    let n = marrow.Save.load_blob(TORCH_KEY, mut probe)
+    if n <= 0i64 || n % 16i64 != 0i64 || n > 1600000i64 { return }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Save.load_blob(TORCH_KEY, mut raw.view_of_mut()) != n { return }
+    let at = 0u64
+    while at + 16u64 <= raw.len() {
+        g.torches.push((wire.get_i32_le(raw.view_of(), at), wire.get_i32_le(raw.view_of(), at + 4u64), wire.get_i32_le(raw.view_of(), at + 8u64), wire.get_i32_le(raw.view_of(), at + 12u64)))
+        at += 16u64
+    }
+}
+
+priv fn torch_save(mut g: GearState) needs { marrow.Save } {
+    if !g.torches_dirty { return }
+    let raw: Vec<u8> = Vec.filled<u8>(g.torches.len() * 16u64, 0u8)
+    for i in 0u64..g.torches.len() {
+        let (d, x, y, z) = g.torches[i]
+        wire.put_i32_le(mut raw.view_of_mut(), i * 16u64, d)
+        wire.put_i32_le(mut raw.view_of_mut(), i * 16u64 + 4u64, x)
+        wire.put_i32_le(mut raw.view_of_mut(), i * 16u64 + 8u64, y)
+        wire.put_i32_le(mut raw.view_of_mut(), i * 16u64 + 12u64, z)
+    }
+    if marrow.Save.save_blob(TORCH_KEY, raw.view_of()) { g.torches_dirty = false }
+}
+
+/// Pushes mobs and projectiles away from every loaded torch and forgets removed ones.
+pub fn torch_tick(mut g: GearState) needs { marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    torch_load(mut g)
+    let hostile_only = marrow.cfg_bool("effects.interdictionMode", true)
+    let i = 0u64
+    while i < g.torches.len() {
+        let (dim, x, y, z) = g.torches[i]
+        if !marrow.WorldRead.is_loaded(dim, x >> 4i32, z >> 4i32) {
+            i += 1u64
+            continue
+        }
+        if !is_torch(state_block(marrow.WorldRead.get_block(dim, x, y, z))) {
+            let _ = try g.torches.remove(i)
+            g.torches_dirty = true
+            continue
+        }
+        i += 1u64
+        let fx = x.to_f64()
+        let fy = y.to_f64()
+        let fz = z.to_f64()
+        for id in entities_near(dim, marrow.Vec3d { x: fx - TORCH_REACH, y: fy - TORCH_REACH, z: fz - TORCH_REACH },
+            marrow.Vec3d { x: fx + TORCH_REACH + 1.0f64, y: fy + TORCH_REACH + 1.0f64, z: fz + TORCH_REACH + 1.0f64 }) {
+            let .Some(e) = marrow.WorldRead.entity_get(id) else { continue }
+            if !can_repel(e) || in_tag("projecte:blacklist/interdiction", e.type_hash) { continue }
+            if hostile_only && (e.flags & marrow.ENTITY_FLAG_HOSTILE) == 0u32 && !is_projectile(e.type_hash) { continue }
+            repel_from(id, e, block_center(x, y, z))
+        }
+    }
+    if marrow.Core.tick() % 20u64 == 0u64 { torch_save(mut g) }
+}
+
+/// Puts a torch on the side of a block. Marrow has no paired floor and wall torch item, so the click is handled here.
+pub fn torch_wall_use(mut g: GearState, ev: marrow.EventContext) -> bool needs { marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    if ev.player_id == 0u32 || ev.item_hash != prim.id_hash_full("projecte:interdiction_torch") || ev.face < 2u8 || ev.face > 5u8 { return false }
+    let p = ev.player_id
+    let (ok, creative) = player_can_act(p)
+    if !ok || marrow.WorldRead.player_dim(p) != ev.dim { return false }
+    let state = marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)
+    let (_, facts) = state_facts(state)
+    let sneak = (ev.flags & FLAG_SNEAK) != 0u32
+    // Blocks that open or change on a click keep that click.
+    let name = state_text(state)
+    if !sneak && ((facts & marrow.BLOCK_ENTITY) != 0u32 || name.starts_with("projecte:") || name.contains("_table") || name.contains("door")
+        || name == "minecraft:loom" || name.starts_with("minecraft:note_block")) { return false }
+    if (facts & (marrow.BLOCK_STURDY_DOWN << ev.face.to_u32())) == 0u32 { return false }
+    let pos = marrow.WorldRead.player_pos(p)
+    let (dx, dy, dz) = face_step(ev.face)
+    let x = ev.x + dx
+    let y = ev.y + dy
+    let z = ev.z + dz
+    if !storage.is_within_reach(pos.x, pos.y, pos.z, ev.x, ev.y, ev.z) || !marrow.WorldRead.player_may_interact(p, ev.dim, x, y, z) { return false }
+    let old = marrow.WorldRead.get_block(ev.dim, x, y, z)
+    let (_, there) = state_facts(old)
+    if old != 0u32 && (there & marrow.BLOCK_REPLACEABLE) == 0u32 { return false }
+    let .Some(slot) = hand_slot(p, (ev.flags & FLAG_OFFHAND) != 0u32) else { return false }
+    let .Some(stack) = held_stack(p, slot) else { return false }
+    if stack.item_hash != ev.item_hash { return false }
+    let dir = match ev.face { 2u8 => "north", 3u8 => "south", 4u8 => "west", _ => "east" }
+    let .Some(wall) = marrow.WorldRead.block_state_id("projecte:wall_interdiction_torch[facing=$dir]") else { return false }
+    if !marrow.WorldWrite.place_block_as(p, ev.dim, x, y, z, wall, ev.item_hash) { return false }
+    if !creative { let _ = marrow.WorldWrite.set_player_slot(p, slot, st_to_handle(st_with_count(stack, stack.count - 1i32))) }
+    torch_add(mut g, ev.dim, x, y, z)
+    let _ = marrow.WorldWrite.player_swing(p, if slot == 40u16 { 1u8 } else { 0u8 })
+    true
+}

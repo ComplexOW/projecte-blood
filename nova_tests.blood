@@ -1,0 +1,118 @@
+namespace projecte_blood
+
+/// Sets a config value.
+pub fn sim_config(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, key: str, value: str) {
+    let k = key.clone()
+    let v = value.clone()
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.config.insert(k.clone(), v.clone()) })
+}
+
+/// NBT of every spawned entity.
+pub fn sim_lit(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> Vec<str> {
+    std.sync.Shared.with_mutex<marrow.SimState, Vec<str>>(s, |mut st: marrow.SimState| -> Vec<str> {
+        let out = Vec.new<str>()
+        for e in st.world_ops.spawned_nbt { out.push(e.snbt.clone()) }
+        out
+    })
+}
+
+priv fn nova_setup(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    tool_player(s)
+    sim_named_block(s, 20u32, "projecte:nova_catalyst", "projecte:nova_catalyst[unstable=false]", 0.0f32, 0u32)
+    sim_named_block(s, 21u32, "projecte:nova_cataclysm", "projecte:nova_cataclysm[unstable=true]", 0.0f32, 0u32)
+}
+
+test "flint lights a nova block once and only within reach" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    nova_setup(s)
+    marrow.sim_deny_interact(s, 0i32, 0i32, 64i32, 2i32)
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 0i32, 20u32)
+        marrow.WorldWrite.set_block(0i32, 40i32, 64i32, 0i32, 20u32)
+        marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 2i32, 20u32)
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(mc_hash("fire_charge"), 3i32)))
+        let ev = marrow.event_context_empty()
+        ev.player_id = 1u32
+        ev.block_hash = pe_hash("nova_catalyst")
+        ev.item_hash = mc_hash("fire_charge")
+        ev.y = 64i32
+        ev.x = 40i32
+        assert !nova_interact(ev)
+        ev.x = 0i32
+        ev.z = 2i32
+        assert !nova_interact(ev)
+        ev.x = 2i32
+        ev.z = 0i32
+        assert nova_interact(ev)
+        assert !nova_interact(ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 0i32) == 0u32
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 2i64
+        let lit = sim_lit(s)
+        assert lit.len() == 1u64
+        assert lit[0u64].contains("fuse:20s") && lit[0u64].contains("explosion_power:16.0f") && lit[0u64].contains("projecte:nova_catalyst")
+        ev.item_hash = mc_hash("stick")
+        assert !nova_interact(ev)
+    }
+}
+
+test "power, burning arrows, unstable blocks and dispensers light explosives" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    nova_setup(s)
+    provide { marrow.SimHost(s) } {
+        for x in 1i32..4i32 { marrow.WorldWrite.set_block(0i32, x, 64i32, 0i32, 21u32) }
+        let ev = marrow.block_hook_event_empty()
+        ev.block_hash = pe_hash("nova_cataclysm")
+        ev.kind = marrow.BEV_NEIGHBOR_CHANGED
+        ev.x = 1i32
+        ev.y = 64i32
+        nova_event(ev)
+        assert sim_lit(s).len() == 0u64
+        marrow.WorldWrite.redstone_set(0i32, 1i32, 64i32, 0i32, 9u8)
+        nova_event(ev)
+        assert sim_lit(s).len() == 1u64
+        ev.kind = marrow.BEV_PROJECTILE_HIT
+        ev.x = 2i32
+        nova_event(ev)
+        assert sim_lit(s).len() == 1u64
+        ev.flags = marrow.BEV_FLAG_ON_FIRE
+        nova_event(ev)
+        assert sim_lit(s).len() == 2u64
+        let br = marrow.event_context_empty()
+        br.player_id = 1u32
+        br.block_hash = pe_hash("nova_cataclysm")
+        br.x = 3i32
+        br.y = 64i32
+        assert nova_break(br)
+        assert !nova_break(br)
+        assert sim_lit(s)[2u64].contains("explosion_power:48.0f")
+        let d = marrow.DispenseEvent { dim: 0i32, x: 0i32, y: 64i32, z: 0i32, facing: 5u8, slot: 0u8, item_hash: pe_hash("nova_catalyst"), meta_id: 0u32, count: 2u32, is_dropper: true }
+        assert !nova_dispense(d)
+        d.is_dropper = false
+        assert nova_dispense(d)
+        d.item_hash = mc_hash("tnt")
+        assert !nova_dispense(d)
+        assert sim_lit(s).len() == 4u64
+    }
+}
+
+test "an exploded nova block lights with a short fuse, a mined one does not" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    nova_setup(s)
+    let info = marrow.loot_context_info_empty()
+    info.block_hash = pe_hash("nova_catalyst")
+    info.flags = marrow.LOOT_FLAG_HAS_ORIGIN | marrow.LOOT_FLAG_HAS_ENTITY | marrow.LOOT_FLAG_HAS_BLOCK
+    info.origin_x = -3.5f64
+    info.origin_y = 64.5f64
+    info.entity_type_hash = mc_hash("player")
+    provide { marrow.SimHost(s) } {
+        assert !nova_loot(info, 1u64)
+        info.entity_type_hash = mc_hash("tnt")
+        for t in 0u64..10u64 { assert nova_loot(info, t) }
+        for n in sim_lit(s) { assert n.contains("fuse:2s") || n.contains("fuse:3s") || n.contains("fuse:4s") || n.contains("fuse:5s") || n.contains("fuse:6s") }
+        info.block_hash = mc_hash("stone")
+        assert !nova_loot(info, 1u64)
+    }
+}

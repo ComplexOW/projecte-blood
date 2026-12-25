@@ -1,0 +1,121 @@
+namespace projecte_blood
+
+/// Per-player state of tools and armor. Nothing here is saved.
+@derive(Copy)
+pub struct GearRec {
+    /// Session player ID.
+    pub player: u32
+    /// Mining efficiency currently granted.
+    pub eff: f64
+    /// Break speed currently granted.
+    pub brk: f64
+    /// Attack damage currently granted.
+    pub dmg: f64
+    /// Tick of the last attack.
+    pub attack_tick: u64
+    /// Whether the gem armor's offensive abilities are on.
+    pub armed: bool
+    /// Whether gem boots currently change speed.
+    pub fast: bool
+    /// Whether step assist is currently applied.
+    pub step: bool
+    /// Whether night vision was granted by the helmet.
+    pub night: bool
+    /// Whether the chestplate keeps freezing off.
+    pub warm: bool
+    /// Ticks until the helmet may heal again.
+    pub heal_wait: u8
+    /// Ticks until the chestplate may feed again.
+    pub feed_wait: u8
+    /// Whether the player was on the ground last tick.
+    pub grounded: bool
+    /// Vertical distance moved last tick.
+    pub fall: f64
+    /// Height at the last tick.
+    pub last_y: f64
+    /// Gravity change currently granted.
+    pub gravity: f64
+    /// Tick of the player's own gem explosion.
+    pub blast_tick: u64
+}
+
+/// A weapon hit that runs on the next tick, after vanilla finishes the current one.
+@derive(Copy)
+pub struct WeaponHit {
+    /// Attacking player.
+    pub player: u32
+    /// Entity to hurt.
+    pub target: ai.EntityId
+    /// Damage amount.
+    pub amount: f32
+    /// Whether it ignores armor.
+    pub bypass: bool
+    /// Tick it was made.
+    pub tick: u64
+}
+
+/// Tool, armor, explosive and torch state.
+pub struct GearState {
+    /// Online players.
+    pub recs: Vec<GearRec>
+    /// Hits waiting for the next tick.
+    pub hits: Vec<WeaponHit>
+    /// Hits already sent to the host, so the damage hook does not count them again.
+    pub own: Vec<WeaponHit>
+    /// Known interdiction torches as dimension and position.
+    pub torches: Vec<(i32, i32, i32, i32)>
+    /// Whether the saved torches were read.
+    pub torches_loaded: bool
+    /// Whether the torch list differs from the save.
+    pub torches_dirty: bool
+}
+
+/// New empty state.
+pub fn gear_new() -> GearState {
+    GearState {
+        recs: Vec.new<GearRec>(), hits: Vec.new<WeaponHit>(), own: Vec.new<WeaponHit>(),
+        torches: Vec.new<(i32, i32, i32, i32)>(), torches_loaded: false, torches_dirty: false,
+    }
+}
+
+/// Index of a player's record, created on first use.
+pub fn gear_index(mut g: GearState, player: u32) -> u64 {
+    for i in 0u64..g.recs.len() {
+        if g.recs[i].player == player { return i }
+    }
+    g.recs.push(GearRec {
+        player: player, eff: 0.0f64, brk: 0.0f64, dmg: 0.0f64, attack_tick: 0u64, armed: false,
+        fast: false, step: false, night: false, warm: false, heal_wait: 0u8, feed_wait: 0u8, grounded: true, fall: 0.0f64,
+        last_y: 0.0f64, gravity: 0.0f64, blast_tick: 0u64,
+    })
+    g.recs.len() - 1u64
+}
+
+/// Forget a player who left.
+pub fn gear_left(mut g: GearState, player: u32) {
+    for i in 0u64..g.recs.len() {
+        if g.recs[i].player == player {
+            let _ = try g.recs.remove(i)
+            return
+        }
+    }
+}
+
+/// Hurt an entity as a player and remember the hit.
+pub fn gear_hurt(mut g: GearState, player: u32, target: ai.EntityId, amount: f32, bypass: bool, tick: u64) needs { marrow.WorldWrite } {
+    let kind = if bypass { prim.id_hash_full("projecte:player_attack") } else { prim.id_hash_full("minecraft:player_attack") }
+    g.own.push(WeaponHit { player: player, target: target, amount: amount, bypass: bypass, tick: tick })
+    let _ = marrow.WorldWrite.apply_damage(target, kind, amount, marrow.player_entity(player))
+}
+
+/// Takes the record of a hit this mod sent. Returns whether it ignores armor.
+pub fn gear_own_hit(mut g: GearState, attacker: u64, target: u64) -> Option<bool> {
+    for i in 0u64..g.own.len() {
+        let h = g.own[i]
+        if marrow.player_entity(h.player).bits == attacker && h.target.bits == target {
+            let _ = try g.own.remove(i)
+            return .Some(h.bypass)
+        }
+    }
+    .None
+}

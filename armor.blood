@@ -1,0 +1,272 @@
+namespace projecte_blood
+
+priv const HEAD: u16 = 39u16
+priv const CHEST: u16 = 38u16
+priv const LEGS: u16 = 37u16
+priv const FEET: u16 = 36u16
+
+priv fn worn(player: u32, slot: u16) -> u64 needs { marrow.WorldRead } {
+    if held_stack(player, slot) is .Some(s) { return s.item_hash }
+    0u64
+}
+
+/// Armor family of a worn item: 1 dark matter, 2 red matter, 3 gem, 0 none.
+@budget(max_heap_allocs: 0)
+priv fn armor_kind(h: u64, slot: u16) -> u8 {
+    if slot == HEAD {
+        if h == prim.id_hash_full("projecte:dm_helmet") { return 1u8 }
+        if h == prim.id_hash_full("projecte:rm_helmet") { return 2u8 }
+        if h == prim.id_hash_full("projecte:gem_helmet") { return 3u8 }
+    } else if slot == CHEST {
+        if h == prim.id_hash_full("projecte:dm_chestplate") { return 1u8 }
+        if h == prim.id_hash_full("projecte:rm_chestplate") { return 2u8 }
+        if h == prim.id_hash_full("projecte:gem_chestplate") { return 3u8 }
+    } else if slot == LEGS {
+        if h == prim.id_hash_full("projecte:dm_leggings") { return 1u8 }
+        if h == prim.id_hash_full("projecte:rm_leggings") { return 2u8 }
+        if h == prim.id_hash_full("projecte:gem_leggings") { return 3u8 }
+    } else if slot == FEET {
+        if h == prim.id_hash_full("projecte:dm_boots") { return 1u8 }
+        if h == prim.id_hash_full("projecte:rm_boots") { return 2u8 }
+        if h == prim.id_hash_full("projecte:gem_boots") { return 3u8 }
+    }
+    0u8
+}
+
+/// Damage classes that change what armor absorbs.
+@derive(Copy, Eq)
+pub enum HurtKind { Normal, Bypass, Explosion, Fall, Drown }
+
+priv fn named(h: u64, names: [str]) -> bool {
+    for n in names { if h == mc_hash(n) { return true } }
+    false
+}
+
+/// Class of a damage hash. The host reports the damage type, or the weapon item of an attack.
+pub fn hurt_kind(h: u64) -> HurtKind {
+    if named(h, ["explosion", "player_explosion", "fireworks", "bad_respawn_point"]) { return .Explosion }
+    if named(h, ["fall", "ender_pearl", "stalagmite"]) { return .Fall }
+    if h == prim.id_hash_full("minecraft:drown") { return .Drown }
+    if h == prim.id_hash_full("projecte:player_attack") || named(h, [
+        "on_fire", "in_wall", "cramming", "fly_into_wall", "generic", "wither", "dragon_breath", "starve", "freeze", "magic",
+        "indirect_magic", "out_of_world", "generic_kill", "sonic_boom", "outside_border",
+    ]) { return .Bypass }
+    .Normal
+}
+
+/// Whether a damage hash is fire damage.
+pub fn hurt_is_fire(h: u64) -> bool {
+    named(h, ["in_fire", "campfire", "on_fire", "lava", "hot_floor", "unattributed_fireball", "fireball"])
+}
+
+/// Share of damage one piece removes and the most it absorbs.
+@budget(max_heap_allocs: 0)
+pub fn armor_piece(kind: u8, slot: u16, hurt: HurtKind) -> (f32, f32) {
+    if kind == 0u8 || kind > 3u8 { return (0.0f32, 0.0f32) }
+    let body = slot == CHEST || slot == LEGS
+    let part = if body { 0.3f32 } else { 0.2f32 }
+    let base = if kind == 1u8 { 0.8f32 } else { 0.9f32 }
+    let most = 0.0f32
+    if hurt == .Explosion {
+        most = if kind == 1u8 { 350.0f32 } else if kind == 2u8 { 500.0f32 } else { 750.0f32 }
+    } else if (hurt == .Fall && slot == FEET) || (hurt == .Drown && slot == HEAD) {
+        most = (if kind == 1u8 { 5.0f32 } else if kind == 2u8 { 10.0f32 } else { 15.0f32 }) / part
+    } else if hurt == .Normal {
+        most = if body { if kind == 1u8 { 150.0f32 } else if kind == 2u8 { 350.0f32 } else { 500.0f32 } }
+            else { if kind == 1u8 { 100.0f32 } else if kind == 2u8 { 250.0f32 } else { 400.0f32 } }
+    }
+    if most == 0.0f32 { return (0.0f32, 0.0f32) }
+    (base * part, most * part)
+}
+
+/// Damage left after the worn pieces. `kinds` lists helmet, chestplate, leggings and boots.
+@budget(max_heap_allocs: 0)
+pub fn armor_reduce(kinds: [u8; 4], hurt: HurtKind, amount: f32) -> f32 {
+    let slots: [u16; 4] = [HEAD, CHEST, LEGS, FEET]
+    let share = 0.0f32
+    let most = 0.0f32
+    for i in 0u64..4u64 {
+        let (s, m) = armor_piece(kinds[i], slots[i], hurt)
+        share += s
+        most += m
+    }
+    if share >= 0.9999f32 { return 0.0f32 }
+    let cut = amount * share
+    if cut > most { cut = most }
+    if cut >= amount { 0.0f32 } else { amount - cut }
+}
+
+/// Lowers damage to a player wearing matter armor. `own` is set when this mod sent the hit.
+pub fn armor_hurt(mut g: GearState, info: marrow.CombatEventInfo, own: Option<bool>) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(player) = marrow.entity_player_id(ai.EntityId { bits: info.target_id }) else { return }
+    if marrow.WorldRead.player_vitals(player).is_none() { return }
+    let kinds: [u8; 4] = [
+        armor_kind(worn(player, HEAD), HEAD), armor_kind(worn(player, CHEST), CHEST),
+        armor_kind(worn(player, LEGS), LEGS), armor_kind(worn(player, FEET), FEET),
+    ]
+    let hurt = hurt_kind(info.weapon_hash)
+    if own is .Some(bypass) { hurt = if bypass { .Bypass } else { .Normal } }
+    let gi = gear_index(mut g, player)
+    let blast = g.recs[gi].blast_tick
+    if (kinds[1u64] == 3u8 && hurt_is_fire(info.weapon_hash))
+        || (hurt == .Fall && info.weapon_hash == prim.id_hash_full("minecraft:fall") && kinds[3u64] == 3u8)
+        || (hurt == .Explosion && info.attacker_id == info.target_id && blast != 0u64 && marrow.Core.tick() < blast + 5u64) {
+        marrow.Core.cancel_event()
+        return
+    }
+    let left = armor_reduce(kinds, hurt, info.damage_in)
+    if left == info.damage_in { return }
+    if left <= 0.0f32 { marrow.Core.cancel_event() } else { marrow.WorldWrite.set_damage_out(left) }
+}
+
+priv fn tell_toggle(player: u32, key: str, on: bool) needs { marrow.WorldWrite } {
+    let state = if on { "enabled" } else { "disabled" }
+    let color = if on { "green" } else { "red" }
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_JSON,
+        "{\"translate\":\"gem.projecte.$key\",\"with\":[{\"translate\":\"gem.projecte.$state\",\"color\":\"$color\"}]}")
+}
+
+priv fn toggle_piece(player: u32, slot: u16, item: str, component: str, message: str) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(s) = held_stack(player, slot) else { return false }
+    if s.item_hash != pe_hash(item) { return false }
+    let on = item_byte(s.meta_id, prim.id_hash_full(component)) != 1u8
+    let .Some(id) = item_patch(s.meta_id, component, if on { 1u8 } else { 0u8 }) else { return false }
+    s.meta_id = id
+    if !marrow.WorldWrite.set_player_slot(player, slot, st_to_handle(s)) { return false }
+    tell_toggle(player, message, on)
+    true
+}
+
+/// Handles every gear key press. Hands go first, then the worn gem armor.
+pub fn matter_key(mut g: GearState, player: u32, key: u16) -> bool needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    let (ok, _) = player_can_act(player)
+    if !ok { return false }
+    if key == KEY_HELMET { return toggle_piece(player, HEAD, "gem_helmet", "projecte:night_vision", "night_vision") }
+    if key == KEY_BOOTS { return toggle_piece(player, FEET, "gem_boots", "projecte:step_assist", "step_assist") }
+    if key < KEY_CHARGE || key > KEY_MODE { return false }
+    if tool_key(mut g, player, false, key) { return true }
+    let .Some(slot) = hand_slot(player, false) else { return false }
+    let free = held_stack(player, slot).is_none() || marrow.cfg_bool("misc.unsafeKeyBinds", false)
+    if free && gem_key(mut g, player, key) { return true }
+    tool_key(mut g, player, true, key)
+}
+
+priv fn gem_key(mut g: GearState, player: u32, key: u16) -> bool needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+    let gi = gear_index(mut g, player)
+    let head = armor_kind(worn(player, HEAD), HEAD) == 3u8
+    let chest = armor_kind(worn(player, CHEST), CHEST) == 3u8
+    if key == KEY_CHARGE {
+        if !head && !chest && armor_kind(worn(player, LEGS), LEGS) != 3u8 && armor_kind(worn(player, FEET), FEET) != 3u8 { return false }
+        g.recs[gi].armed = !g.recs[gi].armed
+        tell_key(player, if g.recs[gi].armed { "gem.projecte.activate" } else { "gem.projecte.deactivate" })
+        return true
+    }
+    if !g.recs[gi].armed || !marrow.cfg_bool("difficulty.offensiveAbilities", false) { return false }
+    let dim = marrow.WorldRead.player_dim(player)
+    if key == KEY_EXTRA && chest {
+        g.recs[gi].blast_tick = marrow.Core.tick()
+        return nova_blast(player, dim, marrow.WorldRead.player_pos(player), 9.0f32)
+    }
+    if key == KEY_FIRE && head {
+        let .Some(hit) = player_target(player, 120.0f32) else { return false }
+        return !ai.EntityId.is_null(marrow.WorldWrite.spawn_entity_nbt(dim, block_center(hit.x, hit.y, hit.z), prim.id_hash_full("minecraft:lightning_bolt"), ""))
+    }
+    false
+}
+
+/// Runs worn gem armor for every player.
+pub fn armor_tick(mut g: GearState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n = marrow.WorldRead.player_list(mut ids).to_u64()
+    for i in 0u64..(if n > 256u64 { 256u64 } else { n }) {
+        if ids[i] != 0u32 { gem_player(mut g, ids[i]) }
+    }
+}
+
+priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
+    let gi = gear_index(mut g, player)
+    let r = g.recs[gi]
+    let live = v.health > 0.0f32 && v.game_mode != marrow.GAME_MODE_SPECTATOR
+    let helm = live && armor_kind(worn(player, HEAD), HEAD) == 3u8
+    let chest = live && armor_kind(worn(player, CHEST), CHEST) == 3u8
+    let legs = live && armor_kind(worn(player, LEGS), LEGS) == 3u8
+    let boots = live && armor_kind(worn(player, FEET), FEET) == 3u8
+    let me = marrow.player_entity(player)
+    let again = marrow.Core.tick() % 20u64 == 0u64
+    if r.heal_wait > 0u8 { r.heal_wait -= 1u8 }
+    if r.feed_wait > 0u8 { r.feed_wait -= 1u8 }
+    if helm && r.heal_wait == 0u8 && v.health < v.max_health {
+        if marrow.WorldWrite.player_heal(player, 2.0f32) { r.heal_wait = 20u8 }
+    }
+    let night = false
+    if helm {
+        if held_stack(player, HEAD) is .Some(s) { night = item_byte(s.meta_id, prim.id_hash_full("projecte:night_vision")) == 1u8 }
+    }
+    if night { if !r.night || again { let _ = marrow.WorldWrite.player_effect(player.to_u64(), prim.id_hash_full("minecraft:night_vision"), 220i32, 0u8, true, false) } }
+    else if r.night { let _ = marrow.WorldWrite.player_effect(player.to_u64(), prim.id_hash_full("minecraft:night_vision"), 0i32, 0u8, true, false) }
+    r.night = night
+    if chest {
+        let _ = marrow.WorldWrite.player_clear_fire(player)
+        if r.feed_wait == 0u8 && v.food < 20u32 {
+            if marrow.player_add_food(player, 2i32, 10.0f32) { r.feed_wait = 20u8 }
+        }
+    }
+    if chest != r.warm || (chest && again) {
+        let bit = marrow.TRAIT_NO_FREEZE
+        let _ = marrow.WorldWrite.entity_set_traits(me, if chest { bit } else { 0u32 }, if chest { 0u32 } else { bit }, 0i16, 0i16)
+        r.warm = chest
+    }
+    if boots { let _ = marrow.WorldWrite.player_set_move(player, marrow.MOVE_NO_FALL_DAMAGE, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32) }
+    let step = false
+    if boots {
+        if held_stack(player, FEET) is .Some(s) { step = item_byte(s.meta_id, prim.id_hash_full("projecte:step_assist")) == 1u8 }
+    }
+    if boots != r.fast || (boots && again) {
+        if boots { let _ = marrow.WorldWrite.entity_attr_modifier_set(me, prim.id_hash_full("minecraft:movement_speed"), "projecte:armor", 1.0f64, marrow.ATTR_OP_ADD_MULTIPLIED_TOTAL, false) }
+        else { let _ = marrow.WorldWrite.entity_attr_modifier_remove(me, prim.id_hash_full("minecraft:movement_speed"), "projecte:armor") }
+        r.fast = boots
+    }
+    set_modifier(me, prim.id_hash_full("minecraft:step_height"), "projecte:gem_step_assist", if step { 0.4f64 } else { 0.0f64 }, if r.step { 0.4f64 } else { 0.0f64 }, again)
+    r.step = step
+    let p = marrow.WorldRead.player_pos(player)
+    let moved = p.y - r.last_y
+    r.last_y = p.y
+    let ground = (v.flags & marrow.PLAYER_FLAG_ON_GROUND) != 0u32
+    let sneak = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
+    let jump = (v.flags & marrow.PLAYER_FLAG_JUMPING) != 0u32
+    let gravity = 0.0f64
+    if (v.flags & marrow.PLAYER_FLAG_FLYING) == 0u32 {
+        if boots && jump { gravity = -0.1f64 }
+        else if boots && !ground && moved < 0.0f64 { gravity = -0.06f64 }
+        if legs && sneak && !ground && !jump { gravity += 0.32f64 }
+    }
+    set_modifier(me, prim.id_hash_full("minecraft:gravity"), "projecte:gem_gravity", gravity, r.gravity, again)
+    r.gravity = gravity
+    r.grounded = ground
+    r.fall = moved
+    g.recs[gi] = r
+    if legs && sneak { gem_slam(mut g, player, p, moved) }
+}
+
+/// Pushes entities away from a sneaking player and hurts those under a fast fall.
+priv fn gem_slam(mut g: GearState, player: u32, p: marrow.Vec3d, moved: f64) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let dim = marrow.WorldRead.player_dim(player)
+    let me = marrow.player_entity(player)
+    let uuid = marrow.WorldRead.player_uuid(player) ?? (0u64, 0u64)
+    for id in entities_near(dim, marrow.Vec3d { x: p.x - 3.8f64, y: p.y - 3.5f64, z: p.z - 3.8f64 }, marrow.Vec3d { x: p.x + 3.8f64, y: p.y + 5.3f64, z: p.z + 3.8f64 }) {
+        if id.bits == me.bits { continue }
+        let .Some(e) = marrow.WorldRead.entity_get(id) else { continue }
+        if !can_repel(e) { continue }
+        if marrow.WorldRead.entity_details(id) is .Some(d) {
+            if (d.flags & marrow.ED_FLAG_MOB) == 0u32 && (d.flags & marrow.ED_FLAG_HAS_OWNER) != 0u32 && (d.owner_uuid_hi, d.owner_uuid_lo) == uuid { continue }
+        }
+        repel_from(id, e, p)
+    }
+    if moved >= -0.08f64 || moved < -20.0f64 { return }
+    let tick = marrow.Core.tick()
+    for id in entities_near(dim, marrow.Vec3d { x: p.x - 2.3f64, y: p.y + moved - 2.0f64, z: p.z - 2.3f64 }, marrow.Vec3d { x: p.x + 2.3f64, y: p.y + moved + 3.8f64, z: p.z + 2.3f64 }) {
+        let .Some(e) = marrow.WorldRead.entity_get(id) else { continue }
+        if id.bits != me.bits && entity_can_hurt(e) { gear_hurt(mut g, player, id, (0.0f64 - moved * 6.0f64).to_f32(), false, tick) }
+    }
+}

@@ -1,0 +1,182 @@
+namespace projecte_blood
+
+/// Largest number of blocks in one vein.
+pub const MAX_VEIN: u32 = 250u32
+
+/// An inclusive block box.
+@derive(Copy, Eq)
+pub struct DigBox {
+    /// Lowest corner.
+    pub x0: i32
+    /// Lowest corner.
+    pub y0: i32
+    /// Lowest corner.
+    pub z0: i32
+    /// Highest corner.
+    pub x1: i32
+    /// Highest corner.
+    pub y1: i32
+    /// Highest corner.
+    pub z1: i32
+}
+
+/// A square of `breadth` around a block along the clicked face, then `depth` blocks into it.
+@budget(max_heap_allocs: 0)
+pub fn broad_box(x: i32, y: i32, z: i32, face: u8, breadth: i32, depth: i32) -> DigBox {
+    let (dx, dy, dz) = face_step(face)
+    let bx = if dx == 0i32 { breadth } else { 0i32 }
+    let by = if dy == 0i32 { breadth } else { 0i32 }
+    let bz = if dz == 0i32 { breadth } else { 0i32 }
+    DigBox {
+        x0: x - bx - (if dx > 0i32 { depth } else { 0i32 }), x1: x + bx + (if dx < 0i32 { depth } else { 0i32 }),
+        y0: y - by - (if dy > 0i32 { depth } else { 0i32 }), y1: y + by + (if dy < 0i32 { depth } else { 0i32 }),
+        z0: z - bz - (if dz > 0i32 { depth } else { 0i32 }), z1: z + bz + (if dz < 0i32 { depth } else { 0i32 }),
+    }
+}
+
+/// Every block that is not air in a box.
+pub fn box_blocks(dim: i32, b: DigBox) -> Vec<(i32, i32, i32, u32)> needs { marrow.WorldRead } {
+    let out = Vec.new<(i32, i32, i32, u32)>()
+    if b.x1 < b.x0 || b.y1 < b.y0 || b.z1 < b.z0 { return out }
+    let sx = (b.x1 - b.x0 + 1i32).to_u32()
+    let sz = (b.z1 - b.z0 + 1i32).to_u32()
+    let buf: Vec<u32> = Vec.filled<u32>((sx * sz).to_u64(), 0u32)
+    for y in b.y0..(b.y1 + 1i32) {
+        if marrow.WorldRead.get_blocks(dim, b.x0, y, b.z0, sx, 1u32, sz, mut buf.view_of_mut()) != sx * sz { continue }
+        for i in 0u32..(sx * sz) {
+            let s = buf[i.to_u64()]
+            if s != 0u32 && s != marrow.BLOCK_UNLOADED {
+                out.push((b.x0 + (i % sx).to_i32(), y, b.z0 + (i / sx).to_i32(), s))
+            }
+        }
+    }
+    out
+}
+
+/// Hardness and fact flags of a state. Unknown states count as unbreakable.
+pub fn state_facts(state: u32) -> (f32, u32) needs { marrow.WorldRead } {
+    let f: [marrow.BlockFacts; 1] = [marrow.BlockFacts { flags: 0u32, hardness: -1.0f32, first_box: 0u32, box_count: 0u32 }; 1]
+    if state == 0u32 || marrow.WorldRead.block_facts([state], mut f) != 1u32 { return (-1.0f32, 0u32) }
+    if (f[0u64].flags & marrow.BLOCK_KNOWN) == 0u32 { return (-1.0f32, 0u32) }
+    (f[0u64].hardness, f[0u64].flags)
+}
+
+/// Whether the tool in a slot is the right one for a breakable state.
+pub fn can_dig(player: u32, slot: u16, state: u32) -> bool needs { marrow.WorldRead } {
+    let (hardness, _) = state_facts(state)
+    hardness >= 0.0f32 && (marrow.WorldRead.block_tool_check(player, slot.to_u32(), state) & marrow.TOOL_CHECK_ITEM_CORRECT) != 0u32
+}
+
+/// Remove one block and drop its loot once. The block stays when its loot cannot be queued.
+pub fn dig_block(player: u32, slot: u16, dim: i32, x: i32, y: i32, z: i32, state: u32, to_player: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !marrow.WorldRead.player_may_interact(player, dim, x, y, z) || marrow.WorldRead.get_block(dim, x, y, z) != state { return false }
+    let flags = marrow.DROP_LOOT_INCLUDE_BE | (if to_player { marrow.DROP_LOOT_TO_PLAYER_INV } else { 0u32 })
+    let (_, facts) = state_facts(state)
+    if (facts & marrow.BLOCK_ENTITY) != 0u32 {
+        // Loot can read the block entity, so both steps wait in the same queue.
+        if !marrow.WorldWrite.drop_block_loot(dim, x, y, z, 0u32, player, slot, 0u64, 0u32, flags) { return false }
+        marrow.WorldWrite.set_block(dim, x, y, z, 0u32)
+        return true
+    }
+    if !marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) { return false }
+    if marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, player, slot, 0u64, 0u32, flags) { return true }
+    let _ = marrow.WorldWrite.set_block_flags(dim, x, y, z, state, 3u32)
+    false
+}
+
+/// Dig every block of a box that the tool can harvest. Returns the number removed.
+pub fn dig_box(player: u32, slot: u16, dim: i32, b: DigBox) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let ok = Map.new<u32, bool>()
+    let n = 0u32
+    for (x, y, z, s) in box_blocks(dim, b) {
+        let good = match ok.lookup(s) {
+            .Some(v) => v,
+            .None => {
+                let v = can_dig(player, slot, s)
+                ok.insert(s, v)
+                v
+            },
+        }
+        if good && dig_block(player, slot, dim, x, y, z, s, false) { n += 1u32 }
+    }
+    n
+}
+
+/// Remove every block of a tag around the player. Needs a charge. Drops go to the player.
+pub fn clear_tag(player: u32, slot: u16, dim: i32, charge: u8, tag: str) -> u32 needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    if charge == 0u8 { return 0u32 }
+    let p = marrow.WorldRead.player_pos(player)
+    let r = (5u8 * charge).to_f64()
+    let b = DigBox {
+        x0: std.f64.floor(p.x - 0.3f64 - r).to_i32(), y0: std.f64.floor(p.y - r * 2.0f64).to_i32(), z0: std.f64.floor(p.z - 0.3f64 - r).to_i32(),
+        x1: std.f64.floor(p.x + 0.3f64 + r).to_i32(), y1: std.f64.floor(p.y + 1.8f64 + r * 2.0f64).to_i32(), z1: std.f64.floor(p.z + 0.3f64 + r).to_i32(),
+    }
+    let ok = Map.new<u32, bool>()
+    let n = 0u32
+    let seed = marrow.Core.tick()
+    for (x, y, z, s) in box_blocks(dim, b) {
+        let good = match ok.lookup(s) {
+            .Some(v) => v,
+            .None => {
+                let v = in_tag(tag, state_block(s))
+                ok.insert(s, v)
+                v
+            },
+        }
+        if !good || !dig_block(player, slot, dim, x, y, z, s, true) { continue }
+        n += 1u32
+        if (seed + n.to_u64()) % 5u64 == 0u64 {
+            let _ = marrow.WorldWrite.spawn_particle(dim, prim.id_hash_full("minecraft:large_smoke"), marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() },
+                marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.0f32, 2u32, 0u64, 0u32)
+        }
+    }
+    n
+}
+
+/// Mine connected blocks, starting from every match in a box. `block` 0 matches every ore. Stops at `MAX_VEIN`.
+pub fn vein_mine(player: u32, slot: u16, dim: i32, b: DigBox, block: u64) -> u32 needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let seen = Set.new<(i32, i32, i32)>()
+    let queue = Vec.new<(i32, i32, i32, u32)>()
+    for (x, y, z, s) in box_blocks(dim, b) {
+        if vein_match(player, slot, s, block) && seen.insert((x, y, z)) { queue.push((x, y, z, s)) }
+    }
+    let n = 0u32
+    let at = 0u64
+    while at < queue.len() && n < MAX_VEIN {
+        let (x, y, z, s) = queue[at]
+        at += 1u64
+        if !dig_block(player, slot, dim, x, y, z, s, false) { continue }
+        n += 1u32
+        let near = DigBox { x0: x - 1i32, y0: y - 1i32, z0: z - 1i32, x1: x + 1i32, y1: y + 1i32, z1: z + 1i32 }
+        for (nx, ny, nz, ns) in box_blocks(dim, near) {
+            if vein_match(player, slot, ns, block) && seen.insert((nx, ny, nz)) { queue.push((nx, ny, nz, ns)) }
+        }
+    }
+    n
+}
+
+priv fn vein_match(player: u32, slot: u16, state: u32, block: u64) -> bool needs { marrow.Data, marrow.WorldRead } {
+    let h = state_block(state)
+    if block == 0u64 { return in_tag("c:ores", h) && can_dig(player, slot, state) }
+    let (hardness, _) = state_facts(state)
+    h == block && hardness >= 0.0f32
+}
+
+/// Blocks a pickaxe mode adds to a broken one. Mode 1 is tall, 2 is wide and 3 is long.
+@budget(max_heap_allocs: 0)
+pub fn mode_box(x: i32, y: i32, z: i32, face: u8, mode: u8, faces_x: bool) -> DigBox {
+    let b = DigBox { x0: x, y0: y, z0: z, x1: x, y1: y, z1: z }
+    if mode == 1u8 {
+        b.y0 = y - 1i32
+        b.y1 = y + 1i32
+    } else if mode == 2u8 {
+        if face == 4u8 || face == 5u8 || (face < 2u8 && faces_x) {
+            b.z0 = z - 1i32
+            b.z1 = z + 1i32
+        } else {
+            b.x0 = x - 1i32
+            b.x1 = x + 1i32
+        }
+    } else if mode == 3u8 { return broad_box(x, y, z, face, 0i32, 2i32) }
+    b
+}

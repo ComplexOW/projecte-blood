@@ -1,0 +1,71 @@
+namespace projecte_blood
+
+test "a torch pushes hostile mobs and flying arrows only, and is forgotten when removed" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    sim_named_block(s, 30u32, "projecte:interdiction_torch", "projecte:interdiction_torch", 0.0f32, 0u32)
+    let at = marrow.Vec3d { x: 4.5f64, y: 64.5f64, z: 0.5f64 }
+    let zombie = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, at, 0.3f32, 1.8f32, 20.0f32)
+    let cow = marrow.sim_add_entity(s, "minecraft:cow", 0i32, at, 0.3f32, 1.8f32, 10.0f32)
+    let arrow = marrow.sim_add_entity(s, "minecraft:arrow", 0i32, at, 0.25f32, 0.5f32, 0.0f32)
+    let stuck = marrow.sim_add_entity(s, "minecraft:arrow", 0i32, at, 0.25f32, 0.5f32, 0.0f32)
+    let far = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, marrow.Vec3d { x: 20.0f64, y: 64.0f64, z: 0.5f64 }, 0.3f32, 1.8f32, 20.0f32)
+    let mob = marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB
+    marrow.sim_set_entity_flags(s, zombie, mob | marrow.ENTITY_FLAG_HOSTILE)
+    marrow.sim_set_entity_flags(s, far, mob | marrow.ENTITY_FLAG_HOSTILE)
+    marrow.sim_set_entity_flags(s, cow, mob)
+    marrow.sim_set_entity_flags(s, arrow, 0u32)
+    marrow.sim_set_entity_flags(s, stuck, marrow.ENTITY_FLAG_ON_GROUND)
+    let g = gear_new()
+    provide { marrow.SimHost(s) } {
+        sim_load()
+        marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 0i32, 30u32)
+        torch_add(mut g, 0i32, 0i32, 64i32, 0i32)
+        torch_add(mut g, 0i32, 0i32, 64i32, 0i32)
+        assert g.torches.len() == 1u64
+        torch_tick(mut g)
+        let (vx, _, _) = marrow.sim_entity_velocity(s, zombie) ?? (0.0f32, 0.0f32, 0.0f32)
+        assert vx > 0.6f32 && vx < 0.7f32
+        let (ax, _, _) = marrow.sim_entity_velocity(s, arrow) ?? (0.0f32, 0.0f32, 0.0f32)
+        assert ax > 0.6f32
+        for e in [cow, stuck, far] { assert (marrow.sim_entity_velocity(s, e) ?? (0.0f32, 0.0f32, 0.0f32)) == (0.0f32, 0.0f32, 0.0f32) }
+        g.torches_dirty = true
+        torch_save(mut g)
+        let g2 = gear_new()
+        torch_tick(mut g2)
+        assert g2.torches.len() == 1u64
+        sim_config(s, "effects.interdictionMode", "false")
+        torch_tick(mut g2)
+        let (cx, _, _) = marrow.sim_entity_velocity(s, cow) ?? (0.0f32, 0.0f32, 0.0f32)
+        assert cx > 0.6f32
+        marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 0i32, 0u32)
+        torch_tick(mut g2)
+        assert g2.torches.is_empty()
+    }
+}
+
+test "a torch goes on a sturdy side and costs one item" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    tool_player(s)
+    sim_named_block(s, 31u32, "projecte:wall_interdiction_torch", "projecte:wall_interdiction_torch[facing=west]", 0.0f32, 0u32)
+    sim_named_block(s, 32u32, "minecraft:stone", "minecraft:stone", 1.5f32, marrow.BLOCK_STURDY_WEST)
+    sim_named_block(s, 33u32, "minecraft:crafting_table", "minecraft:crafting_table", 1.5f32, marrow.BLOCK_STURDY_WEST)
+    let g = gear_new()
+    provide { marrow.SimHost(s) } {
+        sim_load()
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 33u32)
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash("interdiction_torch"), 2i32)))
+        let ev = tool_event("interdiction_torch", 3i32, 64i32, 0i32, 4u8)
+        assert !torch_wall_use(mut g, ev)
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 32u32)
+        ev.face = 5u8
+        assert !torch_wall_use(mut g, ev)
+        ev.face = 4u8
+        assert torch_wall_use(mut g, ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 0i32) == 31u32
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 1i64 && g.torches.len() == 1u64
+        assert !torch_wall_use(mut g, ev)
+    }
+}

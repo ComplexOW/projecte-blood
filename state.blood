@@ -24,6 +24,8 @@ pub struct ServerState {
     pub next_sid: u32
     /// Packets seen this second, by player.
     pub rates: Vec<(u32, u64, u32)>
+    /// Tools, armor and torches.
+    pub gear: GearState
     /// Receive buffer.
     pub buf: Vec<u8>
     /// Random number state of rings, shots and pedestals.
@@ -52,6 +54,7 @@ pub fn server_anchor_new() -> ServerAnchor {
         sessions: Vec.new<Session>()
         next_sid: 1u32
         rates: Vec.new<(u32, u64, u32)>()
+        gear: gear_new()
         buf: Vec.filled<u8>(MAX_C2S, 0u8)
         rng: 0u64
         shots: Vec.new<Shot>()

@@ -15,6 +15,9 @@ pub fn item_keys() needs { marrow.Input, marrow.Net } {
     if marrow.Input.keybind_just_pressed(prim.id_hash_full("projecte:extra_function")) { send_c2s(.Key { id: KEY_EXTRA }) }
     if marrow.Input.keybind_just_pressed(prim.id_hash_full("projecte:fire_projectile")) { send_c2s(.Key { id: KEY_FIRE }) }
     if marrow.Input.keybind_just_pressed(prim.id_hash_full("projecte:mode")) { send_c2s(.Key { id: KEY_MODE }) }
+    let shift = marrow.Input.key_down(340u32) || marrow.Input.key_down(344u32)
+    if marrow.Input.keybind_just_pressed(prim.id_hash_full("projecte:helmet_toggle")) { send_c2s(.Key { id: KEY_HELMET }) }
+    else if !shift && marrow.Input.keybind_just_pressed(prim.id_hash_full("projecte:boots_toggle")) { send_c2s(.Key { id: KEY_BOOTS }) }
 }
 
 priv fn item_byte(meta: u32, key: u64) -> u8 needs { marrow.WorldRead } {
@@ -90,4 +93,36 @@ pub fn consume_player_fuel(t: EmcTable, player: u32, cost: u64) -> Option<u64> n
         }
     }
     .Some(paid)
+}
+
+/// Toggle the gem helmet's night vision.
+pub const KEY_HELMET: u16 = 5u16
+/// Toggle the gem boots' step assist.
+pub const KEY_BOOTS: u16 = 6u16
+
+/// Item in one player slot, or `.None` when the slot is empty.
+pub fn held_stack(player: u32, slot: u16) -> Option<storage.SlotStack> needs { marrow.WorldRead } {
+    let h = marrow.WorldRead.player_slot_get(player, slot)
+    if h.amount <= 0i64 { return .None }
+    .Some(st_from_handle(h))
+}
+
+/// Slot of a hand: the selected hotbar slot, or 40 for the offhand.
+pub fn hand_slot(player: u32, offhand: bool) -> Option<u16> needs { marrow.WorldRead } {
+    if offhand { return .Some(40u16) }
+    let slot = marrow.WorldRead.player_selected_slot(player.to_u64())
+    if slot > 8u32 { return .None }
+    .Some(slot.to_u16())
+}
+
+/// Block ID hash of a state, or 0.
+pub fn state_block(state: u32) -> u64 needs { marrow.WorldRead } {
+    if state == 0u32 || state == marrow.BLOCK_UNLOADED { return 0u64 }
+    let .Some(m) = marrow.WorldRead.block_meta(state) else { return 0u64 }
+    m.block_hash
+}
+
+/// Send a translated message to one player.
+pub fn tell_key(player: u32, key: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_TRANSLATABLE, key)
 }
