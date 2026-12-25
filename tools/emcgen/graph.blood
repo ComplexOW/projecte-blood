@@ -1,6 +1,6 @@
 namespace emcgen
 
-// A zero denominator means unknown. Keep the full ratio through each conversion.
+// A zero denominator means unknown. Preserve sub-unit fractions until a recipe reaches one EMC.
 priv struct Cost {
     priv n: i64
     priv d: i64
@@ -23,6 +23,7 @@ priv struct Graph {
     priv seeds: Vec<Cost>
     priv values: Vec<Cost>
     priv edges: Vec<Edge>
+    priv priority: Vec<u64>
     priv blocked: Vec<bool>
 }
 
@@ -33,6 +34,7 @@ priv fn graph() -> Graph {
         seeds: Vec.new<Cost>()
         values: Vec.new<Cost>()
         edges: Vec.new<Edge>()
+        priority: Vec.new<u64>()
         blocked: Vec.new<bool>()
     }
 }
@@ -45,6 +47,7 @@ priv fn item(mut g: Graph, name: str) -> u64 {
     g.names.push(name.clone())
     g.seeds.push(Cost { n: 0i64, d: 0i64 })
     g.values.push(Cost { n: 0i64, d: 0i64 })
+    g.priority.push(0u64)
     g.blocked.push(name.ends_with("_ore") || name.starts_with("minecraft:raw_") || name == "minecraft:ancient_debris")
     id
 }
@@ -88,7 +91,22 @@ priv fn cost(e: Edge, values: [Cost]) -> Cost {
         sum = ratio(sum.n * v.d + v.n * t.amount * sum.d, sum.d * v.d)
         i += 1u64
     }
-    ratio(sum.n, sum.d * e.count)
+    let result = ratio(sum.n, sum.d * e.count)
+    if result.n >= result.d { return Cost { n: result.n / result.d, d: 1i64 } }
+    result
+}
+
+// The current cheapest derivations form a DAG. A cheaper derivation that
+// depends on its own output is a multiplying loop, even across tag nodes.
+priv fn cyclic(g: Graph, source: [u64], edge_id: u64, dst: u64) -> bool {
+    let i = 0u64
+    while i < g.edges[edge_id].inputs.len() {
+        let id = g.edges[edge_id].inputs[i].id
+        if id == dst { return true }
+        if source[id] > 0u64 && cyclic(g, source, source[id] - 1u64, dst) { return true }
+        i += 1u64
+    }
+    false
 }
 
 priv fn solve(mut g: Graph) {
@@ -99,21 +117,22 @@ priv fn solve(mut g: Graph) {
             g.values[i] = if g.blocked[i] { Cost { n: 0i64, d: 0i64 } } else { g.seeds[i] }
             i += 1u64
         }
-        let pass = 0u64
+        let source = Vec.filled<u64>(g.names.len(), 0u64)
         let restart = false
         while !restart {
             let changed = false
             i = 0u64
             while i < g.edges.len() {
                 let dst = g.edges[i].output
-                if !g.blocked[dst] && g.seeds[dst].d == 0i64 {
+                if !g.blocked[dst] && g.seeds[dst].d == 0i64 && (g.priority[dst] == 0u64 || g.priority[dst] == i + 1u64) {
                     let v = cost(g.edges[i], g.values.view_of())
                     if cheaper(v, g.values[dst]) {
-                        if pass >= 32u64 || v.n <= 0i64 {
+                        if v.n <= 0i64 || (source[dst] > 0u64 && cyclic(g, source.view_of(), i, dst)) {
                             g.blocked[dst] = true
                             restart = true
                             break
                         }
+                        source[dst] = i + 1u64
                         g.values[dst] = v
                         changed = true
                     }
@@ -121,8 +140,6 @@ priv fn solve(mut g: Graph) {
                 i += 1u64
             }
             if !changed && !restart { return }
-            pass += 1u64
         }
     }
 }
-

@@ -163,13 +163,17 @@ Stone, both amulets, Zero and Arcana have same-item crafting remainders. Preserv
 |Covalence repair and philosopher's stone smelting|blocked:custom crafting matchers and results|
 |Six full_star alternatives for gem armor and tome|blocked:require a full charge component predicate|
 |Tome and alternate recipe included by request, upstream craftableTome defaults to false|todo|
-|Phantom conversions from pe_custom_conversions defaults and metals|todo|
+|Phantom conversions from pe_custom_conversions defaults and metals|base table generated|
 |World transmutations for colors, defaults, oxidization and wood|todo|
 |31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
 |21 loot tables, player_attack damage type and four vanilla damage tags|done|
 |167 of 173 advancements, six conditional recipe unlocks excluded with full_star|done|
 |Recipe viewer visibility, transfer and ghost slots|todo|
 |No upstream worldgen, dimensions, professions, trades, fluids, registered effects or enchantments|done|
+
+### EMC rounding
+
+ProjectE keeps fractions below one EMC and truncates larger results at each conversion. Nine iron nuggets at 28 EMC cost 252 EMC. Crafting them into a fixed 256 EMC ingot gains 4 EMC. Nine gold nuggets at 227 EMC gain 5 EMC the same way. The base table preserves these upstream values. See [EMC generation](tools/emcgen/README.md) for the unvalued items.
 
 ## Screens and live behavior
 

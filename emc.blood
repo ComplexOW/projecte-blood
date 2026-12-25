@@ -45,6 +45,28 @@ priv fn live_cost(values: Map<u64, i64>, tags: craft.TagStore, ing: craft.MrcpIn
     unit * ing.count
 }
 
+// The SDK expands repeated shaped cells and groups each cell's alternatives
+// under one slot. Count the cheapest alternative once per expanded cell.
+priv fn compact_cost(idx: craft.RecipeIndex, ri: u32, values: Map<u64, i64>, tags: craft.TagStore) -> i64 {
+    let r = idx.recipes[ri.to_u64()]
+    let i = r.in_off.to_u64()
+    let end = i + r.in_len.to_u64()
+    let total = 0i64
+    while i < end {
+        let slot = idx.ingredients[i].slot
+        let best = -1i64
+        while i < end && idx.ingredients[i].slot == slot {
+            let ing = craft.MrcpIngredient.from_ingredient(idx.ingredients[i], 0u8, 0u64)
+            let cost = live_cost(values, tags, ing)
+            if cost >= 0i64 && (best < 0i64 || cost < best) { best = cost }
+            i += 1u64
+        }
+        if best < 0i64 || total > 9223372036854775807i64 - best { return -1i64 }
+        total += best
+    }
+    total
+}
+
 priv fn recipe_cost(view: craft.MrcpView, raw: [u8], r: craft.MrcpRecipe, values: Map<u64, i64>, tags: craft.TagStore) -> i64 {
     let total = 0i64
     let i = r.in_off
@@ -124,6 +146,10 @@ priv fn quarantine_inputs(t: EmcTable, view: craft.MrcpView, raw: [u8], r: craft
 
 priv fn live_recipes(mut t: EmcTable, raw: [u8]) needs { marrow.Data } {
     let .Ok(view) = craft.MrcpView.open_any(raw) else { return }
+    let idx = craft.RecipeIndex.new()
+    if view.is_compact() {
+        let .Ok(_) = view.load_into(raw, mut idx) else { return }
+    }
     let keys = emc_items(t)
     let values = Map.new<u64, i64>()
     let k = 0u64
@@ -155,7 +181,7 @@ priv fn live_recipes(mut t: EmcTable, raw: [u8]) needs { marrow.Data } {
             if r.out_len != 1u16 || r.in_len == 0u16 { continue }
             let .Some(out) = view.output_at(raw, r.out_off) else { return }
             if out.chance_bps != 10000u16 || out.count <= 0i64 { continue }
-            let cost = recipe_cost(view, raw, r, values, tags)
+            let cost = if view.is_compact() { compact_cost(idx, i - 1u32, values, tags) } else { recipe_cost(view, raw, r, values, tags) }
             if cost < 0i64 { continue }
             let next = cost / out.count
             let old = values.get(out.key) ?? -1i64

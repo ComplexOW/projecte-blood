@@ -72,6 +72,25 @@ priv fn generate(mc: str, pe: str, path: str) needs { std.sys.Fs, std.sys.Stdio 
     directory(mut g, "$mc/recipe", "")?
     directory(mut g, "$pe/recipe", "")?
     directory(mut g, "$pe/recipe/conversions", "")?
+    // 26.4.1 folded tall flowers into the broader flowers tag.
+    let tall = item(mut g, "#minecraft:tall_flowers")
+    let flowers = ["sunflower", "lilac", "peony", "rose_bush", "pitcher_plant"]
+    let i = 0u64
+    while i < flowers.len() {
+        let name = flowers[i].clone()
+        let id = item(mut g, "minecraft:$name")
+        link(mut g, id, tall)
+        i += 1u64
+    }
+    let families = [("egg", "blue_egg"), ("egg", "brown_egg"), ("moss_block", "pale_moss_block"), ("short_grass", "short_dry_grass"), ("tall_grass", "tall_dry_grass"), ("pink_petals", "wildflowers")]
+    i = 0u64
+    while i < families.len() {
+        let (base, variant) = families[i]
+        let from_id = item(mut g, "minecraft:$base")
+        let to_id = item(mut g, "minecraft:$variant")
+        link(mut g, from_id, to_id)
+        i += 1u64
+    }
     copper(mut g)
     propagate(mut g)
     solve(mut g)
@@ -94,6 +113,3 @@ pub fn main() -> u8 {
         }
     }
 }
-
-
-

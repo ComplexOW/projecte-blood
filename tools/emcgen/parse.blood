@@ -61,7 +61,11 @@ priv fn label(c: std.json.Cursor) -> str fails { std.json.Bad } {
     }
     if c.opt_field("tag")? is .Some(t) { return common(t.as_str()?) }
     if c.opt_field("item")? is .Some(i) { return i.as_str()? }
-    c.field("id")?.as_str()?
+    let id = c.field("id")?.as_str()?
+    if id == "minecraft:potion" && c.opt_field("data")? is .Some(data) {
+        if data.field("minecraft:potion_contents")?.field("potion")?.as_str()? == "minecraft:water" { return "minecraft:glass_bottle" }
+    }
+    id
 }
 
 priv fn ingredient(mut g: Graph, c: std.json.Cursor) -> u64 fails { std.json.Bad } {
@@ -114,6 +118,10 @@ priv fn recipe(mut g: Graph, c: std.json.Cursor) fails { std.json.Bad } {
             let .Some(v) = it.next_elem()? else { break }
             add_input(mut g, mut inputs, v, 1i64)?
         }
+    } else if kind == "minecraft:crafting_transmute" {
+        if c.opt_field("material_count")? is .Some(_) { return }
+        add_input(mut g, mut inputs, c.field("input")?, 1i64)?
+        add_input(mut g, mut inputs, c.field("material")?, 1i64)?
     } else if kind == "minecraft:smithing_transform" {
         add_input(mut g, mut inputs, c.field("template")?, 1i64)?
         add_input(mut g, mut inputs, c.field("base")?, 1i64)?
@@ -124,7 +132,7 @@ priv fn recipe(mut g: Graph, c: std.json.Cursor) fails { std.json.Bad } {
     edge(mut g, move inputs, dst, number(result, "count"))
 }
 
-priv fn conversions(mut g: Graph, cur: std.json.Cursor) fails { std.json.Bad } {
+priv fn conversions(mut g: Graph, cur: std.json.Cursor, priority: bool) fails { std.json.Bad } {
     let it = cur
     while true {
         let .Some(c) = it.next_elem()? else { break }
@@ -136,6 +144,7 @@ priv fn conversions(mut g: Graph, cur: std.json.Cursor) fails { std.json.Bad } {
             inputs.push(term(ingredient(mut g, arg)?, number(arg, "amount")))
         }
         edge(mut g, move inputs, dst, number(c, "count"))
+        if priority { g.priority[dst] = g.edges.len() }
     }
 }
 
@@ -149,17 +158,17 @@ priv fn custom(mut g: Graph, c: std.json.Cursor) fails { std.json.Bad } {
         let n = if value.kind()? == std.json.Kind.Str { 0i64 } else { value.as_i64()? }
         g.seeds[id] = Cost { n, d: 1i64 }
     }
-    if values.opt_field("conversion")? is .Some(conv) { conversions(mut g, conv)? }
+    if values.opt_field("conversion")? is .Some(conv) { conversions(mut g, conv, true)? }
     if c.opt_field("groups")? is .Some(groups) {
         let it = groups
         while true {
             let .Some(f) = it.next_field()? else { break }
-            conversions(mut g, f.value.field("conversions")?)?
+            conversions(mut g, f.value.field("conversions")?, false)?
         }
     }
 }
 
-priv fn directory(mut g: Graph, dir: str, prefix: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+priv fn directory(mut g: Graph, dir: str, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let entries = std.sys.Fs.list(dir)?
     let i = 0u64
     while i < entries.len() {
@@ -169,28 +178,19 @@ priv fn directory(mut g: Graph, dir: str, prefix: str) needs { std.sys.Fs, std.s
         let path = "$dir/$file"
         let data = std.sys.Fs.read_text(path)?
         let c = std.json.Cursor.new(data)
-        try {
-            if prefix == "" {
-                recipe(mut g, c)?
-            } else if prefix == "custom" {
-                custom(mut g, c)?
-            } else {
-                let key = cut(file, 0u64, file.len() - 5u64)
-                let dst = item(mut g, "#$prefix$key")
-                let it = c.field("values")?
-                while true {
-                    let .Some(v) = it.next_elem()? else { break }
-                    let src = item(mut g, label(v)?)
-                    link(mut g, src, dst)
-                }
+        if prefix == "" {
+            recipe(mut g, c)?
+        } else if prefix == "custom" {
+            custom(mut g, c)?
+        } else {
+            let key = cut(file, 0u64, file.len() - 5u64)
+            let dst = item(mut g, "#$prefix$key")
+            let it = c.field("values")?
+            while true {
+                let .Some(v) = it.next_elem()? else { break }
+                let src = item(mut g, label(v)?)
+                link(mut g, src, dst)
             }
-        } catch {
-            std.json.Bad { .. } => {
-                std.sys.Stdio.write_out("Invalid data in $path\n")?
-                c.field("invalid data")?
-                ()
-            },
         }
     }
 }
-

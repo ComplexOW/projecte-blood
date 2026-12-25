@@ -29,6 +29,11 @@ test "vanilla seeds and minimum cost recipes" {
     assert emc_base(t, mc_hash("raw_iron_block")) == 0u64
     assert emc_base(t, mc_hash("oxidized_copper")) == 1152u64
     assert emc_base(t, mc_hash("waxed_oxidized_copper")) == 1168u64
+    assert emc_base(t, mc_hash("iron_nugget")) == 28u64
+    assert emc_base(t, mc_hash("gold_nugget")) == 227u64
+    assert emc_base(t, mc_hash("glistering_melon_slice")) == 8u64 * 227u64 + 16u64
+    assert emc_base(t, mc_hash("cake")) == 3u64 * (784u64 - 768u64) + 32u64 + 32u64 + 72u64
+    assert emc_base(t, mc_hash("netherite_pickaxe")) == 7497u64 + 24584u64 + 57344u64
     let all = emc_items(t)
     let i = 1u64
     while i < all.len() {
@@ -57,6 +62,7 @@ test "decimal groups and fractional padding" {
     assert emc_format(prim.U128.zero()) == "0"
     assert emc_format(prim.U128.from_u64(1234u64)) == "1,234"
     assert emc_format_short(prim.U128.from_u64(1050000000000u64)) == "1.05 Trillion"
+    assert emc_format_short(prim.U128.new(18446744073709551615u64, 18446744073709551615u64)) == "340.28 Undecillion"
     assert emc_format(prim.U128.new(18446744073709551615u64, 18446744073709551615u64)) == "340,282,366,920,938,463,463,374,607,431,768,211,455"
 }
 
@@ -92,5 +98,59 @@ test "live tags, protected seeds, loop quarantine and reload" {
         emc_table_load(mut t)
         assert emc_base(t, good) == 0u64
         assert emc_base(t, diamond) == 8192u64
+    }
+}
+
+test "compact MRC2 charges both cells of a repeated shaped key" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let t = emc_table_new()
+    let input = mc_hash("iron_ingot")
+    let output = prim.id_hash_full("example:pair")
+    // One recipe, slot, atom, output, pattern and one posting in each CSR.
+    let data: [u8; 240] = [0u8; 240]
+    wire.put_u32_le(mut data, 0u64, craft.MRCP_MAGIC)
+    wire.put_u32_le(mut data, 4u64, craft.MRCP_VERSION)
+    let pos = 8u64
+    while pos < 44u64 {
+        wire.put_u32_le(mut data, pos, 1u32)
+        pos += 4u64
+    }
+    wire.put_u32_le(mut data, 48u64, 3u32)
+    wire.put_u32_le(mut data, 52u64, 260401u32)
+    wire.put_u32_le(mut data, 56u64, 64u32)
+    wire.put_u32_le(mut data, 60u64, 240u32)
+    wire.put_u64_le(mut data, 64u64, output)
+    wire.put_u64_le(mut data, 72u64, mc_hash("crafting_shaped"))
+    data[113u64] = 1u8
+    data[114u64] = 1u8
+    data[115u64] = 2u8
+    data[124u64] = 1u8
+    wire.put_u64_le(mut data, 128u64, input)
+    data[140u64] = 1u8
+    wire.put_u64_le(mut data, 144u64, output)
+    data[152u64] = 1u8
+    wire.put_u16_le(mut data, 156u64, 65535u16)
+    data[160u64] = 1u8
+    data[161u64] = 2u8
+    pos = 172u64
+    while pos < 200u64 {
+        wire.put_u32_le(mut data, pos, craft.MRCP_NO_PATTERN)
+        pos += 4u64
+    }
+    wire.put_u64_le(mut data, 200u64, output)
+    data[212u64] = 1u8
+    wire.put_u64_le(mut data, 220u64, input)
+    data[232u64] = 1u8
+    let raw = Vec.new<u8>()
+    pos = 0u64
+    while pos < data.len() {
+        raw.push(data[pos])
+        pos += 1u64
+    }
+    marrow.sim_set_clot_section(s, 11u8, move raw)
+    provide { marrow.SimHost(s) } {
+        emc_table_load(mut t)
+        assert emc_base(t, output) == 512u64
     }
 }

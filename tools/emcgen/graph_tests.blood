@@ -1,0 +1,76 @@
+namespace emcgen
+
+priv fn convert(mut g: Graph, src: u64, amount: i64, dst: u64, count: i64) {
+    let inputs = Vec.new<Term>()
+    inputs.push(term(src, amount))
+    edge(mut g, move inputs, dst, count)
+}
+
+test "hidden fractions survive only below one EMC" {
+    let g = graph()
+    let stone = item(mut g, "stone")
+    let slab = item(mut g, "slab")
+    let pair = item(mut g, "pair")
+    let gold = item(mut g, "gold")
+    let nugget = item(mut g, "nugget")
+    g.seeds[stone] = ratio(1i64, 1i64)
+    g.seeds[gold] = ratio(2048i64, 1i64)
+    convert(mut g, stone, 3i64, slab, 6i64)
+    convert(mut g, slab, 2i64, pair, 1i64)
+    convert(mut g, gold, 1i64, nugget, 9i64)
+    convert(mut g, nugget, 9i64, gold, 1i64)
+    solve(mut g)
+    assert g.values[slab].n == 1i64 && g.values[slab].d == 2i64
+    assert g.values[pair].n == 1i64 && g.values[pair].d == 1i64
+    assert g.values[nugget].n == 227i64 && g.values[nugget].d == 1i64
+    assert g.values[gold].n == 2048i64
+}
+
+test "a cheaper cycle removes its descendants and keeps independent paths" {
+    let g = graph()
+    let seed = item(mut g, "seed")
+    let a = item(mut g, "a")
+    let b = item(mut g, "b")
+    let child = item(mut g, "child")
+    let other = item(mut g, "other")
+    g.seeds[seed] = ratio(64i64, 1i64)
+    link(mut g, seed, a)
+    link(mut g, a, b)
+    link(mut g, b, child)
+    convert(mut g, b, 1i64, a, 2i64)
+    link(mut g, seed, other)
+    solve(mut g)
+    assert g.values[a].d == 0i64
+    assert g.values[b].d == 0i64
+    assert g.values[child].d == 0i64
+    assert g.values[other].n == 64i64
+}
+
+test "fractions reduce exactly across fan out and recombination" {
+    let n = 2i64
+    while n <= 128i64 {
+        let g = graph()
+        let seed = item(mut g, "seed")
+        let split = item(mut g, "split")
+        let joined = item(mut g, "joined")
+        g.seeds[seed] = ratio(1i64, 1i64)
+        convert(mut g, seed, 1i64, split, n)
+        convert(mut g, split, n, joined, 1i64)
+        solve(mut g)
+        assert g.values[joined].n == 1i64 && g.values[joined].d == 1i64
+        n += 1i64
+    }
+}
+
+test "recipe alternatives choose the cheapest member regardless of order" {
+    let g = graph()
+    let a = item(mut g, "a")
+    let b = item(mut g, "b")
+    g.seeds[a] = ratio(32i64, 1i64)
+    g.seeds[b] = ratio(8i64, 1i64)
+    let json = "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[[\"a\",\"b\"]],\"result\":{\"id\":\"c\",\"count\":2}}"
+    recipe(mut g, std.json.Cursor.new(json))?
+    let c = item(mut g, "c")
+    solve(mut g)
+    assert g.values[c].n == 4i64
+}
