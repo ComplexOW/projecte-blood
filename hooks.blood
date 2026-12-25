@@ -140,3 +140,18 @@ pub fn on_item_tooltip() needs { marrow.Core, marrow.Ui, marrow.WorldRead, marro
 }
 
 priv const WHITE_TEXT: u32 = 0xFFFF_FFFFu32
+
+/// Runs `/projecte` commands.
+pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    let ev: marrow.CommandEvent = marrow.current_command_event()
+    let text: str = if ev.text.starts_with("/") { ev.text[1u64..ev.text.len()].clone() } else { ev.text.clone() }
+    if text != "projecte" && !text.starts_with("projecte ") { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    marrow.Core.cancel_event()
+    let reply: str = run_command(mut s[0u64], ev.sender_id, ev.perm_level, text)
+    if ev.sender_id == 0u32 { marrow.Core.log(.Info, reply) } else {
+        let _ = marrow.WorldWrite.send_player_message(ev.sender_id, marrow.MSG_KIND_SYSTEM, reply)
+    }
+}

@@ -1,0 +1,116 @@
+namespace projecte_blood
+
+/// Parses a plain decimal number.
+pub fn parse_u128(s: str) -> Option<prim.U128> {
+    if s.is_empty() || s.len() > 39u64 { return .None }
+    let v: prim.U128 = prim.U128.zero()
+    let i: u64 = 0u64
+    while i < s.len() {
+        let d: u8 = s.byte(i)
+        if d < 48u8 || d > 57u8 { return .None }
+        let low: prim.U128 = prim.U128.mul_u64(v.lo, 10u64)
+        if v.hi > std.u64.MAX / 10u64 { return .None }
+        let .Some(ten) = prim.U128.add(low, prim.U128.new(v.hi * 10u64, 0u64)) else { return .None }
+        let .Some(next) = prim.U128.add(ten, prim.U128.from_u64((d - 48u8).to_u64())) else { return .None }
+        v = next
+        i += 1u64
+    }
+    .Some(v)
+}
+
+priv fn find_player(name: str, sender: u32) -> Option<u32> needs { marrow.WorldRead } {
+    if name == "@s" || name == "@p" { return if sender == 0u32 { .None } else { .Some(sender) } }
+    let ids: [u32; 256] = [0u32; 256]
+    let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
+    let i: u64 = 0u64
+    while i < n && i < 256u64 {
+        if marrow.WorldRead.player_name(ids[i]) == name { return .Some(ids[i]) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Runs a `/projecte` command and returns its answer. `text` has no leading slash.
+pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    if perm < 2u8 { return "§cYou do not have permission to use this command." }
+    let w: Vec<str> = Vec.new<str>()
+    for part in text.split(" ") {
+        if !part.is_empty() { w.push(part.clone()) }
+    }
+    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item]" }
+    let who: str = w[3u64].clone()
+    let .Some(pid) = find_player(who, sender) else { return "§cNo player was found." }
+    ensure_emc(mut st)
+    let .Some(pi) = player_index(mut st, pid) else { return "§c$who is not ready yet." }
+    if st.players[pi].read_only { return "§cThe saved knowledge of $who could not be read, so it cannot be changed." }
+    let name: str = marrow.WorldRead.player_name(pid)
+    let act: str = w[2u64].clone()
+    if w[1u64] == "emc" { return emc_command(mut st, pi, name, act, if w.len() > 4u64 { w[4u64].clone() } else { "" }) }
+    if w[1u64] != "knowledge" { return "§cUnknown command." }
+    if act == "clear" {
+        if !st.players[pi].full && st.players[pi].known.len() == 0u64 { return "§c$name does not have any knowledge to clear." }
+        st.players[pi].full = false
+        st.players[pi].known = Set.new<u64>()
+        st.players[pi].dirty = true
+        push_knowledge(st, pi)
+        return "§aSuccessfully cleared the knowledge of $name."
+    }
+    if w.len() < 5u64 { return "§cName an item." }
+    let id: str = if w[4u64].contains(":") { w[4u64].clone() } else { "minecraft:${w[4u64]}" }
+    let item: u64 = prim.id_hash_full(id)
+    if !item_exists(st.items, item) || emc_base(st.emc, item) == 0u64 { return "§cThe item \"$id\" does not have an EMC value, and cannot be learned." }
+    let knows: bool = rec_knows(st.players[pi], item)
+    if act == "test" { return if knows { "§a$name has knowledge of $id." } else { "§c$name does not have knowledge of $id." } }
+    if act == "learn" {
+        if knows { return "§c$name already has knowledge of $id." }
+        let _ = rec_learn(mut st.players[pi], item)
+        push_knowledge(st, pi)
+        return "§a$name has successfully learned $id."
+    }
+    if act == "unlearn" {
+        if !knows { return "§c$name does not have knowledge of $id." }
+        let all: Vec<u64> = emc_items(st.emc)
+        let _ = rec_unlearn(mut st.players[pi], item, all.view_of())
+        push_knowledge(st, pi)
+        return "§a$name has successfully unlearned $id."
+    }
+    "§cUnknown command."
+}
+
+priv fn push_knowledge(st: ServerState, pi: u64) needs { marrow.Net } {
+    if session_index(st, st.players[pi].player_id) is .Some(_) { send_knowledge(st.players[pi].player_id, st.players[pi], st.emc, st.items) }
+}
+
+priv fn emc_command(mut st: ServerState, pi: u64, name: str, action: str, arg: str) -> str {
+    let have: prim.U128 = st.players[pi].emc
+    if action == "get" { return "$name has ${emc_format(have)} EMC." }
+    let act: str = action.clone()
+    let digits: str = arg.clone()
+    if arg.starts_with("-") && (act == "add" || act == "remove") {
+        digits = arg[1u64..arg.len()].clone()
+        act = if act == "add" { "remove" } else { "add" }
+    }
+    let .Some(v) = parse_u128(digits) else { return "§cThe value \"$arg\" is invalid, it must be a positive integer." }
+    let shown: str = emc_format(v)
+    if act == "test" {
+        return if u128_ge(have, v) { "§a$name does have enough EMC to remove $shown." } else { "§c$name does not have enough EMC to remove $shown." }
+    }
+    let next: prim.U128 = have
+    let done: str = ""
+    if act == "add" {
+        next = u128_add(have, v)
+        done = "Added $shown EMC to $name."
+    } else if act == "remove" {
+        let .Some(rest) = prim.U128.sub(have, v) else { return "§cCannot remove $shown EMC from $name as this would make their EMC negative." }
+        next = rest
+        done = "Removed $shown EMC from $name."
+    } else if act == "set" {
+        next = v
+        done = "Set the EMC of $name to $shown."
+    } else { return "§cUnknown command." }
+    st.players[pi].emc = next
+    st.players[pi].dirty = true
+    done
+}

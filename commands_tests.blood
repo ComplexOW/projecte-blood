@@ -1,0 +1,34 @@
+namespace projecte_blood
+
+test "parse_u128_limits" {
+    assert parse_u128("0") == .Some(prim.U128.zero())
+    assert parse_u128("18446744073709551616") == .Some(prim.U128.new(1u64, 0u64))
+    assert parse_u128("340282366920938463463374607431768211455") == .Some(prim.U128.new(std.u64.MAX, std.u64.MAX))
+    assert parse_u128("340282366920938463463374607431768211456").is_none()
+    assert parse_u128("999999999999999999999999999999999999999").is_none()
+    assert parse_u128("").is_none()
+    assert parse_u128("1x").is_none()
+}
+
+test "emc_and_knowledge_commands" {
+    let sim = marrow.sim_new()
+    let _ = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    marrow.sim_set_player_name(sim, 1u32, "Alex")
+    provide { marrow.SimHost(sim) } {
+        let anchor: ServerAnchor = server_anchor_new()
+        let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        assert run_command(mut s[0u64], 1u32, 0u8, "projecte emc set Alex 5").contains("permission")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte emc set Alex 5000").contains("5,000")
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc add Alex -1000").starts_with("Removed")
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc remove Alex 4001").contains("negative")
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc set Alex -1").contains("invalid")
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte emc get Bob").contains("No player")
+        assert s[0u64].players[0u64].emc.lo == 4000u64
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s diamond").contains("has successfully learned")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s minecraft:diamond").contains("already")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge learn @s minecraft:bedrock").contains("does not have an EMC")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge unlearn @s diamond").contains("unlearned")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte knowledge clear @s").contains("does not have any")
+    }
+    marrow.sim_close(move sim)
+}

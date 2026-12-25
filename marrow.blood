@@ -25,6 +25,37 @@ Mod {
         .ItemAction,
         .NetC2s,
         .NetS2c,
+        .CommandExec,
+    ]
+    commands: [
+        Command {
+            name: "projecte"
+            side: .Server
+            perm_level: 2
+            children: [
+                Literal {
+                    name: "emc"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "add", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "value", kind: .Word, executable: true }] }] },
+                        Literal { name: "remove", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "value", kind: .Word, executable: true }] }] },
+                        Literal { name: "set", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "value", kind: .Word, executable: true }] }] },
+                        Literal { name: "test", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "value", kind: .Word, executable: true }] }] },
+                        Literal { name: "get", perm_level: 2, children: [Arg { name: "player", kind: .Player, executable: true }] }
+                    ]
+                },
+                Literal {
+                    name: "knowledge"
+                    perm_level: 2
+                    children: [
+                        Literal { name: "clear", perm_level: 2, children: [Arg { name: "player", kind: .Player, executable: true }] },
+                        Literal { name: "learn", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "item", kind: .Ident, executable: true }] }] },
+                        Literal { name: "unlearn", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "item", kind: .Ident, executable: true }] }] },
+                        Literal { name: "test", perm_level: 2, children: [Arg { name: "player", kind: .Player, children: [Arg { name: "item", kind: .Ident, executable: true }] }] }
+                    ]
+                }
+            ]
+        }
     ]
     deps: []
 }
