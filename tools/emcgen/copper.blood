@@ -1,0 +1,29 @@
+namespace emcgen
+
+// Scraping reverses oxidation and removes wax without refunding honeycomb.
+priv fn copper(mut g: Graph) {
+    let wax = item(mut g, "minecraft:honeycomb")
+    let i = 0u64
+    let end = g.names.len()
+    while i < end {
+        let name = g.names[i].clone()
+        let id = i
+        i += 1u64
+        if name.starts_with("minecraft:waxed_") {
+            let suffix = cut(name, 16u64, name.len())
+            let base = item(mut g, "minecraft:$suffix")
+            let inputs = Vec.new<Term>()
+            inputs.push(term(base, 1i64))
+            inputs.push(term(wax, 1i64))
+            edge(mut g, move inputs, id, 1i64)
+            link(mut g, id, base)
+        } else if name.starts_with("minecraft:exposed_") || name.starts_with("minecraft:weathered_") || name.starts_with("minecraft:oxidized_") {
+            let start = if name.starts_with("minecraft:exposed_") { 18u64 } else if name.starts_with("minecraft:weathered_") { 20u64 } else { 19u64 }
+            let suffix = cut(name, start, name.len())
+            let base = if suffix == "copper" { "minecraft:copper_block" } else { "minecraft:$suffix" }
+            let other = item(mut g, base)
+            link(mut g, other, id)
+            link(mut g, id, other)
+        }
+    }
+}

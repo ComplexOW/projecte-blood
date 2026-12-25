@@ -1,0 +1,61 @@
+namespace projecte_blood
+
+test "vanilla seeds and minimum cost recipes" {
+    let t = emc_table_new()
+    assert emc_base(t, mc_hash("cobblestone")) == 1u64
+    assert emc_base(t, mc_hash("dirt")) == 1u64
+    assert emc_base(t, mc_hash("oak_log")) == 32u64
+    assert emc_base(t, mc_hash("oak_planks")) == 8u64
+    assert emc_base(t, mc_hash("stick")) == 4u64
+    assert emc_base(t, mc_hash("coal")) == 128u64
+    assert emc_base(t, mc_hash("iron_ingot")) == 256u64
+    assert emc_base(t, mc_hash("gold_ingot")) == 2048u64
+    assert emc_base(t, mc_hash("redstone")) == 64u64
+    assert emc_base(t, mc_hash("lapis_lazuli")) == 864u64
+    assert emc_base(t, mc_hash("diamond")) == 8192u64
+    assert emc_base(t, mc_hash("emerald")) == 16384u64
+    assert emc_base(t, mc_hash("ender_pearl")) == 1024u64
+    assert emc_base(t, mc_hash("glowstone_dust")) == 384u64
+    assert emc_base(t, mc_hash("obsidian")) == 64u64
+    assert emc_base(t, mc_hash("netherite_scrap")) == 12288u64
+    assert emc_base(t, mc_hash("iron_block")) == 2304u64
+    assert emc_base(t, mc_hash("bucket")) == 768u64
+    assert emc_base(t, mc_hash("furnace")) == 8u64
+    assert emc_base(t, mc_hash("chest")) == 64u64
+    assert emc_base(t, mc_hash("diamond_pickaxe")) == 24584u64
+    assert emc_base(t, mc_hash("torch")) == 9u64
+    assert emc_base(t, mc_hash("iron_ore")) == 0u64
+    assert emc_base(t, mc_hash("raw_iron")) == 0u64
+    assert emc_base(t, mc_hash("raw_iron_block")) == 0u64
+    assert emc_base(t, mc_hash("oxidized_copper")) == 1152u64
+    assert emc_base(t, mc_hash("waxed_oxidized_copper")) == 1168u64
+    let all = emc_items(t)
+    let i = 1u64
+    while i < all.len() {
+        assert all[i - 1u64] < all[i]
+        assert emc_base(t, all[i]) > 0u64
+        i += 1u64
+    }
+}
+
+test "ProjectE recipes return the stone and conserve fuel" {
+    let t = emc_table_new()
+    assert emc_base(t, pe_hash("philosophers_stone")) == 8192u64 + 4u64 * (384u64 + 64u64)
+    assert emc_base(t, pe_hash("alchemical_coal")) == 4u64 * 128u64
+    assert emc_base(t, pe_hash("mobius_fuel")) == 4u64 * 512u64
+    assert emc_base(t, pe_hash("aeternalis_fuel")) == 4u64 * 2048u64
+    assert emc_base(t, pe_hash("dark_matter")) == (9u64 + 8u64) * 8192u64
+    assert emc_base(t, pe_hash("red_matter")) == 3u64 * 139264u64 + 6u64 * 8192u64
+    assert emc_base(t, mc_hash("iron_block")) == emc_base(t, mc_hash("iron_ingot")) * 9u64
+    assert emc_base(t, pe_hash("mobius_fuel_block")) == emc_base(t, pe_hash("mobius_fuel")) * 9u64
+    assert emc_is_fuel(t, pe_hash("mobius_fuel"))
+    assert emc_is_fuel(t, mc_hash("gunpowder"))
+    assert !emc_is_fuel(t, mc_hash("diamond"))
+}
+
+test "decimal groups and fractional padding" {
+    assert emc_format(prim.U128.zero()) == "0"
+    assert emc_format(prim.U128.from_u64(1234u64)) == "1,234"
+    assert emc_format_short(prim.U128.from_u64(1050000000000u64)) == "1.05 Trillion"
+    assert emc_format(prim.U128.new(18446744073709551615u64, 18446744073709551615u64)) == "340,282,366,920,938,463,463,374,607,431,768,211,455"
+}

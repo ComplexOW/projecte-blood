@@ -1,0 +1,25 @@
+namespace projecte_blood
+
+test "Klein stars grow by four per tier" {
+    assert star_capacity(pe_hash("klein_star_ein")) == 50000u64
+    assert star_capacity(pe_hash("klein_star_zwei")) == 200000u64
+    assert star_capacity(pe_hash("klein_star_drei")) == 800000u64
+    assert star_capacity(pe_hash("klein_star_vier")) == 3200000u64
+    assert star_capacity(pe_hash("klein_star_sphere")) == 12800000u64
+    assert star_capacity(pe_hash("klein_star_omega")) == 51200000u64
+    assert star_capacity(mc_hash("diamond")) == 0u64
+}
+
+test "stored EMC round trip and rejected metadata" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        assert star_stored(0u32) == 0u64
+        let id = star_with_stored(0u32, 12345u64) ?? 0u32
+        assert star_stored(id) == 12345u64
+        let full = star_with_stored(id, 18446744073709551615u64) ?? 0u32
+        assert star_stored(full) == 18446744073709551615u64
+        assert star_stored(id) == 12345u64
+        assert star_with_stored(marrow.META_ID_INVALID, 1u64) is .None
+    }
+}

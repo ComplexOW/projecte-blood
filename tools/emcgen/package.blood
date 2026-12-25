@@ -1,0 +1,7 @@
+Package {
+    name: "emcgen"
+    entry: "emcgen.main"
+    caps: [.Stdio, .Fs, .Env]
+    deps: []
+}
+

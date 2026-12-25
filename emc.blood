@@ -8,10 +8,14 @@ pub struct EmcTable {
 /// Build the base table without consulting the host.
 pub fn emc_table_new() -> EmcTable {
     let solver = craft.EmcSolver.new()
-    solver.set_base_value(mc_hash("diamond"), 8192i64)
-    solver.set_base_value(mc_hash("coal"), 128i64)
-    solver.set_base_value(mc_hash("dirt"), 1i64)
-    let _n = solver.solve(craft.RecipeIndex.new(), 1u32)
+    let i = 0u64
+    while i < EMC_DATA.len() {
+        let (key, value) = EMC_DATA[i]
+        solver.set_base_value(key, value.to_i64())
+        solver.keys.push(key)
+        solver.values.push(value.to_i64())
+        i += 1u64
+    }
     EmcTable { solver }
 }
 
@@ -89,5 +93,6 @@ pub fn emc_format_short(v: prim.U128) -> str {
     if fraction < 10u64 { return "${whole}.0$fraction Trillion" }
     "${whole}.$fraction Trillion"
 }
+
 
 

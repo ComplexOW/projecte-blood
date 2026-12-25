@@ -1,0 +1,128 @@
+namespace emcgen
+
+// A zero denominator means unknown. Keep the full ratio through each conversion.
+priv struct Cost {
+    priv n: i64
+    priv d: i64
+}
+
+priv struct Term {
+    priv id: u64
+    priv amount: i64
+}
+
+priv struct Edge {
+    priv inputs: Vec<Term>
+    priv output: u64
+    priv count: i64
+}
+
+priv struct Graph {
+    priv ids: Map<str, u64>
+    priv names: Vec<str>
+    priv seeds: Vec<Cost>
+    priv values: Vec<Cost>
+    priv edges: Vec<Edge>
+    priv blocked: Vec<bool>
+}
+
+priv fn graph() -> Graph {
+    Graph {
+        ids: Map.new<str, u64>()
+        names: Vec.new<str>()
+        seeds: Vec.new<Cost>()
+        values: Vec.new<Cost>()
+        edges: Vec.new<Edge>()
+        blocked: Vec.new<bool>()
+    }
+}
+
+priv fn item(mut g: Graph, name: str) -> u64 {
+    let found = g.ids.get(name) ?? g.names.len()
+    if found < g.names.len() { return found }
+    let id = g.names.len()
+    g.ids.insert(name.clone(), id)
+    g.names.push(name.clone())
+    g.seeds.push(Cost { n: 0i64, d: 0i64 })
+    g.values.push(Cost { n: 0i64, d: 0i64 })
+    g.blocked.push(name.ends_with("_ore") || name.starts_with("minecraft:raw_") || name == "minecraft:ancient_debris")
+    id
+}
+
+priv fn ratio(n: i64, d: i64) -> Cost {
+    let a = if n < 0i64 { -n } else { n }
+    let b = d
+    while b > 0i64 {
+        let r = a % b
+        a = b
+        b = r
+    }
+    Cost { n: n / a, d: d / a }
+}
+
+priv fn term(id: u64, amount: i64) -> Term { Term { id, amount } }
+
+priv fn edge(mut g: Graph, move inputs: Vec<Term>, output: u64, count: i64) {
+    if inputs.len() > 0u64 && count > 0i64 {
+        g.edges.push(Edge { inputs: move inputs, output, count })
+    }
+}
+
+priv fn link(mut g: Graph, src: u64, dst: u64) {
+    let inputs = Vec.new<Term>()
+    inputs.push(term(src, 1i64))
+    edge(mut g, move inputs, dst, 1i64)
+}
+
+priv fn cheaper(a: Cost, b: Cost) -> bool {
+    a.d > 0i64 && (b.d == 0i64 || a.n * b.d < b.n * a.d)
+}
+
+priv fn cost(e: Edge, values: [Cost]) -> Cost {
+    let sum = Cost { n: 0i64, d: 1i64 }
+    let i = 0u64
+    while i < e.inputs.len() {
+        let t = e.inputs[i]
+        let v = values[t.id]
+        if v.d == 0i64 { return v }
+        sum = ratio(sum.n * v.d + v.n * t.amount * sum.d, sum.d * v.d)
+        i += 1u64
+    }
+    ratio(sum.n, sum.d * e.count)
+}
+
+priv fn solve(mut g: Graph) {
+    // Restart after quarantine so descendants cannot retain an invalid cost.
+    while true {
+        let i = 0u64
+        while i < g.names.len() {
+            g.values[i] = if g.blocked[i] { Cost { n: 0i64, d: 0i64 } } else { g.seeds[i] }
+            i += 1u64
+        }
+        let pass = 0u64
+        let restart = false
+        while !restart {
+            let changed = false
+            i = 0u64
+            while i < g.edges.len() {
+                let dst = g.edges[i].output
+                if !g.blocked[dst] && g.seeds[dst].d == 0i64 {
+                    let v = cost(g.edges[i], g.values.view_of())
+                    if cheaper(v, g.values[dst]) {
+                        if pass >= 32u64 || v.n <= 0i64 {
+                            g.blocked[dst] = true
+                            restart = true
+                            break
+                        }
+                        g.values[dst] = v
+                        changed = true
+                    }
+                }
+                i += 1u64
+            }
+            if !changed && !restart { return }
+            pass += 1u64
+        }
+    }
+}
+

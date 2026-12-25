@@ -1,0 +1,196 @@
+namespace emcgen
+
+priv fn cut(s: str, start: u64, end: u64) -> str {
+    let b: [u8] = s
+    std.text.from_utf8_lossy(b[start..end])
+}
+
+// NeoForge common tags referenced by ProjectE that vanilla does not ship.
+priv fn common(tag: str) -> str {
+    if tag == "c:seeds/wheat" { return "minecraft:wheat_seeds" }
+    if tag == "c:seeds/beetroot" { return "minecraft:beetroot_seeds" }
+    if tag == "c:pumpkins/normal" { return "minecraft:pumpkin" }
+    if tag == "c:rods/blaze" { return "minecraft:blaze_rod" }
+    if tag == "c:rods/breeze" { return "minecraft:breeze_rod" }
+    if tag == "c:rods/wooden" { return "minecraft:stick" }
+    if tag == "c:gems/amethyst" { return "minecraft:amethyst_shard" }
+    if tag == "c:gems/lapis" { return "minecraft:lapis_lazuli" }
+    if tag == "c:dusts/glowstone" { return "minecraft:glowstone_dust" }
+    if tag == "c:dusts/redstone" { return "minecraft:redstone" }
+    if tag == "c:chests/wooden" { return "minecraft:chest" }
+    if tag == "c:cobblestones/normal" { return "minecraft:cobblestone" }
+    if tag == "c:obsidians/normal" { return "minecraft:obsidian" }
+    if tag == "c:feathers" { return "minecraft:feather" }
+    if tag == "c:strings" { return "minecraft:string" }
+    if tag == "c:stones" { return "minecraft:stone" }
+    if tag == "c:nether_stars" { return "minecraft:nether_star" }
+    if tag == "c:mushrooms" { return "minecraft:brown_mushroom" }
+    if tag == "c:crops/wheat" { return "minecraft:wheat" }
+    if tag == "c:crops/beetroot" { return "minecraft:beetroot" }
+    if tag == "c:crops/carrot" { return "minecraft:carrot" }
+    if tag == "c:crops/potato" { return "minecraft:potato" }
+    if tag == "c:crops/nether_wart" { return "minecraft:nether_wart" }
+    if tag == "c:ingots/gold" { return "minecraft:gold_ingot" }
+    if tag == "c:ingots/iron" { return "minecraft:iron_ingot" }
+    if tag == "c:ingots/copper" { return "minecraft:copper_ingot" }
+    if tag == "c:storage_blocks/gold" { return "minecraft:gold_block" }
+    if tag == "c:storage_blocks/diamond" { return "minecraft:diamond_block" }
+    if tag == "c:gems/diamond" { return "minecraft:diamond" }
+    if tag == "c:gems/emerald" { return "minecraft:emerald" }
+    if tag == "c:gems/quartz" { return "minecraft:quartz" }
+    if tag.starts_with("c:dyes/") {
+        let color = cut(tag, 7u64, tag.len())
+        return "minecraft:${color}_dye"
+    }
+    "#$tag"
+}
+
+priv fn number(c: std.json.Cursor, key: str) -> i64 {
+    try { c.field(key)?.as_i64()? } catch { std.json.Bad { .. } => 1i64 }
+}
+
+priv fn label(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    if c.kind()? == std.json.Kind.Str { return c.as_str()? }
+    if c.opt_field("type")? is .Some(k) {
+        let kind = k.as_str()?
+        if kind == "projecte:fake" { return "@single" }
+        if kind == "projecte:fluid" {
+            let name = c.field("tag")?.as_str()?
+            return "@$name"
+        }
+    }
+    if c.opt_field("tag")? is .Some(t) { return common(t.as_str()?) }
+    if c.opt_field("item")? is .Some(i) { return i.as_str()? }
+    c.field("id")?.as_str()?
+}
+
+priv fn ingredient(mut g: Graph, c: std.json.Cursor) -> u64 fails { std.json.Bad } {
+    if c.kind()? != std.json.Kind.Array { return item(mut g, label(c)?) }
+    let n = g.names.len()
+    let dst = item(mut g, "@alt$n")
+    let it = c
+    while true {
+        let .Some(v) = it.next_elem()? else { break }
+        let src = item(mut g, label(v)?)
+        link(mut g, src, dst)
+    }
+    dst
+}
+
+priv fn add_input(mut g: Graph, mut inputs: Vec<Term>, c: std.json.Cursor, amount: i64) fails { std.json.Bad } {
+    let src = ingredient(mut g, c)?
+    if g.names[src] == "projecte:philosophers_stone" { return }
+    inputs.push(term(src, amount))
+    if g.names[src].ends_with("_bucket") {
+        inputs.push(term(item(mut g, "minecraft:bucket"), -amount))
+    }
+}
+
+priv fn recipe(mut g: Graph, c: std.json.Cursor) fails { std.json.Bad } {
+    let kind = c.field("type")?.as_str()?
+    let .Some(result) = c.opt_field("result")? else { return }
+    if result.kind()? != std.json.Kind.Object { return }
+    let .Some(id) = result.opt_field("id")? else { return }
+    let dst = item(mut g, id.as_str()?)
+    let inputs = Vec.new<Term>()
+    if kind == "minecraft:crafting_shaped" {
+        let key = c.field("key")?
+        let rows = c.field("pattern")?
+        while true {
+            let .Some(row) = rows.next_elem()? else { break }
+            let line = row.as_str()?
+            let i = 0u64
+            while i < line.len() {
+                if line.byte(i) != ' ' {
+                    let k = cut(line, i, i + 1u64)
+                    add_input(mut g, mut inputs, key.field(k)?, 1i64)?
+                }
+                i += 1u64
+            }
+        }
+    } else if kind == "minecraft:crafting_shapeless" {
+        let it = c.field("ingredients")?
+        while true {
+            let .Some(v) = it.next_elem()? else { break }
+            add_input(mut g, mut inputs, v, 1i64)?
+        }
+    } else if kind == "minecraft:smithing_transform" {
+        add_input(mut g, mut inputs, c.field("template")?, 1i64)?
+        add_input(mut g, mut inputs, c.field("base")?, 1i64)?
+        add_input(mut g, mut inputs, c.field("addition")?, 1i64)?
+    } else if kind == "minecraft:smelting" || kind == "minecraft:blasting" || kind == "minecraft:smoking" || kind == "minecraft:campfire_cooking" || kind == "minecraft:stonecutting" {
+        add_input(mut g, mut inputs, c.field("ingredient")?, 1i64)?
+    }
+    edge(mut g, move inputs, dst, number(result, "count"))
+}
+
+priv fn conversions(mut g: Graph, cur: std.json.Cursor) fails { std.json.Bad } {
+    let it = cur
+    while true {
+        let .Some(c) = it.next_elem()? else { break }
+        let dst = item(mut g, label(c.field("output")?)?)
+        let inputs = Vec.new<Term>()
+        let args = c.field("ingredients")?
+        while true {
+            let .Some(arg) = args.next_elem()? else { break }
+            inputs.push(term(ingredient(mut g, arg)?, number(arg, "amount")))
+        }
+        edge(mut g, move inputs, dst, number(c, "count"))
+    }
+}
+
+priv fn custom(mut g: Graph, c: std.json.Cursor) fails { std.json.Bad } {
+    let values = c.field("values")?
+    let before = values.field("before")?
+    while true {
+        let .Some(v) = before.next_elem()? else { break }
+        let id = item(mut g, label(v)?)
+        let value = v.field("emc_value")?
+        let n = if value.kind()? == std.json.Kind.Str { 0i64 } else { value.as_i64()? }
+        g.seeds[id] = Cost { n, d: 1i64 }
+    }
+    if values.opt_field("conversion")? is .Some(conv) { conversions(mut g, conv)? }
+    if c.opt_field("groups")? is .Some(groups) {
+        let it = groups
+        while true {
+            let .Some(f) = it.next_field()? else { break }
+            conversions(mut g, f.value.field("conversions")?)?
+        }
+    }
+}
+
+priv fn directory(mut g: Graph, dir: str, prefix: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let entries = std.sys.Fs.list(dir)?
+    let i = 0u64
+    while i < entries.len() {
+        let file = entries[i].name.clone()
+        i += 1u64
+        if file.starts_with("full_star_") || !file.ends_with(".json") { continue }
+        let path = "$dir/$file"
+        let data = std.sys.Fs.read_text(path)?
+        let c = std.json.Cursor.new(data)
+        try {
+            if prefix == "" {
+                recipe(mut g, c)?
+            } else if prefix == "custom" {
+                custom(mut g, c)?
+            } else {
+                let key = cut(file, 0u64, file.len() - 5u64)
+                let dst = item(mut g, "#$prefix$key")
+                let it = c.field("values")?
+                while true {
+                    let .Some(v) = it.next_elem()? else { break }
+                    let src = item(mut g, label(v)?)
+                    link(mut g, src, dst)
+                }
+            }
+        } catch {
+            std.json.Bad { .. } => {
+                std.sys.Stdio.write_out("Invalid data in $path\n")?
+                c.field("invalid data")?
+                ()
+            },
+        }
+    }
+}
+
