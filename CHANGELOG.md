@@ -15,7 +15,7 @@
 - `/projecte dumpmissingemc` lists the items without EMC in the log.
 - `/projecte showbag` shows the saved bags of players who are away.
 - Clients use the item values of the server.
-- Repair talismans mend the main hand when the player is not swinging.
+- Repair talismans mend the main hand between swings, skip unbreakable items and keep separate timers in chests and bags.
 - Shows the name and EMC of the block you look at. `misc.lookingAtDisplay` turns it off.
 - World transmutations and collector fuel upgrades show in the JEI and EMI ports.
 - JEI can fill the crafting grid of the philosopher's stone, and items can be dragged from its list onto filters and targets.

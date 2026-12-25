@@ -144,3 +144,29 @@ test "only a repeated drop key keeps throwing" {
         assert menu_key_edges(mut c) == 0u32
     }
 }
+
+test "a bag talisman waits only after a repair and ignores unbreakable items" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let slots = Vec.new<storage.SlotStack>()
+        slots.push(st_plain(pe_hash("repair_talisman"), 1i32))
+        let (idle, _) = bag_rings(mut slots)
+        assert !idle
+        let meta = craft_damage(0u32, 7u32) ?? 0u32
+        let details = marrow.sim_item_details_new(1u32, 7u32, 250u32, 0u64, 0u32, "", "", [], [], "", "", [])
+        marrow.sim_set_item_details_for(s, mc_hash("iron_pickaxe"), meta, details.clone())
+        details.details.flags = details.details.flags | marrow.ITEM_FLAG_UNBREAKABLE
+        marrow.sim_set_item_details_for(s, mc_hash("iron_axe"), meta, details)
+        for name in ["iron_pickaxe", "iron_axe"] {
+            slots.push(storage.SlotStack { item_hash: mc_hash(name), count: 1i32, max_stack: 1i32, meta_id: meta })
+        }
+        let (changed, _) = bag_rings(mut slots)
+        assert changed && slots[1u64].meta_id != meta && slots[2u64].meta_id == meta
+        slots[1u64].meta_id = meta
+        for _i in 0u32..19u32 { let _ = bag_rings(mut slots) }
+        assert slots[1u64].meta_id == meta
+        let _ = bag_rings(mut slots)
+        assert slots[1u64].meta_id != meta
+    }
+}

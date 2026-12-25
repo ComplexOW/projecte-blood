@@ -199,7 +199,11 @@ priv fn ring_player(mut st: ServerState, player: u32) needs { marrow.Core, marro
     }
     if pull { ring_pull(player, b) }
     let wait = if mend { cfg_int(CFG_PLAYER_REPAIR) } else { -1i32 }
-    if wait == 0i32 || (wait > 0i32 && marrow.Core.tick() % wait.to_u64() == 0u64) { let _ = repair_items(player) }
+    if wait >= 0i32 && marrow.WorldRead.player_item_cooldown(player, pe_hash("repair_talisman")) == 0.0f32 {
+        if wait == 0i32 || marrow.WorldWrite.player_set_item_cooldown(player, pe_hash("repair_talisman"), wait) {
+            let _ = repair_items(player)
+        }
+    }
     ring_flight(mut st, player, fly, vit.game_mode)
 }
 

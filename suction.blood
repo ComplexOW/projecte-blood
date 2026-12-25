@@ -30,8 +30,27 @@ pub fn mend_slots(mut slots: Vec<storage.SlotStack>, points: u32) -> bool needs 
         let a: storage.SlotStack = slots[i]
         if st_is_empty(a) || a.count != 1i32 || a.meta_id == 0u32 || a.meta_id == marrow.META_ID_INVALID { continue }
         let .Some(d) = marrow.WorldRead.item_details_for(a.item_hash, a.meta_id) else { continue }
-        if d.max_damage == 0u32 || d.damage == 0u32 || gear_modes(a.item_hash) > 0u8 { continue }
+        if d.max_damage == 0u32 || d.damage == 0u32 || (d.flags & marrow.ITEM_FLAG_UNBREAKABLE) != 0u32 || gear_modes(a.item_hash) > 0u8 { continue }
         let .Some(id) = craft_damage(a.meta_id, if d.damage > points { d.damage - points } else { 0u32 }) else { continue }
+        a.meta_id = id
+        st_pin(a)
+        slots[i] = a
+        changed = true
+    }
+    changed
+}
+
+// Only a successful repair starts the talisman's own 19 idle ticks.
+priv fn tick_talismans(mut slots: Vec<storage.SlotStack>) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let changed = false
+    let key = pe_hash("cooldown")
+    for i in 0u64..slots.len() {
+        let a = slots[i]
+        if a.item_hash != pe_hash("repair_talisman") || a.count != 1i32 { continue }
+        let wait = item_byte(a.meta_id, key)
+        let next = if wait == 0u8 { 19u8 } else { wait - 1u8 }
+        let .Some(id) = item_patch(a.meta_id, "projecte:cooldown", next) else { continue }
+        if wait == 0u8 && !mend_slots(mut slots, 1u32) { continue }
         a.meta_id = id
         st_pin(a)
         slots[i] = a
@@ -62,7 +81,7 @@ priv fn slots_take(mut slots: Vec<storage.SlotStack>, id: ai.EntityId, dim: i32,
 pub fn chest_rings(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let r: InsideRings = inside_rings(st.machines.list[i].slots.view_of())
     let changed: bool = false
-    if r.mends > 0u32 && marrow.Core.tick() % 20u64 == 0u64 { changed = mend_slots(mut st.machines.list[i].slots, r.mends) }
+    if r.mends > 0u32 { changed = tick_talismans(mut st.machines.list[i].slots) }
     if !r.hole { return changed }
     let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
     let to: marrow.Vec3d = center_of(x, y, z)
@@ -84,7 +103,7 @@ pub fn chest_rings(mut st: ServerState, i: u64) -> bool needs { marrow.Core, mar
 /// Runs the rings inside one carried bag. Returns whether the bag changed and whether it pulls items.
 pub fn bag_rings(mut slots: Vec<storage.SlotStack>) -> (bool, bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let r: InsideRings = inside_rings(slots.view_of())
-    let changed: bool = r.mends > 0u32 && marrow.Core.tick() % 20u64 == 0u64 && mend_slots(mut slots, r.mends)
+    let changed: bool = r.mends > 0u32 && tick_talismans(mut slots)
     (changed, r.hole)
 }
 

@@ -356,7 +356,7 @@ pub fn repair_items(player: u32) -> u64 needs { marrow.WorldRead, marrow.WorldWr
         if raw.amount != 1i64 { continue }
         let s = st_from_handle(raw)
         let .Some(d) = marrow.WorldRead.item_details_for(s.item_hash, s.meta_id) else { continue }
-        if d.max_damage == 0u32 || d.damage == 0u32 || gear_modes(s.item_hash) > 0u8 { continue }
+        if d.max_damage == 0u32 || d.damage == 0u32 || (d.flags & marrow.ITEM_FLAG_UNBREAKABLE) != 0u32 || gear_modes(s.item_hash) > 0u8 { continue }
         let .Some(id) = craft_damage(s.meta_id, d.damage - 1u32) else { continue }
         s.meta_id = id
         if marrow.WorldWrite.set_player_slot(player, slot, st_to_handle(s)) { n += 1u64 }

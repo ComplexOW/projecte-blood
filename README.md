@@ -29,7 +29,8 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
 - Shots in flight fly on after the world or their chunk is loaded again, and area mining drops everything in one place
 - A config file for tooltips, cooldowns, crafting, EMC loss and item rules
-- Repair talismans mend the held item when the player is not swinging
+- Repair talismans mend the held item between swings. Each talisman in a chest or bag waits a second after a repair.
+- The Void Ring jumps to the block in view or 32 blocks ahead on a miss
 - Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
 - World transmutations and collector fuel upgrades for the JEI and EMI ports, and filling the stone's crafting grid from JEI. The mod does not need a viewer
 - Commands that change the EMC of any item or tag, which also changes everything made from it
