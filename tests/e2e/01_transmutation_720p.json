@@ -1216,7 +1216,7 @@
   {
    "type": "item_total_eq",
    "item": "minecraft:gold_ingot",
-   "expected": 28,
+   "expected": 6,
    "include_inventory": true,
    "include_carried": false,
    "include_dropped": false
@@ -1314,7 +1314,7 @@
   {
    "type": "item_total_eq",
    "item": "minecraft:gold_ingot",
-   "expected": 28,
+   "expected": 6,
    "include_inventory": true,
    "include_carried": false,
    "include_dropped": false

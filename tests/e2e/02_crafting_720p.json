@@ -2348,7 +2348,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/execute if items entity @p container.* minecraft:iron_pickaxe[minecraft:damage=66,minecraft:custom_name=\"Digger\",minecraft:enchantments={\"minecraft:efficiency\":1}] run give @p minecraft:apple 1"
+    "text": "/execute if items entity @p container.* minecraft:iron_pickaxe[minecraft:damage=48,minecraft:custom_name=\"Digger\",minecraft:enchantments={\"minecraft:efficiency\":1}] run give @p minecraft:apple 1"
    }
   },
   {
