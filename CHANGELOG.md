@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits.
+- Repair talismans mend the main hand when the player is not swinging.
 
 ## 0.3.10 (2026-12-26)
 

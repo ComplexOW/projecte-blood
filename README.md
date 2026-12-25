@@ -27,6 +27,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - Alchemical chest, bags, condensers, collectors, relays and matter furnaces
 - Philosopher's stone, catalysts, lenses, divining rods, rings, amulets and the dark matter pedestal
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
+- Repair talismans mend the held item when the player is not swinging
 
 [CHANGELOG.md](CHANGELOG.md) has the longer list. [PARITY.md](PARITY.md) compares the port with ProjectE feature by feature.
 
@@ -52,7 +53,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - Shots in flight are lost when the world closes.
 - Catalysts drop items at each broken block instead of in one place.
 - The harvest band skips water plants.
-- The Repair Talisman skips the item in the main hand.
 - Items from a world made with the original ProjectE have not been tested.
 
 ### Works differently

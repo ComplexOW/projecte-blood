@@ -335,12 +335,13 @@ pub fn slow_mobs(dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, k: f64) needs { m
     }
 }
 
-/// Repairs one point on every damaged item of a player. The main hand item waits, since a change would restart mining.
+/// Repairs one point on each damaged player item, except the main hand during a swing.
 pub fn repair_items(player: u32) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return 0u64 }
     let main = marrow.WorldRead.player_selected_slot(player.to_u64())
     let n = 0u64
     for slot in 0u16..41u16 {
-        if slot.to_u32() == main { continue }
+        if slot.to_u32() == main && (v.flags & marrow.PLAYER_FLAG_SWINGING) != 0u32 { continue }
         let raw = marrow.WorldRead.player_slot_get(player, slot)
         if raw.amount != 1i64 { continue }
         let s = st_from_handle(raw)

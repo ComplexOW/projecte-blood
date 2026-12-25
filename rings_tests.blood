@@ -448,7 +448,7 @@ test "watch slows mobs while paid for" {
     }
 }
 
-test "talisman mends damaged items but not the main hand" {
+test "talisman skips the main hand only while swinging" {
     let s = gear_sim()
     defer marrow.sim_close(move s)
     provide { marrow.SimHost(s) } {
@@ -458,7 +458,14 @@ test "talisman mends damaged items but not the main hand" {
         let pick = storage.SlotStack { item_hash: mc_hash("iron_pickaxe"), count: 1i32, max_stack: 1i32, meta_id: meta }
         assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(pick))
         assert marrow.WorldWrite.set_player_slot(1u32, 7u16, st_to_handle(pick))
+        let v = marrow.WorldRead.player_vitals(1u32) ?? marrow.player_vitals_empty()
+        v.flags = v.flags | marrow.PLAYER_FLAG_SWINGING
+        marrow.sim_set_player_vitals(s, 1u32, .Some(v))
         assert repair_items(1u32) == 1u64
         assert meta_at(0u16) == meta && meta_at(7u16) != meta && meta_at(7u16) == (craft_damage(0u32, 6u32) ?? 0u32)
+        v.flags = v.flags & ~marrow.PLAYER_FLAG_SWINGING
+        marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+        assert repair_items(1u32) >= 1u64
+        assert meta_at(0u16) == (craft_damage(0u32, 6u32) ?? 0u32)
     }
 }
