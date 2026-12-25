@@ -1,13 +1,19 @@
 namespace projecte_blood
 
+/// Whether a stack is no star, or a full one.
+priv fn star_done(a: storage.SlotStack) -> bool needs { marrow.WorldRead } { star_stored(a.meta_id) >= star_capacity(a.item_hash) }
+
 /// Whether a pipe on `face` may insert into or take from slot `i`.
-priv fn port_slot(m: Machine, i: u64, face: u8, insert: bool) -> bool {
+priv fn port_slot(m: Machine, i: u64, face: u8, insert: bool) -> bool needs { marrow.WorldRead } {
+    // Collectors and relays give at the top and bottom, and take at the sides.
+    let split: bool = m.kind >= M_COLLECTOR && face <= 5u8
     match machine_role(m.kind, i) {
         .Ghost => false,
         .Any => true,
-        .Output => !insert,
+        .Output => !insert && (!split || face < 2u8),
+        .Star => (!split || face < 2u8) && (insert || star_done(m.slots[i])),
         // The MK1 condenser gives out only what it makes.
-        .Input => insert || (m.kind == M_CONDENSER && m.slots[i].item_hash == m.slots[0u64].item_hash),
+        .Input => (insert && (!split || (face >= 2u8 && !(machine_is_collector(m.kind) && i == 1u64)))) || (m.kind == M_CONDENSER && m.slots[i].item_hash == m.slots[0u64].item_hash),
     }
 }
 
@@ -19,10 +25,14 @@ pub fn machine_port(mut m: Machine, emc: EmcTable, req: marrow.PortIoRequest) ->
     let item: storage.SlotStack = storage.SlotStack {
         item_hash: req.resource_hash, meta_id: req.meta_id, count: 1i32, max_stack: item_max_stack(req.resource_hash, req.meta_id),
     }
+    let any_in: bool = true
+    let star_in: bool = true
     if insert {
         let lock: u64 = if machine_ghost(m.kind) { m.slots[0u64].item_hash } else { 0u64 }
+        any_in = m.kind == M_CHEST || machine_accept(m.kind, .Input, lock, emc, item)
+        star_in = machine_accept(m.kind, .Star, lock, emc, item)
         // Components that cannot be read back could not be saved.
-        if !machine_accept(m.kind, lock, emc, item) || meta_bytes(item.meta_id).is_none() { return 0i64 }
+        if !(any_in || star_in) || meta_bytes(item.meta_id).is_none() { return 0i64 }
         if !req.simulate { st_pin(item) }
     }
     let moved: i64 = 0i64
@@ -31,6 +41,7 @@ pub fn machine_port(mut m: Machine, emc: EmcTable, req: marrow.PortIoRequest) ->
             if moved == req.amount { return moved }
             if req.slot_start != marrow.PORT_IO_SLOT_ANY && req.slot_start.to_u64() != i { continue }
             if !port_slot(m, i, req.query_face, insert) { continue }
+            if !(if machine_role(m.kind, i) == .Star { star_in } else { any_in }) { continue }
             let a: storage.SlotStack = m.slots[i]
             // Fill equal stacks before empty slots. Extraction needs one pass.
             if if pass == 0u8 { !st_same(a, item) } else { !insert || !st_is_empty(a) } { continue }
@@ -46,7 +57,7 @@ pub fn machine_port(mut m: Machine, emc: EmcTable, req: marrow.PortIoRequest) ->
     moved
 }
 
-priv fn port_page(m: Machine, req: marrow.PortIoRequest) -> bool needs { marrow.WorldWrite } {
+priv fn port_page(m: Machine, req: marrow.PortIoRequest) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let page: Vec<marrow.PortSlotView> = Vec.new<marrow.PortSlotView>()
     let i: u64 = req.slot_start.to_u64()
     while i < m.slots.len() && page.len().to_i64() < req.amount && page.len() < marrow.PORT_IO_MAX_SLOTS {

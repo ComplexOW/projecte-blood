@@ -1,0 +1,394 @@
+namespace projecte_blood
+
+priv const FUELS: u64 = 16u64
+
+/// Collector fuels from cheapest to dearest, as `(value, item)`.
+pub fn fuel_ring(emc: EmcTable) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = Vec.with_capacity<(u64, u64)>(FUELS)
+    for id in [
+        "minecraft:charcoal", "minecraft:redstone", "minecraft:redstone_block", "minecraft:coal", "minecraft:coal_block",
+        "minecraft:gunpowder", "minecraft:glowstone_dust", "minecraft:blaze_powder", "minecraft:glowstone",
+        "projecte:alchemical_coal", "projecte:alchemical_coal_block", "projecte:mobius_fuel", "projecte:mobius_fuel_block",
+        "projecte:aeternalis_fuel", "projecte:aeternalis_fuel_block",
+    ] {
+        let h: u64 = prim.id_hash_full(id)
+        let v: u64 = emc_base(emc, h)
+        if v == 0u64 { continue }
+        out.push((v, h))
+        let i: u64 = out.len() - 1u64
+        while i > 0u64 {
+            let (before, _): (u64, u64) = out[i - 1u64]
+            if before <= v { break }
+            out[i] = out[i - 1u64]
+            out[i - 1u64] = (v, h)
+            i -= 1u64
+        }
+    }
+    out
+}
+
+/// `(value of item, next fuel, value of next fuel)`. Zeros for no fuel, or for no next fuel.
+pub fn fuel_next(ring: [(u64, u64)], item: u64) -> (u64, u64, u64) {
+    for i in 0u64..ring.len() {
+        let (v, h): (u64, u64) = ring[i]
+        if h != item { continue }
+        if i + 1u64 == ring.len() { return (v, 0u64, 0u64) }
+        let (nv, nh): (u64, u64) = ring[i + 1u64]
+        return (v, nh, nv)
+    }
+    (0u64, 0u64, 0u64)
+}
+
+/// Whether a collector takes this item: a star or a fuel with a better one after it.
+pub fn collector_takes(emc: EmcTable, item: u64) -> bool {
+    if star_capacity(item) > 0u64 { return true }
+    if !emc_is_fuel(emc, item) { return false }
+    let ring: Vec<(u64, u64)> = fuel_ring(emc)
+    let (_, next, _): (u64, u64, u64) = fuel_next(ring.view_of(), item)
+    next != 0u64
+}
+
+/// EMC a collector makes and moves per tick at full light.
+pub fn collector_rate(k: u8) -> u64 { if k == 4u8 { 4u64 } else if k == 5u8 { 12u64 } else { 40u64 } }
+
+/// EMC a relay moves per tick.
+pub fn relay_rate(k: u8) -> u64 { if k == 7u8 { 64u64 } else if k == 8u8 { 192u64 } else { 640u64 } }
+
+priv fn relay_bonus(k: u8) -> f64 { if k == 7u8 { 0.05f64 } else if k == 8u8 { 0.15f64 } else { 0.5f64 } }
+
+/// Charges a star in `slot` with at most `v` EMC and returns what it took.
+priv fn star_put(mut m: Machine, slot: u64, v: u64) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: storage.SlotStack = m.slots[slot]
+    let cap: u64 = star_capacity(a.item_hash)
+    let have: u64 = star_stored(a.meta_id)
+    if a.count != 1i32 || have >= cap || v == 0u64 { return 0u64 }
+    let n: u64 = if v < cap - have { v } else { cap - have }
+    let .Some(id) = star_with_stored(a.meta_id, have + n) else { return 0u64 }
+    a.meta_id = id
+    st_pin(a)
+    m.slots[slot] = a
+    n
+}
+
+/// Drains at most `v` EMC from a star in `slot` and returns what it gave.
+priv fn star_take(mut m: Machine, slot: u64, v: u64) -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: storage.SlotStack = m.slots[slot]
+    let have: u64 = star_stored(a.meta_id)
+    if a.count != 1i32 || star_capacity(a.item_hash) == 0u64 || have == 0u64 || v == 0u64 { return 0u64 }
+    let n: u64 = if v < have { v } else { have }
+    let .Some(id) = star_with_stored(a.meta_id, have - n) else { return 0u64 }
+    a.meta_id = id
+    st_pin(a)
+    m.slots[slot] = a
+    n
+}
+
+/// Whether slot `i` belongs to the row that closes its gaps.
+priv fn compacts(k: u8, i: u64) -> bool { i == 1u64 || (i >= 2u64 && !(machine_is_collector(k) && i == 2u64)) }
+
+/// Adds `a` to equal stacks, then to empty slots, among the compacted slots before `end`. Returns the rest.
+priv fn row_insert(mut m: Machine, a: storage.SlotStack, from: u64, end: u64) -> storage.SlotStack {
+    let left: i32 = a.count
+    for merge in [true, false] {
+        for i in from..end {
+            if left <= 0i32 { return st_empty() }
+            let have: storage.SlotStack = m.slots[i]
+            if !compacts(m.kind, i) || merge == st_is_empty(have) || (merge && !st_same(have, a)) { continue }
+            let room: i32 = a.max_stack - have.count
+            let put: i32 = if left < room { left } else { room }
+            if put <= 0i32 { continue }
+            m.slots[i] = st_with_count(a, have.count + put)
+            left -= put
+        }
+    }
+    st_with_count(a, left)
+}
+
+/// Moves inputs to the front and merges equal stacks. Slot 1 is the working slot.
+priv fn machine_compact(mut m: Machine) -> bool {
+    let changed: bool = false
+    for i in 2u64..m.slots.len() {
+        let a: storage.SlotStack = m.slots[i]
+        if st_is_empty(a) || !compacts(m.kind, i) { continue }
+        let rest: storage.SlotStack = row_insert(mut m, a, 1u64, i)
+        if !st_eq(rest, a) {
+            m.slots[i] = rest
+            changed = true
+        }
+    }
+    changed
+}
+
+/// Light a collector works with, from 1 to 16.
+pub fn sun_level(pos: BlockAt) -> u64 needs { marrow.WorldRead } {
+    let buf: [u8; 256] = [0u8; 256]
+    let n: u64 = marrow.WorldRead.dimension_name(pos.dim, mut buf).to_u64()
+    let name: [u8] = buf[0u64..(if n <= 256u64 { n } else { 0u64 })]
+    if std.bytes.eq(name, "minecraft:the_nether") { return 16u64 }
+    let (block, sky): (u8, u8) = marrow.WorldRead.light_at(pos.dim, pos.x, pos.y + 1i32, pos.z)
+    let dark: u8 = 0u8
+    if !std.bytes.eq(name, "minecraft:the_end") {
+        if marrow.WorldRead.world_info(pos.dim) is .Some(w) { dark = sky_darken(w.day_time, w.rain.to_f64(), w.thunder.to_f64()) }
+    }
+    let left: u8 = if sky > dark { sky - dark } else { 0u8 }
+    let best: u8 = if block > left { block } else { left }
+    (if best < 15u8 { best } else { 15u8 }).to_u64() + 1u64
+}
+
+/// Levels the sky loses to night and weather. Keyframes and blends follow the vanilla day timeline.
+pub fn sky_darken(day_time: i64, rain: f64, thunder: f64) -> u8 {
+    let t: f64 = (((day_time % 24000i64) + 24000i64) % 24000i64).to_f64()
+    let night: f64 = 0.0f64
+    if t > 11867.0f64 && t < 13670.0f64 { night = (t - 11867.0f64) / 1803.0f64 }
+    if t >= 13670.0f64 && t <= 22330.0f64 { night = 1.0f64 }
+    if t > 22330.0f64 { night = 1.0f64 - (t - 22330.0f64) / 1803.0f64 }
+    if t < 133.0f64 { night = 1.0f64 - (t + 1670.0f64) / 1803.0f64 }
+    let light: f64 = 15.0f64 - 11.0f64 * night
+    let wet: f64 = if rain > thunder { rain - thunder } else { 0.0f64 }
+    let base: f64 = light
+    light = light + (4.0f64 - base) * 0.3125f64 * wet
+    light = light + (4.0f64 - base) * 0.52734375f64 * thunder
+    let lost: f64 = std.f64.floor(15.0f64 - light + 0.000001f64)
+    if lost > 0.0f64 && lost < 16.0f64 { lost.to_u8() } else { 0u8 }
+}
+
+/// Whether a machine takes EMC from its neighbors now.
+priv fn takes_emc(m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead } {
+    if m.gone || m.energy >= machine_capacity(m.kind) { return false }
+    if m.kind == M_CONDENSER || m.kind == M_CONDENSER2 { return emc_base(emc, m.slots[0u64].item_hash) > 0u64 }
+    if machine_is_collector(m.kind) {
+        let a: storage.SlotStack = m.slots[1u64]
+        let cap: u64 = star_capacity(a.item_hash)
+        return if cap > 0u64 { star_stored(a.meta_id) < cap } else { emc_is_fuel(emc, a.item_hash) }
+    }
+    true
+}
+
+priv fn neighbor(p: BlockAt, side: u8) -> BlockAt {
+    match side {
+        0u8 => block_at(p.dim, p.x, p.y - 1i32, p.z),
+        1u8 => block_at(p.dim, p.x, p.y + 1i32, p.z),
+        2u8 => block_at(p.dim, p.x, p.y, p.z - 1i32),
+        3u8 => block_at(p.dim, p.x, p.y, p.z + 1i32),
+        4u8 => block_at(p.dim, p.x - 1i32, p.y, p.z),
+        _ => block_at(p.dim, p.x + 1i32, p.y, p.z),
+    }
+}
+
+/// Splits at most `amount` EMC evenly between neighbors that take some. Relays never feed relays.
+priv fn send_emc(mut st: ServerState, i: u64, amount: u64) -> bool needs { marrow.WorldRead } {
+    if amount == 0u64 { return false }
+    let to: [u64; 6] = [0u64; 6]
+    let n: u64 = 0u64
+    for side in 0u8..6u8 {
+        let .Some(j) = machine_find(st.machines, neighbor(st.machines.list[i].pos, side)) else { continue }
+        if machine_is_relay(st.machines.list[i].kind) && machine_is_relay(st.machines.list[j].kind) { continue }
+        if !takes_emc(st.machines.list[j], st.emc) || !machine_live(st.machines.list[j]) { continue }
+        to[n] = j
+        n += 1u64
+    }
+    if n == 0u64 || amount < n { return false }
+    for k in 0u64..n {
+        let each: u64 = amount / n
+        if st.machines.list[i].energy < each { each = st.machines.list[i].energy }
+        let sent: u64 = machine_fill(mut st.machines.list[to[k]], each)
+        st.machines.list[i].energy -= sent
+    }
+    true
+}
+
+/// Collectors give each neighboring relay a small bonus.
+priv fn send_bonus(mut st: ServerState, i: u64) needs { marrow.WorldRead } {
+    for side in 0u8..6u8 {
+        let .Some(j) = machine_find(st.machines, neighbor(st.machines.list[i].pos, side)) else { continue }
+        if !machine_is_relay(st.machines.list[j].kind) || !machine_live(st.machines.list[j]) { continue }
+        let part: f64 = st.machines.list[j].part + relay_bonus(st.machines.list[j].kind)
+        if part >= 1.0f64 {
+            // A full relay loses the bonus, as upstream does.
+            let _ = machine_fill(mut st.machines.list[j], 1u64)
+            part -= 1.0f64
+        }
+        st.machines.list[j].part = part
+    }
+}
+
+/// Makes EMC from light. The fraction carries over.
+priv fn collector_gain(mut m: Machine, sun: u64) -> bool {
+    if m.energy >= machine_capacity(m.kind) { return false }
+    m.part += collector_rate(m.kind).to_f64() * sun.to_f64() / 320.0f64
+    if m.part >= 1.0f64 { m.part -= machine_fill(mut m, std.f64.floor(m.part).to_u64()).to_f64() }
+    true
+}
+
+/// Charges the star or upgrades the fuel in the working slot. `true` when the slot keeps the EMC to itself.
+priv fn collector_work(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: storage.SlotStack = m.slots[1u64]
+    if st_is_empty(a) { return false }
+    let cap: u64 = star_capacity(a.item_hash)
+    if cap > 0u64 {
+        if star_stored(a.meta_id) >= cap { return false }
+        let rate: u64 = collector_rate(m.kind)
+        m.energy -= star_put(mut m, 1u64, if m.energy < rate { m.energy } else { rate })
+        return true
+    }
+    if !emc_is_fuel(emc, a.item_hash) { return false }
+    let ring: Vec<(u64, u64)> = fuel_ring(emc)
+    let (v, next, next_v): (u64, u64, u64) = fuel_next(ring.view_of(), a.item_hash)
+    if next == 0u64 { return false }
+    if !st_is_empty(m.slots[0u64]) {
+        next = m.slots[0u64].item_hash
+        next_v = emc_base(emc, next)
+    }
+    if next_v < v || m.energy < next_v - v { return true }
+    let out: storage.SlotStack = m.slots[2u64]
+    if st_is_empty(out) { m.slots[2u64] = st_plain(next, 1i32) }
+    else if out.item_hash == next && out.meta_id == 0u32 && out.count < out.max_stack { m.slots[2u64] = st_with_count(out, out.count + 1i32) }
+    else { return true }
+    m.energy -= next_v - v
+    m.slots[1u64] = st_with_count(a, a.count - 1i32)
+    true
+}
+
+/// Feeds finished fuel back in, unless it is the target and still has room.
+priv fn collector_rotate(mut m: Machine) {
+    let a: storage.SlotStack = m.slots[2u64]
+    if st_is_empty(a) { return }
+    let lock: u64 = m.slots[0u64].item_hash
+    if lock == a.item_hash && a.count < a.max_stack { return }
+    m.slots[2u64] = row_insert(mut m, a, 3u64, m.slots.len())
+}
+
+/// One collector tick.
+priv fn collector_tick(mut st: ServerState, i: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let k: u8 = st.machines.list[i].kind
+    let changed: bool = machine_compact(mut st.machines.list[i])
+    if collector_gain(mut st.machines.list[i], sun_level(st.machines.list[i].pos)) { changed = true }
+    if st.machines.list[i].energy > 0u64 {
+        if !collector_work(mut st.machines.list[i], st.emc) {
+            let rate: u64 = collector_rate(k)
+            let have: u64 = st.machines.list[i].energy
+            let _ = send_emc(mut st, i, if have < rate { have } else { rate })
+            send_bonus(mut st, i)
+        }
+        changed = true
+    }
+    collector_rotate(mut st.machines.list[i])
+    changed
+}
+
+/// Burns the working slot: a star drains, anything else burns one item when all of its EMC fits.
+priv fn relay_burn(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let a: storage.SlotStack = m.slots[1u64]
+    if st_is_empty(a) { return false }
+    let room: u64 = machine_capacity(m.kind) - m.energy
+    if star_capacity(a.item_hash) > 0u64 {
+        let rate: u64 = relay_rate(m.kind)
+        let n: u64 = star_take(mut m, 1u64, if room < rate { room } else { rate })
+        m.energy += n
+        return n > 0u64
+    }
+    let v: u64 = emc_sell_value(emc_value(emc, a.item_hash, a.meta_id))
+    if v == 0u64 || v > room { return false }
+    m.energy += v
+    m.slots[1u64] = st_with_count(a, a.count - 1i32)
+    true
+}
+
+/// One relay tick.
+priv fn relay_tick(mut st: ServerState, i: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let rate: u64 = relay_rate(st.machines.list[i].kind)
+    let have: u64 = st.machines.list[i].energy
+    let changed: bool = send_emc(mut st, i, if have < rate { have } else { rate })
+    if machine_compact(mut st.machines.list[i]) { changed = true }
+    if relay_burn(mut st.machines.list[i], st.emc) { changed = true }
+    have = st.machines.list[i].energy
+    let n: u64 = star_put(mut st.machines.list[i], 0u64, if have < rate { have } else { rate })
+    st.machines.list[i].energy -= n
+    changed || n > 0u64
+}
+
+/// Comparator level for an amount: 0 when empty, 15 when full, 1 to 14 between.
+pub fn scale_signal(have: u64, max: u64) -> u8 {
+    if have == 0u64 { return 0u8 }
+    if have >= max { return 15u8 }
+    std.f64.floor(have.to_f64() / max.to_f64() * 13.0f64 + 1.5f64).to_u8()
+}
+
+/// EMC the working slot of a collector still needs for its next item, and whether it holds fuel.
+priv fn fuel_goal(m: Machine, emc: EmcTable) -> (bool, u64) {
+    let item: u64 = m.slots[1u64].item_hash
+    if item == 0u64 || !emc_is_fuel(emc, item) { return (false, 0u64) }
+    let ring: Vec<(u64, u64)> = fuel_ring(emc)
+    let (v, _, goal): (u64, u64, u64) = fuel_next(ring.view_of(), item)
+    if !st_is_empty(m.slots[0u64]) { goal = emc_base(emc, m.slots[0u64].item_hash) }
+    if goal < v { return (false, 0u64) }
+    (true, goal - v)
+}
+
+priv fn power_signal(m: Machine, emc: EmcTable) -> u8 needs { marrow.WorldRead } {
+    if machine_is_collector(m.kind) && !st_is_empty(m.slots[1u64]) {
+        let cap: u64 = star_capacity(m.slots[1u64].item_hash)
+        if cap > 0u64 { return scale_signal(star_stored(m.slots[1u64].meta_id), cap) }
+        let (_, goal): (bool, u64) = fuel_goal(m, emc)
+        return scale_signal(m.energy, goal)
+    }
+    scale_signal(m.energy, machine_capacity(m.kind))
+}
+
+/// Screen numbers. Collectors: EMC, light, star charge and capacity, fuel progress. Relays: EMC, both slots' charge.
+priv fn power_data(m: Machine, emc: EmcTable) -> Vec<u64> needs { marrow.WorldRead } {
+    let out: Vec<u64> = [m.energy]
+    if machine_is_collector(m.kind) {
+        out.push(sun_level(m.pos))
+        out.push(star_stored(m.slots[1u64].meta_id))
+        out.push(star_capacity(m.slots[1u64].item_hash))
+        let (fuel, goal): (bool, u64) = fuel_goal(m, emc)
+        if goal == 0u64 { goal = 1u64 }
+        out.push(if fuel && m.energy < goal { m.energy } else if fuel { goal } else { 0u64 })
+        out.push(goal)
+        return out
+    }
+    for i in [0u64, 1u64] {
+        let a: storage.SlotStack = m.slots[i]
+        let cap: u64 = star_capacity(a.item_hash)
+        out.push(if cap > 0u64 { star_stored(a.meta_id) } else if i == 1u64 { a.count.to_u64() } else { 0u64 })
+        out.push(if cap > 0u64 { cap } else { a.max_stack.to_u64() })
+    }
+    out
+}
+
+/// Draws one piece of a sheet when it has a size.
+priv fn piece(name: str, u: f32, v: f32, x: f32, y: f32, w: f32, h: f32) needs { marrow.Ui } {
+    if w >= 1.0f32 && h >= 1.0f32 { let _ = sheet(name, u, v, marrow.rect(x, y, w, h)) }
+}
+
+priv fn draw_collector(c: ClientState, x: f32, y: f32) needs { marrow.Ui } {
+    let t: u8 = c.extra - M_COLLECTOR
+    let name: str = "collector${t + 1u8}"
+    let (s, tx): (f32, f32) = if t == 0u8 { (0.0f32, 0.0f32) } else if t == 1u8 { (16.0f32, 25.0f32) } else { (34.0f32, 43.0f32) }
+    let sun: f32 = bar(c.data[1u64], 16u64, 12.0f32)
+    piece(name, 177.0f32 + tx, 13.0f32 - sun, x + 126.0f32 + s, y + 49.0f32 - sun, 12.0f32, sun)
+    piece(name, 0.0f32, 166.0f32, x + 64.0f32 + s, y + 18.0f32, bar(c.data[0u64], machine_capacity(c.extra), 48.0f32), 10.0f32)
+    piece(name, 0.0f32, 166.0f32, x + 64.0f32 + s, y + 58.0f32, bar(c.data[2u64], c.data[3u64], 48.0f32), 10.0f32)
+    let fuel: f32 = bar(c.data[4u64], c.data[5u64], 24.0f32)
+    piece(name, 176.0f32 + tx, 38.0f32 - fuel, x + 138.0f32 + s, y + 55.0f32 - fuel, 10.0f32, fuel + 1.0f32)
+    let have: u64 = c.data[0u64]
+    machine_label("projecte.collector.emc", "$have", x + 60.0f32 + s, y + 32.0f32)
+    if c.data[2u64] > 0u64 { machine_label("projecte.collector.star", emc_format(prim.U128.from_u64(c.data[2u64])), x + 60.0f32 + s, y + 44.0f32) }
+}
+
+priv fn draw_relay(c: ClientState, x: f32, y: f32) needs { marrow.Ui, marrow.Assets } {
+    let t: u8 = c.extra - M_RELAY
+    let n: u8 = t + 1u8
+    let name: str = "relay$n"
+    let title_x: f32 = if t == 0u8 { 10.0f32 } else if t == 1u8 { 28.0f32 } else { 38.0f32 }
+    let (ex, ey): (f32, f32) = if t == 0u8 { (88.0f32, 24.0f32) } else if t == 1u8 { (107.0f32, 25.0f32) } else { (125.0f32, 39.0f32) }
+    let v: f32 = if t == 0u8 { 177.0f32 } else if t == 1u8 { 183.0f32 } else { 195.0f32 }
+    let shift: f32 = if t == 0u8 { 64.0f32 } else if t == 1u8 { 86.0f32 } else { 105.0f32 }
+    let (sx, sy): (f32, f32) = if t == 0u8 { (0.0f32, 0.0f32) } else if t == 1u8 { (17.0f32, 1.0f32) } else { (37.0f32, 15.0f32) }
+    piece(name, 30.0f32, v, x + shift, y + 6.0f32, bar(c.data[0u64], machine_capacity(c.extra), 102.0f32), 10.0f32)
+    piece(name, 0.0f32, v, x + 116.0f32 + sx, y + 67.0f32 + sy, bar(c.data[1u64], c.data[2u64], 30.0f32), 10.0f32)
+    piece(name, 0.0f32, v, x + 64.0f32 + sx, y + 67.0f32 + sy, bar(c.data[3u64], c.data[4u64], 30.0f32), 10.0f32)
+    machine_label("projecte.relay.title", tr("gui.projecte.relay.mk$n", "Relay MK$n"), x + title_x, y + 6.0f32)
+    machine_label("projecte.relay.emc", emc_format(prim.U128.from_u64(c.data[0u64])), x + ex, y + ey)
+}

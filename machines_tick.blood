@@ -72,7 +72,10 @@ priv fn fill_signal(m: Machine, first: u64) -> u8 {
     1u8 + std.f64.floor(14.0f64 * sum / (m.slots.len() - first).to_f64()).to_u8()
 }
 
-priv fn machine_signal(m: Machine) -> u8 { fill_signal(m, if machine_ghost(m.kind) { 1u64 } else { 0u64 }) }
+priv fn machine_signal(m: Machine, emc: EmcTable) -> u8 needs { marrow.WorldRead } {
+    if machine_is_collector(m.kind) || machine_is_relay(m.kind) { return power_signal(m, emc) }
+    fill_signal(m, if machine_ghost(m.kind) { 1u64 } else { 0u64 })
+}
 
 /// Whether the machine's block stands in a loaded chunk.
 priv fn machine_live(m: Machine) -> bool needs { marrow.WorldRead } {
@@ -96,8 +99,10 @@ pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marr
             let k: u8 = st.machines.list[i].kind
             let changed: bool = false
             if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
+            if machine_is_collector(k) { changed = collector_tick(mut st, i) }
+            if machine_is_relay(k) { changed = relay_tick(mut st, i) }
             if changed { machine_changed(mut st) }
-            let level: u8 = machine_signal(st.machines.list[i])
+            let level: u8 = machine_signal(st.machines.list[i], st.emc)
             if level != st.machines.list[i].signal {
                 let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
                 marrow.WorldWrite.comparator_set(d, x, y, z, level)

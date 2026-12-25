@@ -78,6 +78,12 @@ pub fn machine_path(k: u8) -> str {
         1u8 => "alchemical_chest",
         2u8 => "condenser_mk1",
         3u8 => "condenser_mk2",
+        4u8 => "collector_mk1",
+        5u8 => "collector_mk2",
+        6u8 => "collector_mk3",
+        7u8 => "relay_mk1",
+        8u8 => "relay_mk2",
+        9u8 => "relay_mk3",
         _ => "",
     }
 }
@@ -97,15 +103,38 @@ pub fn machine_size(k: u8) -> u64 {
         1u8 => 104u64,
         2u8 => 92u64,
         3u8 => 85u64,
+        4u8 => 11u64,
+        5u8 => 15u64,
+        6u8 => 19u64,
+        7u8 => 8u64,
+        8u8 => 14u64,
+        9u8 => 22u64,
         _ => 0u64,
     }
 }
 
 /// Largest stored EMC of a kind.
-pub fn machine_capacity(k: u8) -> u64 { MACHINE_LIMIT }
+pub fn machine_capacity(k: u8) -> u64 {
+    match k {
+        1u8 => 1000u64,
+        4u8 => 10000u64,
+        5u8 => 30000u64,
+        6u8 => 60000u64,
+        7u8 => 100000u64,
+        8u8 => 1000000u64,
+        9u8 => 10000000u64,
+        _ => MACHINE_LIMIT,
+    }
+}
+
+/// Whether `k` is a collector.
+pub fn machine_is_collector(k: u8) -> bool { k >= 4u8 && k <= 6u8 }
+
+/// Whether `k` is a relay.
+pub fn machine_is_relay(k: u8) -> bool { k >= 7u8 && k <= 9u8 }
 
 /// Whether slot 0 is a template without a real item.
-pub fn machine_ghost(k: u8) -> bool { k == M_CONDENSER || k == M_CONDENSER2 }
+pub fn machine_ghost(k: u8) -> bool { k >= M_CONDENSER && k <= 6u8 }
 
 priv fn machine_new(k: u8, pos: BlockAt, owner: (u64, u64)) -> Machine {
     Machine {

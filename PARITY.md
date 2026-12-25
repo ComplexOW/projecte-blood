@@ -184,7 +184,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Alchemical chest ticks active items inside it|todo|
 |16 bag colors, stored per player|todo|
 |Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
-|Three collectors and three relays, fuel, charge, light, progress, lock and transfer|todo|
+|Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
 |Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
 |Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|
 |Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|

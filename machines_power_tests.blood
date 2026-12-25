@@ -1,0 +1,251 @@
+namespace projecte_blood
+
+/// Sky or block light above a block, stored as the simulated host keeps it.
+priv fn light(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, x: i32, block: u8, sky: u8) {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        for i in 0u64..st.dims.len() {
+            if st.dims[i].dim == 0i32 { let _ = st.dims[i].lights.insert(marrow.pack_block_pos(x, 65i32, 2i32), block | (sky << 4u8)) }
+        }
+    })
+}
+
+priv fn energy(x: i32) -> u64 needs { marrow.Core } {
+    let (e, _, _): (u64, u64, i32) = peek(x, 64i32, 2i32, 0u64)
+    e
+}
+
+priv fn stack_at(x: i32, slot: u64) -> storage.SlotStack needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return st_empty() }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, 64i32, 2i32)) else { return st_empty() }
+    s[0u64].machines.list[i].slots[slot]
+}
+
+test "fuel_ring_is_sorted_and_ends" {
+    let t: EmcTable = emc_table_new()
+    let ring: Vec<(u64, u64)> = fuel_ring(t)
+    assert ring.len() == 15u64
+    for i in 1u64..ring.len() {
+        let (a, _): (u64, u64) = ring[i - 1u64]
+        let (b, _): (u64, u64) = ring[i]
+        assert a <= b
+    }
+    let (v, next, nv): (u64, u64, u64) = fuel_next(ring.view_of(), mc_hash("charcoal"))
+    assert v == 32u64 && next == mc_hash("redstone") && nv == 64u64
+    assert !collector_takes(t, pe_hash("aeternalis_fuel_block"))
+    assert collector_takes(t, mc_hash("coal"))
+    assert collector_takes(t, pe_hash("klein_star_ein"))
+    assert !collector_takes(t, mc_hash("diamond"))
+}
+
+test "sky_darkens_like_vanilla" {
+    assert sky_darken(6000i64, 0.0f64, 0.0f64) == 0u8
+    assert sky_darken(18000i64, 0.0f64, 0.0f64) == 11u8
+    assert sky_darken(-6000i64, 0.0f64, 0.0f64) == 11u8
+    assert sky_darken(133i64, 0.0f64, 0.0f64) == 0u8
+    assert sky_darken(11867i64, 0.0f64, 0.0f64) == 0u8
+    assert sky_darken(6000i64, 1.0f64, 0.0f64) == 3u8
+    assert sky_darken(6000i64, 1.0f64, 1.0f64) == 5u8
+}
+
+test "signals_scale" {
+    assert scale_signal(0u64, 10u64) == 0u8
+    assert scale_signal(1u64, 10000u64) == 1u8
+    assert scale_signal(5000u64, 10000u64) == 8u8
+    assert scale_signal(9999u64, 10000u64) == 14u8
+    assert scale_signal(10000u64, 10000u64) == 15u8
+}
+
+test "collector_makes_emc_and_upgrades_fuel" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let coal: u64 = mc_hash("coal")
+    let powder: u64 = mc_hash("gunpowder")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 4u8, 1i32, 64i32, 2i32)
+        light(sim, 1i32, 15u8, 0u8)
+        // MK1 at full light: 4 * 16 / 320 = 0.2 EMC per tick.
+        ticks(sim, 100u64)
+        assert energy(1i32) >= 19u64 && energy(1i32) <= 20u64
+        light(sim, 1i32, 0u8, 0u8)
+        let was: u64 = energy(1i32)
+        // Darkness still counts as level 1: 0.0125 EMC per tick.
+        ticks(sim, 100u64)
+        assert energy(1i32) - was <= 2u64
+
+        // Coal (128) becomes gunpowder (192) for 64 EMC, then goes back in to rise further.
+        put_energy(1i32, 64i32, 2i32, 64u64)
+        put(1i32, 64i32, 2i32, 5u64, plain(coal, 2i32))
+        ticks(sim, 1u64)
+        assert energy(1i32) <= 1u64
+        assert count_in(1i32, 64i32, 2i32, coal) == 1i32
+        assert count_in(1i32, 64i32, 2i32, powder) == 1i32
+        assert st_is_empty(stack_at(1i32, 2u64))
+
+        // With a target the result jumps to it and waits in the output.
+        put(1i32, 64i32, 2i32, 0u64, plain(mc_hash("coal_block"), 1i32))
+        for j in 1u64..11u64 { put(1i32, 64i32, 2i32, j, st_empty()) }
+        put(1i32, 64i32, 2i32, 1u64, plain(coal, 1i32))
+        put_energy(1i32, 64i32, 2i32, 1000u64)
+        ticks(sim, 3u64)
+        assert count_in(1i32, 64i32, 2i32, coal) == 1i32
+        put_energy(1i32, 64i32, 2i32, 1024u64)
+        ticks(sim, 1u64)
+        assert stack_at(1i32, 2u64).item_hash == mc_hash("coal_block")
+        assert count_in(1i32, 64i32, 2i32, coal) == 0i32
+
+        // Pipes: products at the bottom, inputs at the sides.
+        let ins: u8 = marrow.PORT_IO_OP_INSERT
+        let out: u8 = marrow.PORT_IO_OP_EXTRACT
+        assert port(sim, out, 1i32, 3u8, mc_hash("coal_block"), 0u32, 1i64, false) == 0i64
+        assert port(sim, out, 1i32, 0u8, mc_hash("coal_block"), 0u32, 1i64, false) == 1i64
+        assert port(sim, ins, 1i32, 1u8, coal, 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 3u8, mc_hash("diamond"), 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 3u8, coal, 0u32, 9999i64, true) == 512i64
+
+        // The target is a template. Breaking drops no coal block.
+        block_event(sim, 4u8, 1i32, 64i32, 2i32, 1u32)
+        on_block_break()
+        assert dropped(sim, mc_hash("coal_block")) == 0i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "collector_menu_moves_and_sets_target" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let coal: u64 = mc_hash("coal")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 6u8, 1i32, 64i32, 2i32)
+        light(sim, 1i32, 0u8, 0u8)
+        give(0u16, coal, 9i32, 0u32)
+        give(1u16, mc_hash("diamond"), 9i32, 0u32)
+        use_block(sim, 6u8, 1i32, 64i32, 2i32, 1u32)
+        let hot: i32 = 19i32 + 27i32
+        click_as(sim, 1u32, 1u32, hot + 1i32, 2u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, mc_hash("diamond")) == 0i32
+        assert marrow.WorldRead.player_slot_get(1u32, 9u16).amount == 9i64
+        click_as(sim, 1u32, 1u32, hot, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, 0i32, 0u8, 0i32)
+        // The output takes nothing. The input takes the cursor.
+        click_as(sim, 1u32, 1u32, 2i32, 0u8, 0i32)
+        assert st_is_empty(stack_at(1i32, 2u64))
+        click_as(sim, 1u32, 1u32, 3i32, 0u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, coal) == 10i32
+        ticks(sim, 1u64)
+        // The working slot fills from the inputs.
+        assert stack_at(1i32, 1u64).count == 9i32
+    }
+    marrow.sim_close(move sim)
+}
+
+test "collector_charges_star_before_sharing" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let ein: u64 = pe_hash("klein_star_ein")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 5u8, 1i32, 64i32, 2i32)
+        place(sim, 7u8, 2i32, 64i32, 2i32)
+        light(sim, 1i32, 0u8, 0u8)
+        put_energy(1i32, 64i32, 2i32, 100u64)
+        put(1i32, 64i32, 2i32, 1u64, storage.SlotStack { item_hash: ein, count: 1i32, max_stack: 1i32, meta_id: 0u32 })
+        ticks(sim, 2u64)
+        assert star_stored(stack_at(1i32, 1u64).meta_id) == 24u64
+        assert energy(2i32) == 0u64
+        put(1i32, 64i32, 2i32, 1u64, st_empty())
+        ticks(sim, 1u64)
+        assert energy(2i32) == 12u64
+        // Twenty working ticks beside an MK1 relay add one bonus EMC.
+        put_energy(1i32, 64i32, 2i32, 20000u64)
+        ticks(sim, 20u64)
+        assert energy(2i32) >= 252u64 && energy(2i32) <= 254u64
+        assert energy(1i32) >= 19760u64 && energy(1i32) <= 19762u64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "relay_burns_charges_and_feeds_condensers_not_relays" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let dia: u64 = mc_hash("diamond")
+    let ein: u64 = pe_hash("klein_star_ein")
+    let star: storage.SlotStack = storage.SlotStack { item_hash: ein, count: 1i32, max_stack: 1i32, meta_id: 0u32 }
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 7u8, 1i32, 64i32, 2i32)
+        place(sim, 7u8, 2i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 4u64, plain(dia, 13i32))
+        ticks(sim, 1u64)
+        // Inputs move to the working slot, where one item burns per tick.
+        assert energy(1i32) == 8192u64 && energy(2i32) == 0u64
+        assert stack_at(1i32, 1u64).count == 12i32
+        ticks(sim, 20u64)
+        // 12 diamonds fit in 100,000 EMC. The last one waits.
+        assert energy(1i32) == 98304u64
+        assert count_in(1i32, 64i32, 2i32, dia) == 1i32
+
+        put(1i32, 64i32, 2i32, 0u64, star)
+        ticks(sim, 2u64)
+        assert star_stored(stack_at(1i32, 0u64).meta_id) == 128u64
+        assert energy(1i32) == 98176u64
+        let out: u8 = marrow.PORT_IO_OP_EXTRACT
+        let half: u32 = stack_at(1i32, 0u64).meta_id
+        assert port(sim, out, 1i32, 0u8, ein, half, 1i64, false) == 0i64
+        let .Some(full) = star_with_stored(0u32, 50000u64) else {
+            assert false
+            return
+        }
+        star.meta_id = full
+        put(1i32, 64i32, 2i32, 0u64, star)
+        assert port(sim, out, 1i32, 3u8, ein, full, 1i64, false) == 0i64
+        assert port(sim, out, 1i32, 0u8, ein, full, 1i64, false) == 1i64
+        assert port(sim, marrow.PORT_IO_OP_INSERT, 1i32, 0u8, dia, 0u32, 1i64, false) == 0i64
+        assert port(sim, marrow.PORT_IO_OP_INSERT, 1i32, 1u8, ein, full, 1i64, false) == 1i64
+
+        // A star in the working slot drains at the relay's rate.
+        put(2i32, 64i32, 2i32, 1u64, star)
+        ticks(sim, 1u64)
+        assert energy(2i32) == 64u64
+        assert star_stored(stack_at(2i32, 1u64).meta_id) == 49936u64
+
+        // A condenser with a template takes EMC, one without does not.
+        place(sim, M_CONDENSER, 3i32, 64i32, 2i32)
+        ticks(sim, 1u64)
+        assert energy(3i32) == 0u64
+        put(3i32, 64i32, 2i32, 0u64, plain(dia, 1i32))
+        let before: u64 = energy(2i32)
+        ticks(sim, 1u64)
+        assert energy(3i32) == 64u64
+        assert energy(2i32) == before
+        assert marrow.sim_comparator_get(sim, 0i32, 1i32, 64i32, 2i32) == 14u8
+    }
+    marrow.sim_close(move sim)
+}
+
+test "relay_state_survives_a_reload" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 9u8, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 21u64, plain(mc_hash("cobblestone"), 64i32))
+        put_energy(1i32, 64i32, 2i32, 9999999u64)
+        on_world_save()
+        on_world_load()
+        assert energy(1i32) == 9999999u64
+        assert stack_at(1i32, 21u64).count == 64i32
+        block_event(sim, 9u8, 1i32, 64i32, 2i32, 0u32)
+        on_block_break()
+        assert dropped(sim, mc_hash("cobblestone")) == 64i64
+    }
+    marrow.sim_close(move sim)
+}
