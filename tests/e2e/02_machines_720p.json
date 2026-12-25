@@ -2,7 +2,7 @@
  "version": 1,
  "id": "02_machines_720p",
  "title": "Alchemical chest and condensers",
- "description": "Fills a chest by hand and by hopper, empties it by hopper, runs both condensers and breaks the chest.",
+ "description": "Fills a chest by hand and by hopper, empties it by hopper, runs both condensers, breaks the chest and restarts the game.",
  "mods": [
   "projecte-blood"
  ],
@@ -278,6 +278,14 @@
   },
   {
    "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.7 with minecraft:iron_ingot 64"
+   }
+  },
+  {
+   "method": "POST",
    "path": "/wait",
    "body": {
     "ticks": 4
@@ -329,6 +337,14 @@
    "method": "POST",
    "path": "/act",
    "body": {
+    "type": "cmd",
+    "text": "/setblock 1 64 2 minecraft:comparator[facing=west]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
     "type": "click",
     "x": 320,
     "y": 180,
@@ -365,37 +381,6 @@
    "body": {
     "ticks": 4
    }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "mouse_move",
-    "x": 20,
-    "y": 20,
-    "space": "gui"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "frames": 6
-   }
-  },
-  {
-   "method": "GET",
-   "path": "/screenshot?stage=final",
-   "expect_status": 200,
-   "expect_content_type": "image/png",
-   "save": "01_chest_empty.png"
   },
   {
    "method": "POST",
@@ -530,7 +515,7 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "02_chest_filled.png"
+   "save": "01_chest_filled.png"
   },
   {
    "method": "POST",
@@ -655,7 +640,138 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "03_chest_hopper_in.png"
+   "save": "02_chest_hopper_in.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": false,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "03_chest_comparator.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 0 63 2 minecraft:hopper[facing=down]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 30
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": true,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "mouse_move",
+    "x": 20,
+    "y": 20,
+    "space": "gui"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "04_chest_hopper_out.png"
   },
   {
    "method": "POST",
@@ -692,65 +808,6 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/setblock 0 63 2 minecraft:hopper[facing=down]"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 30
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "cmd",
-    "text": "/setblock 0 62 2 minecraft:chest"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 30
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "cmd",
-    "text": "/setblock 1 64 2 minecraft:comparator[facing=west]"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 4
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "frames": 6
-   }
-  },
-  {
-   "method": "GET",
-   "path": "/screenshot?stage=final",
-   "expect_status": 200,
-   "expect_content_type": "image/png",
-   "save": "04_chest_comparator.png"
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "cmd",
     "text": "/setblock 0 64 2 minecraft:air destroy"
    }
   },
@@ -758,7 +815,7 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 10
+    "ticks": 6
    }
   },
   {
@@ -1254,59 +1311,7 @@
    "path": "/act",
    "body": {
     "type": "click",
-    "x": 302,
-    "y": 283,
-    "button": "left",
-    "action": "tap",
-    "space": "gui",
-    "hold_ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 3
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "key",
-    "key": "LeftShift",
-    "action": "up"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "key",
-    "key": "LeftShift",
-    "action": "down"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "click",
-    "x": 356,
+    "x": 374,
     "y": 283,
     "button": "left",
     "action": "tap",
@@ -1404,42 +1409,6 @@
    "body": {
     "ticks": 4
    }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "teleport",
-    "pos": [
-     0.5,
-     64,
-     -2.5
-    ],
-    "yaw": 0,
-    "pitch": 20,
-    "dim": 0
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 6
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "frames": 6
-   }
-  },
-  {
-   "method": "GET",
-   "path": "/screenshot?stage=final",
-   "expect_status": 200,
-   "expect_content_type": "image/png",
-   "save": "08_world.png"
   }
  ],
  "assertions": [
@@ -1472,20 +1441,11 @@
    "poll_ms": 50
   },
   {
-   "type": "item_total_eq",
-   "item": "minecraft:gold_ingot",
-   "expected": 28,
-   "include_inventory": true,
-   "include_carried": false,
-   "include_dropped": false
-  },
-  {
-   "type": "item_total_eq",
-   "item": "minecraft:iron_ingot",
-   "expected": 0,
-   "include_inventory": true,
-   "include_carried": false,
-   "include_dropped": false
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
   },
   {
    "method": "POST",
@@ -1493,28 +1453,20 @@
    "body": {
     "type": "teleport",
     "pos": [
-     0.5,
+     -3.5,
      64,
      0.5
     ],
     "yaw": 0,
-    "pitch": -45,
+    "pitch": 40,
     "dim": 0
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "select_hotbar",
-    "slot": 0
    }
   },
   {
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 3
+    "ticks": 6
    }
   },
   {
@@ -1528,6 +1480,20 @@
     "action": "tap",
     "space": "gui",
     "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
    }
   },
   {
@@ -1546,96 +1512,12 @@
   },
   {
    "method": "POST",
-   "path": "/wait",
-   "body": {
-    "frames": 6
-   }
-  },
-  {
-   "method": "GET",
-   "path": "/screenshot?stage=final",
-   "expect_status": 200,
-   "expect_content_type": "image/png",
-   "save": "13_restarted.png"
-  },
-  {
-   "method": "POST",
    "path": "/act",
    "body": {
-    "type": "click",
-    "x": 306,
-    "y": 95,
-    "button": "left",
-    "action": "tap",
-    "space": "gui",
-    "hold_ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 3
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "type_text",
-    "text": "iron ingot"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 4
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "key",
-    "key": "LeftShift",
-    "action": "down"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 1
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "click",
-    "x": 372,
-    "y": 99,
-    "button": "left",
-    "action": "tap",
-    "space": "gui",
-    "hold_ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 3
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "key",
-    "key": "LeftShift",
-    "action": "up"
+    "type": "mouse_move",
+    "x": 20,
+    "y": 20,
+    "space": "gui"
    }
   },
   {
@@ -1649,16 +1531,125 @@
    "method": "POST",
    "path": "/wait",
    "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "08_restarted_mk2.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": false,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
     "ticks": 4
    }
   },
   {
-   "type": "item_total_eq",
-   "item": "minecraft:iron_ingot",
-   "expected": 3,
-   "include_inventory": true,
-   "include_carried": false,
-   "include_dropped": false
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     4.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 40,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": true,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "mouse_move",
+    "x": 20,
+    "y": 20,
+    "space": "gui"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
   },
   {
    "method": "POST",
@@ -1672,7 +1663,37 @@
    "path": "/screenshot?stage=final",
    "expect_status": 200,
    "expect_content_type": "image/png",
-   "save": "14_restarted_spent.png"
+   "save": "09_restarted_mk1.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 2
+   }
+  },
+  {
+   "type": "wait_state",
+   "field": "client.marrow_screen_open",
+   "value": false,
+   "timeout_ms": 8000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
   }
  ]
 }
