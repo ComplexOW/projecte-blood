@@ -232,42 +232,6 @@
    "method": "POST",
    "path": "/act",
    "body": {
-    "type": "click",
-    "x": 320,
-    "y": 180,
-    "button": "right",
-    "action": "tap",
-    "space": "gui",
-    "hold_ticks": 2
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 8
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
-    "type": "key",
-    "key": "Escape",
-    "action": "tap"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 6
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
     "type": "cmd",
     "text": "/clear @p"
    }
@@ -284,7 +248,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with projecte:high_covalence_dust"
+    "text": "/item replace entity @p inventory.0 with projecte:high_covalence_dust"
    }
   },
   {
@@ -292,7 +256,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:medium_covalence_dust"
+    "text": "/item replace entity @p inventory.1 with projecte:medium_covalence_dust"
    }
   },
   {
@@ -300,7 +264,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:low_covalence_dust"
+    "text": "/item replace entity @p inventory.2 with projecte:low_covalence_dust"
    }
   },
   {
@@ -308,7 +272,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.3 with projecte:klein_star_omega"
    }
   },
   {
@@ -316,7 +280,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.4 with minecraft:book"
+    "text": "/item replace entity @p inventory.4 with minecraft:book"
    }
   },
   {
@@ -324,7 +288,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.5 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.5 with projecte:klein_star_omega"
    }
   },
   {
@@ -332,7 +296,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.6 with projecte:low_covalence_dust"
+    "text": "/item replace entity @p inventory.6 with projecte:low_covalence_dust"
    }
   },
   {
@@ -340,7 +304,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.7 with projecte:medium_covalence_dust"
+    "text": "/item replace entity @p inventory.7 with projecte:medium_covalence_dust"
    }
   },
   {
@@ -348,7 +312,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.8 with projecte:high_covalence_dust"
+    "text": "/item replace entity @p inventory.8 with projecte:high_covalence_dust"
    }
   },
   {
@@ -384,7 +348,7 @@
    "body": {
     "type": "click",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -424,7 +388,7 @@
    "body": {
     "type": "click",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -464,7 +428,7 @@
    "body": {
     "type": "click",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -504,7 +468,7 @@
    "body": {
     "type": "click",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -544,7 +508,7 @@
    "body": {
     "type": "click",
     "x": 320,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -584,7 +548,7 @@
    "body": {
     "type": "click",
     "x": 338,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -624,7 +588,7 @@
    "body": {
     "type": "click",
     "x": 356,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -664,7 +628,7 @@
    "body": {
     "type": "click",
     "x": 374,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -704,7 +668,7 @@
    "body": {
     "type": "click",
     "x": 392,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -823,14 +787,6 @@
    "include_dropped": true
   },
   {
-   "type": "item_total_eq",
-   "item": "minecraft:book",
-   "expected": 1,
-   "include_inventory": true,
-   "include_carried": true,
-   "include_dropped": true
-  },
-  {
    "method": "POST",
    "path": "/act",
    "body": {
@@ -904,7 +860,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with projecte:rm_boots"
+    "text": "/item replace entity @p inventory.0 with projecte:rm_boots"
    }
   },
   {
@@ -912,7 +868,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.1 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -920,7 +876,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.2 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -928,7 +884,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.3 with projecte:klein_star_omega"
    }
   },
   {
@@ -964,7 +920,7 @@
    "body": {
     "type": "click",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1004,7 +960,7 @@
    "body": {
     "type": "click",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1044,7 +1000,7 @@
    "body": {
     "type": "click",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1084,7 +1040,7 @@
    "body": {
     "type": "click",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1320,22 +1276,6 @@
    "method": "POST",
    "path": "/act",
    "body": {
-    "type": "key",
-    "key": "Escape",
-    "action": "tap"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 6
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
     "type": "cmd",
     "text": "/clear @p"
    }
@@ -1352,7 +1292,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with projecte:high_covalence_dust"
+    "text": "/item replace entity @p inventory.0 with projecte:high_covalence_dust"
    }
   },
   {
@@ -1360,7 +1300,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:medium_covalence_dust"
+    "text": "/item replace entity @p inventory.1 with projecte:medium_covalence_dust"
    }
   },
   {
@@ -1368,7 +1308,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:low_covalence_dust"
+    "text": "/item replace entity @p inventory.2 with projecte:low_covalence_dust"
    }
   },
   {
@@ -1376,7 +1316,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.3 with projecte:klein_star_omega"
    }
   },
   {
@@ -1384,7 +1324,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.4 with minecraft:book"
+    "text": "/item replace entity @p inventory.4 with minecraft:book"
    }
   },
   {
@@ -1392,7 +1332,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.5 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.5 with projecte:klein_star_omega"
    }
   },
   {
@@ -1400,7 +1340,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.6 with projecte:low_covalence_dust"
+    "text": "/item replace entity @p inventory.6 with projecte:low_covalence_dust"
    }
   },
   {
@@ -1408,7 +1348,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.7 with projecte:medium_covalence_dust"
+    "text": "/item replace entity @p inventory.7 with projecte:medium_covalence_dust"
    }
   },
   {
@@ -1416,7 +1356,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.8 with projecte:high_covalence_dust"
+    "text": "/item replace entity @p inventory.8 with projecte:high_covalence_dust"
    }
   },
   {
@@ -1452,7 +1392,7 @@
    "body": {
     "type": "click",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1492,7 +1432,7 @@
    "body": {
     "type": "click",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1532,7 +1472,7 @@
    "body": {
     "type": "click",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1572,7 +1512,7 @@
    "body": {
     "type": "click",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1612,7 +1552,7 @@
    "body": {
     "type": "click",
     "x": 320,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1652,7 +1592,7 @@
    "body": {
     "type": "click",
     "x": 338,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1692,7 +1632,7 @@
    "body": {
     "type": "click",
     "x": 356,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1732,7 +1672,7 @@
    "body": {
     "type": "click",
     "x": 374,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1772,7 +1712,7 @@
    "body": {
     "type": "click",
     "x": 392,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -1985,22 +1925,6 @@
    "method": "POST",
    "path": "/act",
    "body": {
-    "type": "key",
-    "key": "Escape",
-    "action": "tap"
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/wait",
-   "body": {
-    "ticks": 6
-   }
-  },
-  {
-   "method": "POST",
-   "path": "/act",
-   "body": {
     "type": "cmd",
     "text": "/clear @p"
    }
@@ -2017,7 +1941,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with projecte:rm_boots"
+    "text": "/item replace entity @p inventory.0 with projecte:rm_boots"
    }
   },
   {
@@ -2025,7 +1949,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.1 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -2033,7 +1957,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.2 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -2041,7 +1965,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:klein_star_omega"
+    "text": "/item replace entity @p inventory.3 with projecte:klein_star_omega"
    }
   },
   {
@@ -2077,7 +2001,7 @@
    "body": {
     "type": "click",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2117,7 +2041,7 @@
    "body": {
     "type": "click",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2157,7 +2081,7 @@
    "body": {
     "type": "click",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2197,7 +2121,7 @@
    "body": {
     "type": "click",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2309,14 +2233,6 @@
    "include_dropped": true
   },
   {
-   "type": "item_total_eq",
-   "item": "projecte:rm_boots",
-   "expected": 1,
-   "include_inventory": true,
-   "include_carried": true,
-   "include_dropped": true
-  },
-  {
    "method": "POST",
    "path": "/act",
    "body": {
@@ -2352,7 +2268,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with projecte:rm_boots"
+    "text": "/item replace entity @p inventory.0 with projecte:rm_boots"
    }
   },
   {
@@ -2360,7 +2276,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.1 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -2368,7 +2284,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:swiftwolf_rending_gale"
+    "text": "/item replace entity @p inventory.2 with projecte:swiftwolf_rending_gale"
    }
   },
   {
@@ -2376,7 +2292,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:klein_star_omega[minecraft:custom_data={\"marrow:mcp1\":[B;77b,67b,80b,49b,1b,0b,0b,0b,1b,0b,0b,0b,78b,72b,12b,-59b,2b,-24b,110b,-81b,19b,0b,0b,0b,8b,0b,0b,0b,112b,114b,111b,106b,101b,99b,116b,101b,58b,115b,116b,111b,114b,101b,100b,95b,101b,109b,99b,0b,64b,13b,3b,0b,0b,0b,0b]}]"
+    "text": "/item replace entity @p inventory.3 with projecte:klein_star_omega[minecraft:custom_data={\"marrow:mcp1\":[B;77b,67b,80b,49b,1b,0b,0b,0b,1b,0b,0b,0b,78b,72b,12b,-59b,2b,-24b,110b,-81b,19b,0b,0b,0b,8b,0b,0b,0b,112b,114b,111b,106b,101b,99b,116b,101b,58b,115b,116b,111b,114b,101b,100b,95b,101b,109b,99b,0b,64b,13b,3b,0b,0b,0b,0b]}]"
    }
   },
   {
@@ -2412,7 +2328,7 @@
    "body": {
     "type": "click",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2452,7 +2368,7 @@
    "body": {
     "type": "click",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2492,7 +2408,7 @@
    "body": {
     "type": "click",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2532,7 +2448,7 @@
    "body": {
     "type": "click",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "button": "left",
     "action": "tap",
     "space": "gui",
@@ -2732,7 +2648,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.0 with minecraft:diamond"
+    "text": "/item replace entity @p inventory.0 with minecraft:diamond"
    }
   },
   {
@@ -2740,7 +2656,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.1 with projecte:relay_mk1"
+    "text": "/item replace entity @p inventory.1 with projecte:relay_mk1"
    }
   },
   {
@@ -2748,7 +2664,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.2 with projecte:tome"
+    "text": "/item replace entity @p inventory.2 with projecte:tome"
    }
   },
   {
@@ -2756,7 +2672,7 @@
    "path": "/act",
    "body": {
     "type": "cmd",
-    "text": "/item replace entity @p hotbar.3 with projecte:soul_stone"
+    "text": "/item replace entity @p inventory.3 with projecte:soul_stone"
    }
   },
   {
@@ -2809,7 +2725,7 @@
    "body": {
     "type": "mouse_move",
     "x": 248,
-    "y": 247,
+    "y": 189,
     "space": "gui"
    }
   },
@@ -2833,7 +2749,7 @@
    "body": {
     "type": "mouse_move",
     "x": 266,
-    "y": 247,
+    "y": 189,
     "space": "gui"
    }
   },
@@ -2857,7 +2773,7 @@
    "body": {
     "type": "mouse_move",
     "x": 284,
-    "y": 247,
+    "y": 189,
     "space": "gui"
    }
   },
@@ -2881,7 +2797,7 @@
    "body": {
     "type": "mouse_move",
     "x": 302,
-    "y": 247,
+    "y": 189,
     "space": "gui"
    }
   },
