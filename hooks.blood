@@ -1,0 +1,11 @@
+namespace projecte_blood
+
+/// Logs that the mod loaded.
+pub fn on_init() needs { marrow.Core } {
+    marrow.Core.log(marrow.LogLevel.Info, "projecte: loaded")
+}
+
+/// Runs on clean shutdown.
+pub fn on_shutdown() needs { marrow.Core } {
+    marrow.Core.log(marrow.LogLevel.Info, "projecte: stopped")
+}

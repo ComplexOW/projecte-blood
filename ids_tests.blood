@@ -1,0 +1,15 @@
+namespace projecte_blood
+
+test "hashes use full resource names" {
+    assert pe_hash("dark_matter") == prim.id_hash_full("projecte:dark_matter")
+    assert mc_hash("dirt") != pe_hash("dirt")
+}
+
+test "loads on init" {
+    let s: std.sync.Shared<std.sync.Mutex<marrow.SimState>> = marrow.sim_new()
+    provide { marrow.SimHost(s) } {
+        on_init()
+        on_shutdown()
+    }
+    marrow.sim_close(move s)
+}

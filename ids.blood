@@ -1,0 +1,20 @@
+namespace projecte_blood
+
+// Resource names shared by every module. Items and blocks are named by their
+// upstream path under the `projecte` namespace and compared by 64-bit hash.
+
+/// Resource namespace, kept identical to upstream.
+pub const PE_NS: str = "projecte"
+
+/// Mod identifier in `marrow.blood`.
+pub const PE_MOD_ID: str = "projecte-blood"
+
+/// Returns the `xxh64` hash of `projecte:<path>`.
+pub fn pe_hash(path: str) -> u64 {
+    prim.id_hash_full("projecte:$path")
+}
+
+/// Returns the `xxh64` hash of `minecraft:<path>`.
+pub fn mc_hash(path: str) -> u64 {
+    prim.id_hash_full("minecraft:$path")
+}
