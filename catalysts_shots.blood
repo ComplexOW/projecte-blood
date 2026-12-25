@@ -193,7 +193,7 @@ pub fn box_around(p: marrow.Vec3d, r: f64) -> (marrow.Vec3d, marrow.Vec3d) {
 pub fn block_of(v: f64) -> i32 { std.f64.floor(v).to_i32() }
 
 /// Moves every shot by one tick.
-pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let i = 0u64
     while i < st.shots.len() {
         let s = st.shots[i]
@@ -221,7 +221,7 @@ pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, ma
     }
 }
 
-priv fn shot_tick(mut st: ServerState, mut s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn shot_tick(mut st: ServerState, mut s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let bx = block_of(s.pos.x)
     let by = block_of(s.pos.y)
     let bz = block_of(s.pos.z)
@@ -369,8 +369,8 @@ pub fn in_tag(tag: str, key: u64) -> bool needs { marrow.Data } {
 }
 
 /// Places a source of water or lava in the clicked block or in front of it.
-pub fn place_fluid(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8, water: bool) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
-    if face > 5u8 || (water && dim == -1i32) { return false }
+pub fn place_fluid(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8, water: bool) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if face > 5u8 || (water && dim == -1i32 && !cfg_on(CFG_OP_EVERTIDE)) { return false }
     let fluid = if water { "minecraft:water" } else { "minecraft:lava" }
     let name = philo_name(marrow.WorldRead.get_block(dim, x, y, z))
     if name == "minecraft:cauldron" && may_edit(player, dim, x, y, z) {
@@ -442,7 +442,7 @@ pub fn lightning(dim: i32, at: marrow.Vec3d) -> bool needs { marrow.WorldWrite }
     !ai.EntityId.is_null(marrow.WorldWrite.spawn_entity_nbt(dim, at, mc_hash("lightning_bolt"), ""))
 }
 
-priv fn shot_hit_block(mut st: ServerState, s: Shot, b: marrow.BlockHit) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+priv fn shot_hit_block(mut st: ServerState, s: Shot, b: marrow.BlockHit) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     if s.kind == SHOT_LENS {
         lens_explode(s)
         return

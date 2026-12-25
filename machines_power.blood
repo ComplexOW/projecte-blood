@@ -277,7 +277,7 @@ priv fn collector_tick(mut st: ServerState, i: u64) -> bool needs { marrow.World
 }
 
 /// Burns the working slot: a star drains, anything else burns one item when all of its EMC fits.
-priv fn relay_burn(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn relay_burn(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let a: storage.SlotStack = m.slots[1u64]
     if st_is_empty(a) { return false }
     let room: u64 = machine_capacity(m.kind) - m.energy
@@ -295,7 +295,7 @@ priv fn relay_burn(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRe
 }
 
 /// One relay tick.
-priv fn relay_tick(mut st: ServerState, i: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+priv fn relay_tick(mut st: ServerState, i: u64) -> bool needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let rate: u64 = relay_rate(st.machines.list[i].kind)
     let have: u64 = st.machines.list[i].energy
     let changed: bool = send_emc(mut st, i, if have < rate { have } else { rate })

@@ -92,7 +92,7 @@ pub fn send_knowledge(player_id: u32, rec: PlayerRec, emc: EmcTable, items: Set<
 }
 
 /// EMC gained by burning one item.
-pub fn sell_value(emc: EmcTable, s: storage.SlotStack) -> u64 needs { marrow.WorldRead } {
+pub fn sell_value(emc: EmcTable, s: storage.SlotStack) -> u64 needs { marrow.WorldRead, marrow.Save } {
     if st_is_empty(s) { return 0u64 }
     emc_sell_value(emc_value(emc, s.item_hash, s.meta_id))
 }
@@ -111,11 +111,11 @@ priv fn tr_learn(mut rec: PlayerRec, mut cx: TrCtx, pid: u32, item: u64) needs {
 
 /// Burns `n` items of a stack. Returns whether the item was accepted.
 priv fn tr_burn(mut rec: PlayerRec, mut cx: TrCtx, emc: EmcTable, pid: u32, s: storage.SlotStack, n: i32) -> bool needs {
-    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
     let tome: bool = s.item_hash == pe_hash("tome")
     let v: u64 = sell_value(emc, s)
-    if n <= 0i32 || (v == 0u64 && !tome) { return false }
+    if n <= 0i32 || (emc_value(emc, s.item_hash, s.meta_id) == 0u64 && !tome) { return false }
     tr_learn(mut rec, mut cx, pid, s.item_hash)
     rec_add_emc(mut rec, prim.U128.mul_u64(v, n.to_u64()))
     true
@@ -235,7 +235,7 @@ priv fn tr_after(mut s: Session, mut rec: PlayerRec, mut cx: TrCtx, emc: EmcTabl
 
 /// Handles one click in the table. Player slots must be fresh. Returns whether knowledge changed.
 pub fn transmute_click(mut s: Session, mut rec: PlayerRec, emc: EmcTable, slot: i32, action: storage.SlotAction, param: i32, item: u64, creative: bool) -> bool needs {
-    marrow.WorldRead, marrow.WorldWrite, marrow.Net
+    marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
     let cx: TrCtx = TrCtx { creative: creative, know_changed: false }
     let before: Vec<storage.SlotStack> = s.cs.slots.clone()
@@ -267,7 +267,7 @@ pub fn transmute_click(mut s: Session, mut rec: PlayerRec, emc: EmcTable, slot: 
                 }
             }
         }
-        if tr_burn(mut rec, mut cx, emc, s.player_id, st, st.count) { s.cs.slots[at] = st_empty() }
+        if (sell_value(emc, st) > 0u64 || st.item_hash == pe_hash("tome")) && tr_burn(mut rec, mut cx, emc, s.player_id, st, st.count) { s.cs.slots[at] = st_empty() }
         transmute_load(mut s, rec)
         return cx.know_changed
     }

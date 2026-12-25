@@ -1,10 +1,26 @@
 namespace projecte_blood
 
 /// Every line ProjectE adds to an item's tooltip: help and state, pedestal effect, then EMC.
-pub fn tip_lines(c: ClientState, item: u64, meta: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+pub fn tip_lines(c: ClientState, item: u64, meta: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead, marrow.Save, marrow.Data } {
     let out: Vec<str> = tip_item(item, meta)
-    for line in pedestal_lines(item) { out.push(line.clone()) }
+    if cfg_on(CFG_TIP_PEDESTAL) {
+        for line in pedestal_lines(rings_new(), item) { out.push(line.clone()) }
+    }
+    if cfg_on(CFG_TIP_TAGS) {
+        for line in tag_lines(item) { out.push(line.clone()) }
+    }
     for line in emc_lines(c, item, meta, count) { out.push(line.clone()) }
+    out
+}
+
+/// The tags of an item, one per line.
+pub fn tag_lines(item: u64) -> Vec<str> needs { marrow.Data } {
+    let out: Vec<str> = Vec.new<str>()
+    let raw: Vec<u8> = Vec.filled<u8>(16384u64, 0u8)
+    let n: i64 = marrow.Data.entry_tags(marrow.TAG_KIND_ITEM, item, mut raw.view_of_mut())
+    if n <= 0i64 || n > 16384i64 { return out }
+    let .Ok { value } = (try std.text.from_utf8_slice(raw.view_of()[0u64..n.to_u64()])) else { return out }
+    for tag in value.split("\n") { if !tag.is_empty() { out.push("§f#$tag") } }
     out
 }
 
@@ -50,7 +66,7 @@ priv fn tip_switch(key: str, on: bool) -> str needs { marrow.Assets } {
 }
 
 /// Help and state lines of an item.
-pub fn tip_item(item: u64, meta: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+pub fn tip_item(item: u64, meta: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead, marrow.Save } {
     let out: Vec<str> = Vec.new<str>()
     if item == pe_hash("arcana_ring") && !item_active(meta) {
         out.push("§c${tr("tooltip.projecte.arcana.inactive", "Inactive!")}")
@@ -89,7 +105,7 @@ pub fn tip_item(item: u64, meta: u32) -> Vec<str> needs { marrow.Assets, marrow.
         out.push(tip_key("gem.projecte.step_assist.prompt", "key.projecte.boots_toggle", "X"))
         out.push(tip_switch("step_assist", item_byte(meta, pe_hash("step_assist")) == 1u8))
     }
-    if tip_power(item) is .Some((key, rate, room)) {
+    if tip_power(item) is .Some((key, rate, room)) && cfg_on(CFG_TIP_STATS) {
         let a: str = emc_format(prim.U128.from_u64(rate))
         let b: str = emc_format(prim.U128.from_u64(room))
         out.push("§5${tr1("emc.projecte.$key", "", "§9$a§5")}")
@@ -98,18 +114,26 @@ pub fn tip_item(item: u64, meta: u32) -> Vec<str> needs { marrow.Assets, marrow.
     out
 }
 
-/// EMC lines of an item. The learned line needs shift, as upstream does by default.
-pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead } {
+/// One EMC line. With covalence loss it also shows what burning returns.
+priv fn emc_line(stack: bool, v: u64, sell: u64, count: u32, loss: bool) -> str needs { marrow.Assets } {
+    let all: str = emc_format(prim.U128.mul_u64(v, count.to_u64()))
+    let key: str = if stack { "emc.projecte.tooltip.stack" } else { "emc.projecte.tooltip" }
+    if !loss { return "§e${tr1(key, if stack { "Stack EMC: %s" } else { "EMC: %s" }, "§f$all")}" }
+    let back: str = emc_format(prim.U128.mul_u64(sell, count.to_u64()))
+    let text: str = tr("$key.with_sell", if stack { "Stack EMC: %1$$s (%2$$s)" } else { "EMC: %1$$s (%2$$s)" })
+    "§e${text.replace("%1$$s", "§f$all§e").replace("%2$$s", "§9$back§e")}"
+}
+
+/// EMC lines of an item. The settings decide which of them need shift.
+pub fn emc_lines(c: ClientState, item: u64, meta_id: u32, count: u32) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.WorldRead, marrow.Save } {
     let out: Vec<str> = Vec.new<str>()
     let v: u64 = emc_value(c.emc, item, meta_id)
-    if v > 0u64 {
-        let one: str = emc_format(prim.U128.from_u64(v))
-        out.push("§e${tr1("emc.projecte.tooltip", "EMC: %s", "§f$one")}")
-        if count > 1u32 {
-            let all: str = emc_format(prim.U128.mul_u64(v, count.to_u64()))
-            out.push("§e${tr1("emc.projecte.tooltip.stack", "Stack EMC: %s", "§f$all")}")
-        }
-        if shift_held() {
+    if v > 0u64 && cfg_on(CFG_TIP_EMC) && (!cfg_on(CFG_TIP_EMC_SHIFT) || shift_held()) {
+        let loss: bool = cfg_num(CFG_EMC_LOSS) < 1.0f64
+        let sell: u64 = emc_sell_value(v)
+        out.push(emc_line(false, v, sell, 1u32, loss))
+        if count > 1u32 { out.push(emc_line(true, v, sell, count, loss)) }
+        if !cfg_on(CFG_TIP_LEARNED_SHIFT) || shift_held() {
             if client_knows(c, item) { out.push("§e${tr("emc.projecte.has_knowledge", "Learned")}") } else { out.push("§c${tr("emc.projecte.no_knowledge", "Unlearned")}") }
         }
     }

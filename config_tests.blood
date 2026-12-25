@@ -41,3 +41,88 @@ test "defaults are written once and edits count at once" {
     sim_config(s, "misc.lookingAtDisplay", "no")
     provide { marrow.SimHost(s) } { assert !cfg_on(CFG_LOOK_AT) }
 }
+
+test "covalence loss lowers what burning returns" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        assert emc_sell_value(0u64) == 0u64 && emc_sell_value(9007199254740993u64) == 9007199254740993u64
+        sim_config(s, "difficulty.covalenceLoss", "0.3")
+        assert emc_sell_value(10u64) == 3u64 && emc_sell_value(5u64) == 1u64 && emc_sell_value(1u64) == 1u64
+        sim_config(s, "difficulty.covalenceLossRounding", "false")
+        assert emc_sell_value(1u64) == 0u64 && emc_sell_value(0u64) == 0u64
+        let c: ClientState = client_state_new()
+        let dia: u64 = mc_hash("diamond")
+        assert emc_lines(c, dia, 0u32, 2u32) == ["§eEMC: §f8,192§e (§92,457§e)", "§eStack EMC: §f16,384§e (§94,914§e)"]
+    }
+}
+
+test "tooltip settings hide their lines" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    marrow.sim_add_named_tag(s, marrow.TAG_KIND_ITEM, "c:gems/diamond", [mc_hash("diamond")])
+    provide { marrow.SimHost(s) } {
+        let c: ClientState = client_state_new()
+        let dia: u64 = mc_hash("diamond")
+        assert tip_lines(c, dia, 0u32, 1u32).len() == 1u64
+        sim_config(s, "tooltips.tag", "true")
+        assert tip_lines(c, dia, 0u32, 1u32)[0u64] == "§f#c:gems/diamond"
+        sim_config(s, "tooltips.shift_emc", "true")
+        assert tip_lines(c, dia, 0u32, 1u32).len() == 1u64
+        marrow.sim_set_key(s, marrow.KEY_LEFT_SHIFT, true)
+        assert tip_lines(c, dia, 0u32, 1u32).len() == 3u64
+        marrow.sim_set_key(s, marrow.KEY_LEFT_SHIFT, false)
+        sim_config(s, "tooltips.shift_emc", "false")
+        sim_config(s, "tooltips.shift_learned", "false")
+        assert tip_lines(c, dia, 0u32, 1u32)[2u64].contains("Unlearned")
+        sim_config(s, "tooltips.emc", "false")
+        assert tip_lines(c, dia, 0u32, 1u32).len() == 1u64
+        let relay: u64 = pe_hash("relay_mk1")
+        assert tip_item(relay, 0u32).len() == 2u64
+        sim_config(s, "tooltips.statToolTips", "false")
+        assert tip_item(relay, 0u32).is_empty()
+        let ring: u64 = pe_hash("soul_stone")
+        assert tip_lines(c, ring, 0u32, 1u32).len() == 3u64
+        sim_config(s, "cooldown.pedestal.soul", "-1")
+        assert tip_lines(c, ring, 0u32, 1u32)[1u64].contains("disabled")
+        sim_config(s, "tooltips.pedestal", "false")
+        assert tip_lines(c, ring, 0u32, 1u32).is_empty()
+    }
+}
+
+test "pedestal lines name the configured times" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let r = rings_new()
+        assert pedestal_wait(R_SWRG) == 70i32 && pedestal_wait(R_WATCH) == 0i32
+        sim_config(s, "cooldown.pedestal.swrg", "0")
+        assert pedestal_wait(R_SWRG) == 0i32
+        sim_config(s, "effects.timePedBonus", "0")
+        assert pedestal_lines(r, pe_hash("watch_of_flowing_time")).len() == 2u64
+        sim_config(s, "effects.timePedMobSlowness", "1")
+        assert pedestal_lines(r, pe_hash("watch_of_flowing_time"))[1u64].contains("disabled")
+        sim_config(s, "items.enableTimeWatch", "false")
+        assert pedestal_wait(R_WATCH) == -1i32
+    }
+}
+
+test "player cooldowns hold back shots and blasts, and -1 stops them" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    sim_player(s)
+    let item: u64 = pe_hash("gem_chestplate")
+    provide { marrow.SimHost(s) } {
+        assert cooldown_ok(1u32, item, CFG_PLAYER_GEM_CHEST) && cooldown_ok(1u32, item, CFG_PLAYER_GEM_CHEST)
+        sim_config(s, "cooldown.player.gemChest", "-1")
+        assert !cooldown_ok(1u32, item, CFG_PLAYER_GEM_CHEST)
+        sim_config(s, "cooldown.player.gemChest", "40")
+        assert cooldown_ok(1u32, item, CFG_PLAYER_GEM_CHEST) && !cooldown_ok(1u32, item, CFG_PLAYER_GEM_CHEST)
+    }
+}
+
+test "the pulsing outline fades in and out" {
+    assert pulse_alpha(0u64) == 127u32
+    assert pulse_alpha(549778714u64) >= 254u32 && pulse_alpha(1649336143u64) <= 1u32
+    assert pulse_alpha(2199114858u64) == 127u32
+}

@@ -72,7 +72,7 @@ test "gem armor heals, feeds, lights the dark and speeds up its wearer" {
         assert sim_modifier(s, "projecte:armor") == 1.0f64
         assert sim_modifier(s, "projecte:gem_step_assist") == 0.4f64
         assert sim_modifier(s, "projecte:gem_gravity") == 0.0f64
-        assert g.recs[0u64].heal_wait == 20u8 && g.recs[0u64].feed_wait == 20u8
+        assert g.recs[0u64].heal_wait == 20i32 && g.recs[0u64].feed_wait == 20i32
         assert matter_key(mut g, 1u32, KEY_HELMET)
         for slot in [38u16, 36u16] { assert marrow.WorldWrite.set_player_slot(1u32, slot, marrow.stack_handle_empty()) }
         armor_tick(mut g)

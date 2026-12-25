@@ -4,8 +4,7 @@
 
 - The harvest band cuts tall seagrass without removing its water.
 - The void ring lands at the target block coordinates.
-
-- Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits.
+- Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits. It covers tooltips, cooldowns, covalence loss, the watch, tools and rings.
 - Repair talismans mend the main hand when the player is not swinging.
 
 ## 0.3.10 (2026-12-26)

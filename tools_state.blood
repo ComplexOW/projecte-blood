@@ -26,9 +26,9 @@ pub struct GearRec {
     /// Fluid whose amulet speeds the player up: 1 water, 2 lava, 0 none.
     pub fluid: u8
     /// Ticks until the helmet may heal again.
-    pub heal_wait: u8
+    pub heal_wait: i32
     /// Ticks until the chestplate may feed again.
-    pub feed_wait: u8
+    pub feed_wait: i32
     /// Whether the player was on the ground last tick.
     pub grounded: bool
     /// Vertical distance moved last tick.
@@ -93,7 +93,7 @@ pub fn gear_index(mut g: GearState, player: u32) -> u64 {
     }
     g.recs.push(GearRec {
         player: player, eff: 0.0f64, brk: 0.0f64, dmg: 0.0f64, attack_tick: 0u64, armed: false,
-        fast: false, step: false, night: false, traits: 0u32, fluid: 0u8, heal_wait: 0u8, feed_wait: 0u8, grounded: true, fall: 0.0f64,
+        fast: false, step: false, night: false, traits: 0u32, fluid: 0u8, heal_wait: 0i32, feed_wait: 0i32, grounded: true, fall: 0.0f64,
         last_y: 0.0f64, gravity: 0.0f64, star: false, star_at: (0i32, 0i32, 0i32, 0i32), blast_tick: 0u64,
     })
     g.recs.len() - 1u64

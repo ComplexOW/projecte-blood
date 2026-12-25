@@ -4,7 +4,6 @@ namespace projecte_blood
 /// whether it had redstone power, and the ticks until the next particles.
 pub const M_PEDESTAL: u8 = 12u8
 priv const SPARK_TICKS: u32 = 10u32
-priv const WATCH_TICKS: u32 = 18u32
 /// Blocks from a player within which pedestal items are sent.
 pub const STAND_RANGE: i32 = 64i32
 /// Most pedestals one client shows.
@@ -41,14 +40,25 @@ pub fn pedestal_effect(r: RingState, item: u64) -> bool {
     k != 0u8 && k != R_GEM && k != R_ARCANA
 }
 
-/// Ticks between two effects, or zero for effects that run every tick.
-pub fn pedestal_wait(k: u8) -> u32 {
-    if k == R_ARCHANGEL || k == R_IGNITION || k == R_ZERO { return 40u32 }
-    if k == R_HARVEST || k == R_BODY || k == R_SOUL { return 10u32 }
-    if k == R_LIFE { return 5u32 }
-    if k == R_TALISMAN { return 20u32 }
-    if k == R_SWRG { return 70u32 }
-    0u32
+/// Setting with the ticks between two effects, or `.None` for effects that run every tick.
+priv fn pedestal_key(k: u8) -> Option<CfgKey> {
+    if k == R_ARCHANGEL { return .Some(CFG_PED_ARCHANGEL) }
+    if k == R_IGNITION { return .Some(CFG_PED_IGNITION) }
+    if k == R_ZERO { return .Some(CFG_PED_ZERO) }
+    if k == R_HARVEST { return .Some(CFG_PED_HARVEST) }
+    if k == R_BODY { return .Some(CFG_PED_BODY) }
+    if k == R_SOUL { return .Some(CFG_PED_SOUL) }
+    if k == R_LIFE { return .Some(CFG_PED_LIFE) }
+    if k == R_TALISMAN { return .Some(CFG_PED_REPAIR) }
+    if k == R_SWRG { return .Some(CFG_PED_SWRG) }
+    .None
+}
+
+/// Ticks between two effects, zero for effects that run every tick, or -1 when the effect is switched off.
+pub fn pedestal_wait(k: u8) -> i32 needs { marrow.Save } {
+    if k == R_WATCH && !cfg_on(CFG_WATCH) { return -1i32 }
+    let .Some(key) = pedestal_key(k) else { return 0i32 }
+    cfg_int(key)
 }
 
 /// Comparator level: 0 empty, 5 without an effect, 10 resting, 15 active.
@@ -175,11 +185,13 @@ pub fn pedestal_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, m
         st.machines.list[i].burn[3u64] = SPARK_TICKS
     } else { st.machines.list[i].burn[3u64] -= 1u32 }
     let k = ring_kind(st.rings, st.machines.list[i].slots[0u64].item_hash)
+    let wait = pedestal_wait(k)
+    if wait < 0i32 { return changed }
     if st.machines.list[i].burn[0u64] > 0u32 {
         st.machines.list[i].burn[0u64] -= 1u32
         return changed
     }
-    st.machines.list[i].burn[0u64] = pedestal_wait(k)
+    st.machines.list[i].burn[0u64] = wait.to_u32()
     let lo = marrow.Vec3d { x: (p.x - 4i32).to_f64(), y: (p.y - 4i32).to_f64(), z: (p.z - 4i32).to_f64() }
     let hi = marrow.Vec3d { x: (p.x + 5i32).to_f64(), y: (p.y + 5i32).to_f64(), z: (p.z + 5i32).to_f64() }
     if k == R_HOLE || k == R_VOID || k == R_MIND { return pedestal_pull(mut st, i, k, lo, hi) || changed }
@@ -194,8 +206,10 @@ pub fn pedestal_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, m
             if (e.flags & marrow.ENTITY_FLAG_ON_FIRE) != 0u32 { let _ = marrow.WorldWrite.entity_set_fire(id, 0i32) }
         }
     } else if k == R_WATCH {
-        flow_box(mut st, p.dim, lo, hi, WATCH_TICKS)
-        slow_mobs(p.dim, lo, hi, 0.1f64)
+        let bonus = cfg_int(CFG_WATCH_BONUS)
+        let slow = cfg_num(CFG_WATCH_SLOW)
+        if bonus > 0i32 { flow_box(mut st, p.dim, lo, hi, bonus.to_u32()) }
+        if slow < 1.0f64 { slow_mobs(p.dim, lo, hi, slow) }
     } else if k == R_ARCHANGEL || k == R_IGNITION || k == R_SWRG { pedestal_strike(mut st, p, k, lo, hi) }
     // Evertide and volcanite change the weather upstream. Marrow keeps that behind the Host capability.
     changed
@@ -395,7 +409,7 @@ pub fn pedestal_draw(c: ClientState, cam: marrow.CameraPose) needs { marrow.Core
 }
 
 /// Tooltip lines of the pedestal, and of items that work on it.
-pub fn pedestal_lines(item: u64) -> Vec<str> needs { marrow.Assets, marrow.Input } {
+pub fn pedestal_lines(r: RingState, item: u64) -> Vec<str> needs { marrow.Assets, marrow.Input, marrow.Save } {
     let out = Vec.new<str>()
     if item == pe_hash("dm_pedestal") {
         let interact = key_label("key.use", "Right Button")
@@ -404,31 +418,31 @@ pub fn pedestal_lines(item: u64) -> Vec<str> needs { marrow.Assets, marrow.Input
         out.push("§f${tr1("pedestal.projecte.tooltip.2", "", interact)}")
         return out
     }
-    let names = [
-        "archangel_smite", "black_hole_band", "void_ring", "body_stone", "harvest_goddess_band", "ignition_ring", "life_stone", "mind_stone",
-        "repair_talisman", "soul_stone", "swiftwolf_rending_gale", "watch_of_flowing_time", "zero_ring", "evertide_amulet", "volcanite_amulet",
-    ]
-    // Translation key, number of lines and the seconds in the last line.
-    let texts: [(str, u64, str); 15] = [
-        ("archangel", 2u64, "2.0"), ("black_hole_band", 2u64, ""), ("black_hole_band", 2u64, ""), ("body_stone", 2u64, "0.5"), ("harvest_goddess", 3u64, "0.5"),
-        ("ignition", 2u64, "2.0"), ("life_stone", 2u64, "0.25"), ("mind_stone", 0u64, ""), ("repair_talisman", 2u64, "1.0"), ("soul_stone", 2u64, "0.5"),
-        ("swrg", 2u64, "3.5"), ("time_watch", 2u64, ""), ("zero", 3u64, "2.0"), ("", 0u64, ""), ("", 0u64, ""),
-    ]
-    for i in 0u64..names.len() {
-        if item != pe_hash(names[i]) { continue }
-        out.push("§5${tr("pedestal.projecte.on_pedestal", "On Pedestal:")}")
-        let (key, lines, secs) = texts[i]
-        if key.is_empty() {
-            // Upstream shows this line for effects that are switched off. Marrow cannot change the weather.
-            out.push("§c${tr("pedestal.projecte.item_disabled", "Pedestal function has been disabled!")}")
-        } else if lines == 0u64 {
-            out.push("§9${tr("pedestal.projecte.$key", "")}")
-        }
-        for j in 1u64..(lines + 1u64) {
-            let arg = if key == "time_watch" { if j == 1u64 { "18" } else { "0.100" } } else if secs.is_empty() { "" } else { tr1("misc.projecte.seconds", "%s seconds", secs) }
-            out.push("§9${tr1("pedestal.projecte.$key.$j", "", arg)}")
-        }
-        return out
+    let k = ring_kind(r, item)
+    if !pedestal_effect(r, item) { return out }
+    out.push("§5${tr("pedestal.projecte.on_pedestal", "On Pedestal:")}")
+    let first = out.len()
+    let wait = pedestal_wait(k)
+    if k == R_WATCH {
+        let bonus = cfg_int(CFG_WATCH_BONUS)
+        let slow = (cfg_num(CFG_WATCH_SLOW) * 1000.0f64 + 0.5f64).to_u64()
+        if bonus > 0i32 { out.push("§9${tr1("pedestal.projecte.time_watch.1", "", "$bonus")}") }
+        if slow < 1000u64 { out.push("§9${tr1("pedestal.projecte.time_watch.2", "", "0.${slow / 100u64}${slow / 10u64 % 10u64}${slow % 10u64}")}") }
+    } else if k == R_MIND {
+        out.push("§9${tr("pedestal.projecte.mind_stone", "")}")
+    } else if wait >= 0i32 && k > R_VOLCANITE {
+        // Translation key and number of lines. The last line names the seconds between two effects.
+        let (key, lines): (str, u64) = if k == R_ARCHANGEL { ("archangel", 2u64) } else if k == R_BODY { ("body_stone", 2u64) }
+            else if k == R_HARVEST { ("harvest_goddess", 3u64) } else if k == R_IGNITION { ("ignition", 2u64) }
+            else if k == R_LIFE { ("life_stone", 2u64) } else if k == R_TALISMAN { ("repair_talisman", 2u64) }
+            else if k == R_SOUL { ("soul_stone", 2u64) } else if k == R_SWRG { ("swrg", 2u64) }
+            else if k == R_ZERO { ("zero", 3u64) } else { ("black_hole_band", 2u64) }
+        let secs = ""
+        std.text.push_f64_shortest(mut secs, wait.to_f64() / 20.0f64)
+        let arg = if wait == 0i32 { tr1("misc.projecte.seconds.every_tick", "%s seconds (every tick)", secs) } else { tr1("misc.projecte.seconds", "%s seconds", secs) }
+        for j in 1u64..(lines + 1u64) { out.push("§9${tr1("pedestal.projecte.$key.$j", "", arg)}") }
     }
+    // Upstream shows this line for effects that are switched off. Evertide and volcanite cannot change the weather in Marrow.
+    if out.len() == first { out.push("§c${tr("pedestal.projecte.item_disabled", "Pedestal function has been disabled!")}") }
     out
 }

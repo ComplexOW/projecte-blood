@@ -72,7 +72,7 @@ priv fn torch_save(mut g: GearState) needs { marrow.Save } {
 /// Pushes mobs and projectiles away from every loaded torch and forgets removed ones.
 pub fn torch_tick(mut g: GearState) needs { marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     torch_load(mut g)
-    let hostile_only = marrow.cfg_bool("effects.interdictionMode", true)
+    let hostile_only = cfg_on(CFG_TORCH_HOSTILE)
     let i = 0u64
     while i < g.torches.len() {
         let (dim, x, y, z) = g.torches[i]

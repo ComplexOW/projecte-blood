@@ -146,7 +146,7 @@ pub fn matter_key(mut g: GearState, player: u32, key: u16) -> bool needs { marro
     if key < KEY_CHARGE || key > KEY_MODE { return false }
     if tool_key(mut g, player, false, key) { return true }
     let .Some(slot) = hand_slot(player, false) else { return false }
-    let free = held_stack(player, slot).is_none() || marrow.cfg_bool("misc.unsafeKeyBinds", false)
+    let free = held_stack(player, slot).is_none() || cfg_on(CFG_UNSAFE_KEYS)
     if free && gem_key(mut g, player, key) { return true }
     tool_key(mut g, player, true, key)
 }
@@ -161,9 +161,10 @@ priv fn gem_key(mut g: GearState, player: u32, key: u16) -> bool needs { marrow.
         tell_key(player, if g.recs[gi].armed { "gem.projecte.activate" } else { "gem.projecte.deactivate" })
         return true
     }
-    if !g.recs[gi].armed || !marrow.cfg_bool("difficulty.offensiveAbilities", false) { return false }
+    if !g.recs[gi].armed || !cfg_on(CFG_OFFENSIVE) { return false }
     let dim = marrow.WorldRead.player_dim(player)
     if key == KEY_EXTRA && chest {
+        if !cooldown_ok(player, pe_hash("gem_chestplate"), CFG_PLAYER_GEM_CHEST) { return false }
         g.recs[gi].blast_tick = marrow.Core.tick()
         return nova_blast(player, dim, marrow.WorldRead.player_pos(player), 9.0f32)
     }
@@ -175,7 +176,7 @@ priv fn gem_key(mut g: GearState, player: u32, key: u16) -> bool needs { marrow.
 }
 
 /// Runs worn gem armor for every player.
-pub fn armor_tick(mut g: GearState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+pub fn armor_tick(mut g: GearState) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     let ids: [u32; 256] = [0u32; 256]
     let n = marrow.WorldRead.player_list(mut ids).to_u64()
     for i in 0u64..(if n > 256u64 { 256u64 } else { n }) {
@@ -183,7 +184,7 @@ pub fn armor_tick(mut g: GearState) needs { marrow.Core, marrow.WorldRead, marro
     }
 }
 
-priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(v) = marrow.WorldRead.player_vitals(player) else { return }
     let gi = gear_index(mut g, player)
     let r = g.recs[gi]
@@ -194,10 +195,11 @@ priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Wo
     let boots = live && armor_kind(worn(player, FEET), FEET) == 3u8
     let me = marrow.player_entity(player)
     let again = marrow.Core.tick() % 20u64 == 0u64
-    if r.heal_wait > 0u8 { r.heal_wait -= 1u8 }
-    if r.feed_wait > 0u8 { r.feed_wait -= 1u8 }
-    if helm && r.heal_wait == 0u8 && v.health < v.max_health {
-        if marrow.WorldWrite.player_heal(player, 2.0f32) { r.heal_wait = 20u8 }
+    if r.heal_wait > 0i32 { r.heal_wait -= 1i32 }
+    if r.feed_wait > 0i32 { r.feed_wait -= 1i32 }
+    if helm && r.heal_wait == 0i32 && v.health < v.max_health {
+        let wait = cfg_int(CFG_PLAYER_HEAL)
+        if wait >= 0i32 && marrow.WorldWrite.player_heal(player, 2.0f32) { r.heal_wait = wait }
     }
     let night = false
     if helm {
@@ -208,8 +210,9 @@ priv fn gem_player(mut g: GearState, player: u32) needs { marrow.Core, marrow.Wo
     r.night = night
     if chest {
         let _ = marrow.WorldWrite.player_clear_fire(player)
-        if r.feed_wait == 0u8 && v.food < 20u32 {
-            if marrow.player_add_food(player, 2i32, 40.0f32) { r.feed_wait = 20u8 }
+        if r.feed_wait == 0i32 && v.food < 20u32 {
+            let wait = cfg_int(CFG_PLAYER_FEED)
+            if wait >= 0i32 && marrow.player_add_food(player, 2i32, 40.0f32) { r.feed_wait = wait }
         }
     }
     if boots { let _ = marrow.WorldWrite.player_set_move(player, marrow.MOVE_NO_FALL_DAMAGE, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32) }

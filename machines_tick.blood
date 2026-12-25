@@ -31,14 +31,15 @@ priv fn condense_space(m: Machine) -> bool {
 }
 
 /// Turns up to `n` items of the first usable input into EMC. Items without value stay.
-priv fn condense_burn(mut m: Machine, emc: EmcTable, whole: bool) -> bool needs { marrow.WorldRead } {
+priv fn condense_burn(mut m: Machine, emc: EmcTable, whole: bool) -> bool needs { marrow.WorldRead, marrow.Save } {
     let lock: u64 = m.slots[0u64].item_hash
     for j in 1u64..(if m.kind == M_CONDENSER2 { 43u64 } else { m.slots.len() }) {
         let a: storage.SlotStack = m.slots[j]
         if st_is_empty(a) || (!whole && a.item_hash == lock) { continue }
-        let v: u64 = emc_sell_value(emc_value(emc, a.item_hash, a.meta_id))
+        let worth: u64 = emc_value(emc, a.item_hash, a.meta_id)
+        let v: u64 = emc_sell_value(worth)
         let n: i32 = if whole { a.count } else { 1i32 }
-        if v == 0u64 || v > (MACHINE_LIMIT - m.energy) / n.to_u64() { continue }
+        if worth == 0u64 || v > (MACHINE_LIMIT - m.energy) / n.to_u64() { continue }
         m.energy += v * n.to_u64()
         m.slots[j] = st_with_count(a, a.count - n)
         return true
@@ -47,7 +48,7 @@ priv fn condense_burn(mut m: Machine, emc: EmcTable, whole: bool) -> bool needs 
 }
 
 /// One condenser tick. MK1 burns one item, then makes one. MK2 fills its output, then burns a stack.
-priv fn condense(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead } {
+priv fn condense(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.Save } {
     let cost: u64 = emc_base(emc, m.slots[0u64].item_hash)
     if cost == 0u64 { return false }
     if m.kind == M_CONDENSER {

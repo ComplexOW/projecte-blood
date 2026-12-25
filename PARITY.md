@@ -297,14 +297,14 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 
 |Scope|Key|Default and bounds|Status|
 |---|---|---|---|
-|Client|pulsatingOverlay|false|todo|
-|Client|emc|true|always on|
-|Client|shift_emc|false|always off|
-|Client|shift_learned|true|always on|
+|Client|pulsatingOverlay|false|done, the outline fades instead of a filled overlay|
+|Client|emc|true|done|
+|Client|shift_emc|false|done|
+|Client|shift_learned|true|done|
 |Client|pedestal|true|done|
-|Client|statToolTips|true|always on|
-|Client|tag|false|todo|
-|Common|debugLogging|false|todo|
+|Client|statToolTips|true|done|
+|Client|tag|false|done|
+|Common|debugLogging|false|not applicable, this port writes no debug messages|
 |Common|craftableTome|false|todo|
 |Common|fullKleinStars|false|todo|
 |Mapping|dumpToFile|false|todo|
@@ -315,24 +315,24 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Mapping|processor.persistent|processor.usePersistentComponents()|todo|
 |Server.cooldown.pedestal|archangel|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|body|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|evertide|20, -1, 2147483647|done|
+|Server.cooldown.pedestal|evertide|20, -1, 2147483647|blocked, Marrow keeps the weather behind the Host capability|
 |Server.cooldown.pedestal|harvest|10, -1, 2147483647|done|
 |Server.cooldown.pedestal|ignition|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|life|5, -1, 2147483647|done|
 |Server.cooldown.pedestal|repair|20, -1, 2147483647|done|
 |Server.cooldown.pedestal|swrg|70, -1, 2147483647|done|
 |Server.cooldown.pedestal|soul|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|done|
+|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|blocked, Marrow keeps the weather behind the Host capability|
 |Server.cooldown.pedestal|zero|40, -1, 2147483647|done|
 |Server.cooldown.player|projectile|0, -1, 2147483647|done|
-|Server.cooldown.player|gemChest|0, -1, 2147483647|todo|
+|Server.cooldown.player|gemChest|0, -1, 2147483647|done|
 |Server.cooldown.player|repair|20, -1, 2147483647|done|
 |Server.cooldown.player|heal|20, -1, 2147483647|done|
 |Server.cooldown.player|feed|20, -1, 2147483647|done|
 |Server.difficulty|offensiveAbilities|false|done|
 |Server.difficulty|katarDeathAura|1_000F, 0, 2147483647|done|
-|Server.difficulty|covalenceLoss|1.0, 0.1, 1.0|todo|
-|Server.difficulty|covalenceLossRounding|true|todo|
+|Server.difficulty|covalenceLoss|1.0, 0.1, 1.0|done|
+|Server.difficulty|covalenceLossRounding|true|done|
 |Server.effects|timePedBonus|18, 0, 256|done|
 |Server.effects|timePedMobSlowness|0.10, 0, 1|done|
 |Server.effects|interdictionMode|true|done|

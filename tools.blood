@@ -94,8 +94,7 @@ priv fn tool_area_attack(mut g: GearState, player: u32, offhand: bool, stack: st
     let wait = if speed > 0.1f64 { 20.0f64 / speed } else { 200.0f64 }
     if g.recs[gi].attack_tick != 0u64 && tick < g.recs[gi].attack_tick + std.f64.ceil(wait).to_u64() { return false }
     let all = tool_modes(h) == 2u8 && item_mode(stack.meta_id) == 1u8
-    let aura = marrow.cfg_f32("difficulty.katarDeathAura", 1000.0f32)
-    let amount = if katar { if aura > 0.0f32 { aura } else { 0.0f32 } } else { (marrow.WorldRead.entity_attr_value(me, prim.id_hash_full("minecraft:attack_damage")) ?? 1.0f64).to_f32() }
+    let amount = if katar { cfg_num(CFG_KATAR_AURA).to_f32() } else { (marrow.WorldRead.entity_attr_value(me, prim.id_hash_full("minecraft:attack_damage")) ?? 1.0f64).to_f32() }
     let p = marrow.WorldRead.player_pos(player)
     let r = 2.5f64 * charge.to_f64()
     let n = 0u32
@@ -410,7 +409,7 @@ priv fn use_campfire(ev: marrow.EventContext) -> bool needs { marrow.WorldRead, 
 pub fn tool_use_air(ev: marrow.EventContext) -> bool needs { marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     let h = ev.item_hash
     if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 || tool_modes(h) != 4u8 { return false }
-    if !marrow.cfg_bool("items.pickaxeAoeVeinMining", false) || marrow.cfg_bool("items.disableAllRadiusMining", false) { return false }
+    if !cfg_on(CFG_PICK_AREA_VEINS) || cfg_on(CFG_NO_RADIUS_MINING) { return false }
     let p = ev.player_id
     let (ok, _) = player_can_act(p)
     if !ok { return false }
@@ -445,7 +444,7 @@ pub fn tool_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Dat
     if charge > limit { return false }
     let state = marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)
     let block = state_block(state)
-    let area = !marrow.cfg_bool("items.disableAllRadiusMining", false)
+    let area = !cfg_on(CFG_NO_RADIUS_MINING)
     let katar = h == prim.id_hash_full("projecte:rm_katar")
     if katar || h == prim.id_hash_full("projecte:dm_axe") || h == prim.id_hash_full("projecte:rm_axe") {
         if use_axe(ev, charge) || (katar && use_soil(ev, charge, true)) { return true }
@@ -460,7 +459,7 @@ pub fn tool_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.Dat
     let shovel = star || h == prim.id_hash_full("projecte:dm_shovel") || h == prim.id_hash_full("projecte:rm_shovel")
     if shovel && (use_soil(ev, charge, false) || use_campfire(ev)) { return true }
     if !area { return false }
-    let whole = marrow.cfg_bool("items.pickaxeAoeVeinMining", false)
+    let whole = cfg_on(CFG_PICK_AREA_VEINS)
     if whole && !shovel && tool_modes(h) == 4u8 { return tool_use_air(ev) }
     let pick = h == prim.id_hash_full("projecte:dm_pick") || h == prim.id_hash_full("projecte:rm_pick")
     let gravel = shovel && in_tag("projecte:vein/shovel", block)
@@ -491,7 +490,7 @@ pub fn tool_break(ev: marrow.EventContext) needs { marrow.Save, marrow.WorldRead
     let .Some(stack) = held_stack(p, slot) else { return }
     if stack.item_hash != h { return }
     let mode = item_mode(stack.meta_id)
-    if mode == 0u8 || mode > 3u8 || marrow.cfg_bool("items.disableAllRadiusMining", false) { return }
+    if mode == 0u8 || mode > 3u8 || cfg_on(CFG_NO_RADIUS_MINING) { return }
     let .Some(hit) = player_target(p, 6.0f32) else { return }
     if hit.x != ev.x || hit.y != ev.y || hit.z != ev.z { return }
     let .Some((_, yaw, _)) = marrow.WorldRead.player_pose(p) else { return }

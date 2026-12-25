@@ -165,21 +165,22 @@ priv struct Plant {
     priv cut: u8
 }
 
-priv fn plant_of(mut seen: Vec<Plant>, id: u32) -> Plant needs { marrow.WorldRead, marrow.Data } {
+priv fn plant_of(mut seen: Vec<Plant>, id: u32, indirect: bool) -> Plant needs { marrow.WorldRead, marrow.Data } {
     for e in seen { if e.id == id { return e } }
     let p = Plant { id: id, bone: false, ripe: false, ages: false, cut: 0u8 }
     let (base, _) = philo_split(philo_name(id))
     let h = block_hash_of(id)
     let self_only = base != "minecraft:grass_block" && !base.ends_with("_nylium") && !base.ends_with("moss_block")
-    p.bone = self_only && (facts_of(id).flags & marrow.BLOCK_BONEMEALABLE) != 0u32
+    let boned = self_only || indirect
+    p.bone = boned && (facts_of(id).flags & marrow.BLOCK_BONEMEALABLE) != 0u32
     if marrow.WorldRead.block_plant_info(id) is .Some(i) {
         p.ripe = i.is_mature
-        p.bone = self_only && i.bonemealable
+        p.bone = boned && i.bonemealable
     }
     if base == "minecraft:sugar_cane" || base == "minecraft:bamboo" { p.cut = 2u8 }
     else if base == "minecraft:cactus" { p.cut = 3u8 }
     else if base == "minecraft:vine" { p.cut = 4u8 }
-    else if p.ripe && !base.ends_with("_stem") { p.cut = 1u8 }
+    else if self_only && p.ripe && !base.ends_with("_stem") { p.cut = 1u8 }
     else if !p.bone && (base == "minecraft:dead_bush" || base == "minecraft:tall_seagrass" || in_tag("minecraft:small_flowers", h)) { p.cut = 1u8 }
     p.ages = !p.bone && (base == "minecraft:nether_wart" || base == "minecraft:sugar_cane" || base == "minecraft:cactus")
     if in_tag("projecte:blacklist/harvest", h) { p.cut = 0u8 }
@@ -220,14 +221,15 @@ priv fn age_plant(id: u32, dim: i32, x: i32, y: i32, z: i32, steps: u32) needs {
 }
 
 /// Grows plants at random. With `harvest` they grow faster and ripe ones are cut.
-pub fn grow_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, harvest: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+pub fn grow_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, harvest: bool) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let c = cells_in(dim, lo, hi)
     let seen = Vec.new<Plant>()
+    let indirect = cfg_on(CFG_HARVEST_INDIRECT)
     let chance = if harvest { 16u64 } else { 32u64 }
     for i in 0u64..c.ids.len() {
         let id = c.ids[i]
         if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
-        let p = plant_of(mut seen, id)
+        let p = plant_of(mut seen, id, indirect)
         if !p.bone && !p.ages && p.cut == 0u8 { continue }
         let (x, y, z) = cell_at(c, i)
         if p.bone && !p.ripe {

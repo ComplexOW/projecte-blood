@@ -25,13 +25,13 @@ pub struct FlowState {
 pub fn flow_new() -> FlowState { FlowState { states: Map.new<u32, u8>(), since: 0u64, tick: 0u64, used: 0u32, at: 0u64 } }
 
 // Upstream leaves plants to the harvest goddess band, and skips flowing fluids and tagged blocks.
-priv fn flow_never(id: u32) -> bool needs { marrow.WorldRead, marrow.Data } {
+priv fn flow_never(id: u32) -> bool needs { marrow.WorldRead, marrow.Data, marrow.Save } {
     let f = facts_of(id).flags
     if (f & marrow.BLOCK_FLUID_ANY) != 0u32 && (f & marrow.BLOCK_FLUID_SOURCE) == 0u32 { return true }
     let h = block_hash_of(id)
     if in_tag("projecte:blacklist/time_watch", h) { return true }
     let (base, _) = philo_split(philo_name(id))
-    if base == "minecraft:grass_block" || base.ends_with("_nylium") || base.ends_with("moss_block") { return false }
+    if base == "minecraft:grass_block" || base.ends_with("_nylium") || base.ends_with("moss_block") { return cfg_on(CFG_HARVEST_INDIRECT) }
     (f & marrow.BLOCK_BONEMEALABLE) != 0u32 || marrow.WorldRead.block_plant_info(id).is_some() || in_tag("projecte:override/plantable", h)
         || base == "minecraft:sugar_cane" || base == "minecraft:cactus" || base == "minecraft:nether_wart"
 }
@@ -65,7 +65,7 @@ priv fn flow_entities(st: ServerState, dim: i32, lo: marrow.Vec3d, hi: marrow.Ve
     }
 }
 
-priv fn flow_random(mut f: FlowState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+priv fn flow_random(mut f: FlowState, dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d, ticks: u32) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let now = marrow.Core.tick()
     if now != f.tick {
         f.tick = now

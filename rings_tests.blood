@@ -68,8 +68,8 @@ test "body, soul and life stones pay once per bite or heal and share cooldowns" 
         assert v.food == 12u32 && v.health == 12.0f32
         // Full bars cost nothing.
         tune(s, 20u32, 20.0f32, 0u32)
-        b[0u64].gear.recs[0u64].feed_wait = 0u8
-        b[0u64].gear.recs[0u64].heal_wait = 0u8
+        b[0u64].gear.recs[0u64].feed_wait = 0i32
+        b[0u64].gear.recs[0u64].heal_wait = 0i32
         rings_tick(mut b[0u64])
         assert slot_emc(0u16) == 872u64
         // Outside the hotbar the stone rests.

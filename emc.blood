@@ -317,9 +317,15 @@ priv fn enchant_bonus(hash: u64) -> u64 {
     0u64
 }
 
-/// Default sell rate is one to one.
-@budget(max_heap_allocs: 0)
-pub fn emc_sell_value(v: u64) -> u64 { v }
+/// EMC gained by burning an item worth `v`.
+pub fn emc_sell_value(v: u64) -> u64 needs { marrow.Save } {
+    if v == 0u64 { return 0u64 }
+    let part = cfg_num(CFG_EMC_LOSS)
+    // Below 1 the product fits, and at 1 a large value must not lose digits.
+    if part >= 1.0f64 { return v }
+    let out = std.f64.floor(v.to_f64() * part).to_u64()
+    if out == 0u64 && cfg_on(CFG_EMC_LOSS_ROUND) { 1u64 } else { out }
+}
 
 /// All valued hashes in ascending order for full knowledge.
 pub fn emc_items(t: EmcTable) -> Vec<u64> {

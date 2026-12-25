@@ -47,7 +47,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 
 ### Not done yet
 
-- Many settings of the config file do nothing yet, and the Tome of Knowledge can always be crafted.
+- The settings `craftableTome` and `fullKleinStars` do nothing yet. The Tome of Knowledge can always be crafted.
 - `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
 - There is no display for the block you look at, and no recipe viewer support.
 - Shots in flight are lost when the world closes.

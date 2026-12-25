@@ -198,7 +198,8 @@ priv fn ring_player(mut st: ServerState, player: u32) needs { marrow.Core, marro
         ring_near(mut st, mut h, k, on, b)
     }
     if pull { ring_pull(player, b) }
-    if mend && marrow.Core.tick() % 20u64 == 0u64 { let _ = repair_items(player) }
+    let wait = if mend { cfg_int(CFG_PLAYER_REPAIR) } else { -1i32 }
+    if wait == 0i32 || (wait > 0i32 && marrow.Core.tick() % wait.to_u64() == 0u64) { let _ = repair_items(player) }
     ring_flight(mut st, player, fly, vit.game_mode)
 }
 
@@ -252,6 +253,7 @@ priv fn ring_near(mut st: ServerState, mut h: Held, k: u8, on: bool, b: Bearer) 
     } else if k == R_MIND {
         mind_store(mut h)
     } else if k == R_WATCH {
+        if !cfg_on(CFG_WATCH) { return }
         let c = item_charge(h.stack.meta_id)
         if c > 2u8 { return }
         // Charges cost 1, 1.5 and 2 EMC per tick.
@@ -296,19 +298,21 @@ priv fn wind_set(mut h: Held, old: u8, new: u8) -> bool needs { marrow.WorldRead
 }
 
 // Body feeds, soul heals and life does both. All share the gem armor's cooldowns.
-priv fn stone_tick(mut st: ServerState, mut h: Held, k: u8, b: Bearer) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+priv fn stone_tick(mut st: ServerState, mut h: Held, k: u8, b: Bearer) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     if !held_pay(st.emc, mut h, if k == R_LIFE { 128u64 } else { 64u64 }, false) {
         let _ = ring_set(mut h, false)
         return
     }
     let gi = gear_index(mut st.gear, h.player)
-    if k != R_SOUL && st.gear.recs[gi].feed_wait == 0u8 && b.vit.food < 20u32 && marrow.player_add_food(h.player, 2i32, 40.0f32) {
-        st.gear.recs[gi].feed_wait = 20u8
+    let feed = cfg_int(CFG_PLAYER_FEED)
+    let heal = cfg_int(CFG_PLAYER_HEAL)
+    if k != R_SOUL && feed >= 0i32 && st.gear.recs[gi].feed_wait == 0i32 && b.vit.food < 20u32 && marrow.player_add_food(h.player, 2i32, 40.0f32) {
+        st.gear.recs[gi].feed_wait = feed
         let _ = held_pay(st.emc, mut h, 64u64, true)
         sound_at(h.player, pe_hash("heal"), 1.0f32, 1.0f32)
     }
-    if k != R_BODY && st.gear.recs[gi].heal_wait == 0u8 && b.vit.health < b.vit.max_health && marrow.WorldWrite.player_heal(h.player, 2.0f32) {
-        st.gear.recs[gi].heal_wait = 20u8
+    if k != R_BODY && heal >= 0i32 && st.gear.recs[gi].heal_wait == 0i32 && b.vit.health < b.vit.max_health && marrow.WorldWrite.player_heal(h.player, 2.0f32) {
+        st.gear.recs[gi].heal_wait = heal
         let _ = held_pay(st.emc, mut h, 64u64, true)
         sound_at(h.player, pe_hash("heal"), 1.0f32, 1.0f32)
     }
@@ -465,6 +469,10 @@ pub fn ring_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bo
     if k == R_ARCANA { return ring_set(mut h, !item_active(h.stack.meta_id)) }
     if k == R_HOLE { return ring_scoop(h) || ring_toggle(st.rings, mut h) }
     if k == R_GEM || k == R_VOID { return gem_use(mut st, ev) }
+    if k == R_WATCH && !cfg_on(CFG_WATCH) {
+        say_json(p, "{\"translate\":\"time_watch.projecte.disabled\"}")
+        return true
+    }
     if k == R_MIND && !item_active(h.stack.meta_id) {
         let n = stored_xp(h.stack.meta_id)
         return n > 0i64 && mind_move(mut h, 0i64 - (if n > 50i64 { 50i64 } else { n }))
@@ -488,11 +496,11 @@ priv fn ring_scoop(h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite 
 }
 
 /// Fires the projectile of a held ring.
-pub fn ring_fire(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+pub fn ring_fire(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
     let k = ring_kind(st.rings, h.stack.item_hash)
     let p = h.player
     if k == R_EVERTIDE {
-        if marrow.WorldRead.player_dim(p) == -1i32 || !shot_fire(mut st, p, SHOT_WATER, 0u8, 1.5f64, 1.0f64) { return false }
+        if (marrow.WorldRead.player_dim(p) == -1i32 && !cfg_on(CFG_OP_EVERTIDE)) || !shot_fire(mut st, p, SHOT_WATER, 0u8, 1.5f64, 1.0f64) { return false }
         sound_at(p, pe_hash("watermagic"), 1.0f32, 1.0f32)
         return true
     }

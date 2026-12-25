@@ -1,7 +1,7 @@
 namespace projecte_blood
 
 /// Draws pedestal items, chest lids and the held stone's area.
-pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.WorldRead } {
+pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.WorldRead, marrow.Save } {
     client_world_draw()
     let p = marrow.LOCAL_PLAYER_ID
     let slot = marrow.WorldRead.player_selected_slot(p.to_u64())
@@ -27,7 +27,15 @@ pub fn on_world_render_instanced() needs { marrow.Core, marrow.Gpu, marrow.World
     let high = [low[0u64] + 2.0f32 * rx.to_f32() + 1.006f32,
                 low[1u64] + 2.0f32 * ry.to_f32() + 1.006f32,
                 low[2u64] + 2.0f32 * rz.to_f32() + 1.006f32]
-    marrow.Gpu.line_draw(box_lines(low, high, 0xD04444FFu32, marrow.BEAM_NO_DEPTH), false)
+    let alpha = if cfg_on(CFG_PULSE) { pulse_alpha(marrow.Core.monotonic_ns()) } else { 0xD0u32 }
+    marrow.Gpu.line_draw(box_lines(low, high, (alpha << 24u32) | 0x4444FFu32, marrow.BEAM_NO_DEPTH), false)
+}
+
+/// Opacity of the pulsing outline, from 0 to 255 and back in about 2.2 seconds as upstream.
+pub fn pulse_alpha(ns: u64) -> u32 {
+    // One turn is 2 pi times 350 ms. The remainder keeps the sine exact after a long session.
+    let turn = (ns % 2199114858u64).to_f64() / 350000000.0f64
+    ((std.f64.sin(turn) * 0.5f64 + 0.5f64) * 255.0f64).to_u32()
 }
 
 /// Draws what the server told this client about nearby blocks.
