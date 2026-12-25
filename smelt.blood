@@ -1,0 +1,90 @@
+namespace projecte_blood
+
+// One accepted input. Rows that share a recipe number are alternatives.
+@derive(Copy)
+priv struct SmeltRow {
+    priv input: u64
+    priv tag: bool
+    priv output: u64
+    priv count: i64
+    priv recipe: u32
+}
+
+/// Furnace recipes from vanilla and this pack.
+pub struct SmeltTable {
+    priv rows: Vec<SmeltRow>
+}
+
+/// The vanilla recipes, without consulting the host.
+pub fn smelt_table_new() -> SmeltTable {
+    let rows = Vec.with_capacity<SmeltRow>(SMELT_DATA.len())
+    let i = 0u64
+    while i < SMELT_DATA.len() {
+        let (input, tag, output, recipe) = SMELT_DATA[i]
+        rows.push(SmeltRow { input, tag, output, count: 1i64, recipe })
+        i += 1u64
+    }
+    SmeltTable { rows: move rows }
+}
+
+/// Adds the furnace recipes of other mods in the pack.
+pub fn smelt_table_load(mut t: SmeltTable) needs { marrow.Data } {
+    t = smelt_table_new()
+    let empty: [u8; 0] = []
+    let size = marrow.Data.read_clot_section(11u8, mut empty)
+    if size <= 0i64 || size > 33554432i64 { return }
+    let bytes = Vec.filled<u8>(size.to_u64(), 0u8)
+    if marrow.Data.read_clot_section(11u8, mut bytes.view_of_mut()) != size { return }
+    let raw: [u8] = bytes.view_of()
+    let .Ok(view) = craft.MrcpView.open_any(raw) else { return }
+    let i = 0u32
+    while i < view.recipe_count() {
+        let .Some(r) = view.recipe_at(raw, i) else { return }
+        let recipe = SMELT_RECIPES + i
+        i += 1u32
+        if r.recipe_type != craft.MRCP_TYPE_SMELTING || r.in_len != 1u16 || r.out_len != 1u16 { continue }
+        let .Some(out) = view.output_at(raw, r.out_off) else { return }
+        if out.count <= 0i64 || out.count > 64i64 { continue }
+        let j = 0u16
+        while j < view.ingredient_alt_count(raw, r.in_off) {
+            if view.ingredient_alt_at(raw, r.in_off, j) is .Some(ing) {
+                t.rows.push(SmeltRow { input: ing.key_or_tag, tag: ing.is_tag, output: out.key, count: out.count, recipe })
+            }
+            j += 1u16
+        }
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn smelt_accepts(t: SmeltTable, recipe: u32, start: u64, h: u64) -> bool needs { marrow.Data } {
+    let i = start
+    while i < t.rows.len() && t.rows[i].recipe == recipe {
+        let row = t.rows[i]
+        if row.tag {
+            if marrow.Data.tag_has(row.input, resource.key_from_bits(h)) { return true }
+        } else if row.input == h {
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+/// Result item and count of the first furnace recipe that accepts every given item.
+@budget(max_heap_allocs: 0)
+pub fn smelt_match(t: SmeltTable, inputs: [u64]) -> Option<(u64, i64)> needs { marrow.Data } {
+    if inputs.len() == 0u64 { return .None }
+    let i = 0u64
+    while i < t.rows.len() {
+        let row = t.rows[i]
+        let all = true
+        let j = 0u64
+        while all && j < inputs.len() {
+            all = inputs[j] != 0u64 && smelt_accepts(t, row.recipe, i, inputs[j])
+            j += 1u64
+        }
+        if all { return .Some((row.output, row.count)) }
+        while i < t.rows.len() && t.rows[i].recipe == row.recipe { i += 1u64 }
+    }
+    .None
+}

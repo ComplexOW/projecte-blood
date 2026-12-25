@@ -44,7 +44,7 @@ test "table recipe respects tags and returns the same philosopher stone" {
     assert run_craft(sim, "transmutation_table", 3u8, 3u8, [o,s,o,s,s,p,o,s,o]) is .None
 }
 
-test "Klein upgrades conserve charge and refuse overfilled inputs" {
+test "Klein upgrades conserve charge and cap overfilled inputs" {
     let sim = marrow.sim_new()
     defer marrow.sim_close(move sim)
     let mid = 0u32
@@ -59,7 +59,15 @@ test "Klein upgrades conserve charge and refuse overfilled inputs" {
     assert out.result.key.bits == pe_hash("klein_star_zwei")
     provide { marrow.SimHost(sim) } { assert star_stored(out.result.aux_val.to_u32()) == 200000u64 }
     let bad = craft_stack(star.key.bits, 1i64, invalid)
-    assert run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star,star,star,bad]) is .None
+    let .Some(capped) = run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star,star,star,bad]) else { assert false; return }
+    provide { marrow.SimHost(sim) } { assert star_stored(capped.result.aux_val.to_u32()) == 200000u64 }
+    let blank = craft_stack(star.key.bits, 1i64, 0u32)
+    let .Some(part) = run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star,blank,blank,blank]) else { assert false; return }
+    provide { marrow.SimHost(sim) } { assert star_stored(part.result.aux_val.to_u32()) == 50000u64 }
+    let .Some(fresh) = run_craft(sim, "klein_star_zwei", 2u8, 2u8, [blank; 4]) else { assert false; return }
+    assert fresh.result.aux_val == 0u64
+    let pair = craft_stack(star.key.bits, 2i64, mid)
+    assert run_craft(sim, "klein_star_zwei", 2u8, 2u8, [star,star,star,pair]) is .None
 }
 
 test "repair consumes one dust per slot and never repairs two tools" {
@@ -71,11 +79,7 @@ test "repair consumes one dust per slot and never repairs two tools" {
     let tool = craft_stack(mc_hash("iron_pickaxe"), 1i64, mid)
     let dust = craft_stack(pe_hash("high_covalence_dust"), 64i64, 0u32)
     marrow.sim_add_tag(sim, pe_hash("covalence_dust"), dust.key)
-    let info = marrow.item_details_empty()
-    info.damage = 40u32
-    info.max_damage = 250u32
-    info.max_stack = 1u32
-    marrow.sim_set_item_details_for(sim, tool.key.bits, mid, move info)
+    marrow.sim_set_item_details_for(sim, tool.key.bits, mid, marrow.sim_item_details_new(1u32, 40u32, 250u32, 0u64, 0u32, "Iron Pickaxe", "", [], [], "", "", []))
     let .Some(out) = run_craft(sim, "covalence_repair", 2u8, 1u8, [tool,dust]) else { assert false; return }
     assert out.result.key.bits == tool.key.bits && out.result.amount == 1i64
     let raw: [u8; 4] = [0u8; 4]
@@ -86,3 +90,47 @@ test "repair consumes one dust per slot and never repairs two tools" {
     assert run_craft(sim, "covalence_repair", 3u8, 1u8, [tool,tool,dust]) is .None
 }
 
+test "stone smelting needs one stone, one coal and seven alike" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let p = craft_stack(pe_hash("philosophers_stone"), 1i64, 21u32)
+    let coal = craft_stack(mc_hash("charcoal"), 12i64, 0u32)
+    let ore = craft_stack(mc_hash("raw_iron"), 64i64, 0u32)
+    let gold = craft_stack(mc_hash("raw_gold"), 1i64, 0u32)
+    let none = marrow.stack_handle_empty()
+    marrow.sim_add_tag(sim, mc_hash("coals"), coal.key)
+    let .Some(out) = run_craft(sim, "philo_stone_smelting", 3u8, 3u8, [ore,ore,ore,ore,p,coal,ore,ore,ore]) else { assert false; return }
+    assert out.result.key.bits == mc_hash("iron_ingot") && out.result.amount == 7i64
+    assert out.remainders[4u64].aux_val == 21u64
+    assert marrow.stack_handle_is_empty(out.remainders[5u64])
+    assert run_craft(sim, "philo_stone_smelting", 3u8, 3u8, [ore,ore,ore,ore,p,coal,ore,ore,gold]) is .None
+    assert run_craft(sim, "philo_stone_smelting", 3u8, 3u8, [ore,ore,ore,ore,p,coal,ore,ore,none]) is .None
+    assert run_craft(sim, "philo_stone_smelting", 3u8, 3u8, [ore,ore,ore,ore,ore,coal,ore,ore,ore]) is .None
+    assert run_craft(sim, "philo_stone_smelting", 3u8, 3u8, [p,p,ore,ore,ore,coal,ore,ore,ore]) is .None
+}
+
+test "furnace table covers vanilla, tags, alternatives and pack recipes" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let log = mc_hash("oak_log")
+    let ore = prim.id_hash_full("example:tin_ore")
+    marrow.sim_add_tag(sim, mc_hash("logs_that_burn"), resource.key_from_bits(log))
+    let b = craft.MrcpBuilder.new()
+    let _a = b.add_cooking(1u32, craft.MRCP_TYPE_SMELTING, craft.Ingredient.item(ore, 1i64), craft.Output.guaranteed(prim.id_hash_full("example:tin"), 2i64), 200u32, 0u32, "example:tin")
+    let _c = b.add_cooking(2u32, craft.MRCP_TYPE_BLASTING, craft.Ingredient.item(mc_hash("dirt"), 1i64), craft.Output.guaranteed(mc_hash("diamond"), 1i64), 100u32, 0u32, "example:no")
+    marrow.sim_set_clot_section(sim, 11u8, craft.MrcpBuilder.finish(move b))
+    provide { marrow.SimHost(sim) } {
+        let t = smelt_table_new()
+        assert smelt_match(t, [ore]) is .None
+        smelt_table_load(mut t)
+        let .Some((tin, n)) = smelt_match(t, [ore]) else { assert false; return }
+        assert tin == prim.id_hash_full("example:tin") && n == 2i64
+        let .Some((char, _)) = smelt_match(t, [log, log]) else { assert false; return }
+        assert char == mc_hash("charcoal")
+        let .Some((nugget, _)) = smelt_match(t, [mc_hash("iron_axe"), mc_hash("iron_boots")]) else { assert false; return }
+        assert nugget == mc_hash("iron_nugget")
+        assert smelt_match(t, [mc_hash("raw_iron"), mc_hash("iron_ore")]) is .None
+        assert smelt_match(t, [mc_hash("dirt")]) is .None
+        assert smelt_match(t, []) is .None
+    }
+}

@@ -6,6 +6,8 @@ pub struct ServerState {
     pub emc: EmcTable
     /// Whether pack recipes and tags were added to `emc`.
     pub emc_loaded: bool
+    /// Furnace recipes. Pack recipes are added together with `emc`.
+    pub smelt: SmeltTable
     /// Items that exist in this pack. Empty when the host lists none.
     pub items: Set<u64>
     /// Online players.
@@ -31,6 +33,7 @@ pub fn server_anchor_new() -> ServerAnchor {
     ServerAnchor { inner: std.Box.new<ServerState>(ServerState {
         emc: emc_table_new()
         emc_loaded: false
+        smelt: smelt_table_new()
         items: Set.new<u64>()
         players: Vec.new<PlayerRec>()
         sessions: Vec.new<Session>()
@@ -50,6 +53,7 @@ pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data } {
     if st.emc_loaded { return }
     st.emc_loaded = true
     emc_table_load(mut st.emc)
+    smelt_table_load(mut st.smelt)
     st.items = registered_items()
 }
 

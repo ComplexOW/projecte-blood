@@ -133,6 +133,7 @@ priv fn craft_finish(grid: [marrow.StackHandle], ingredients: [CraftIngredient],
     let result = prim.id_hash_full(output)
     let capacity = star_capacity(result)
     let stored = 0u64
+    let kept = false
     let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
     let i = 0u64
     while i < grid.len() {
@@ -141,14 +142,14 @@ priv fn craft_finish(grid: [marrow.StackHandle], ingredients: [CraftIngredient],
         if catalyst(h) {
             if input.amount != 1i64 { return }
             rem[i] = input
+            kept = true
         } else if h == prim.id_hash_full("minecraft:lava_bucket") || h == prim.id_hash_full("minecraft:water_bucket") {
             rem[i] = craft_stack(prim.id_hash_full("minecraft:bucket"), 1i64, 0u32)
         }
-        if capacity > 0u64 && h != 0u64 {
+        if capacity > 0u64 && star_capacity(h) > 0u64 {
+            // Upstream caps the total and drops any excess.
             if input.amount != 1i64 { return }
-            let charge = star_stored(input.aux_val.to_u32())
-            if charge > star_capacity(h) || charge > capacity - stored { return }
-            stored += charge
+            stored = std.num.min(stored.saturating_add(star_stored(input.aux_val.to_u32())), capacity)
         }
         i += 1u64
     }
@@ -157,10 +158,60 @@ priv fn craft_finish(grid: [marrow.StackHandle], ingredients: [CraftIngredient],
         let .Some(id) = star_with_stored(0u32, stored) else { return }
         meta = id
     }
-    let _ = marrow.WorldWrite.set_craft_output(craft_stack(result, count, meta), rem[0u64..grid.len()])
+    let out = craft_stack(result, count, meta)
+    if kept {
+        let _ = marrow.WorldWrite.set_craft_output(out, rem[0u64..grid.len()])
+    } else {
+        // Without a catalyst the host returns buckets by itself.
+        let _ = marrow.WorldWrite.set_craft_output(out, [])
+    }
 }
 
-/// Evaluates catalyst, star and repair recipes against the server's grid.
+// A stone, one coal and seven of the same smeltable item, in any order.
+priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    if grid.len() != 9u64 { return }
+    let stone = 9u64
+    let i = 0u64
+    while i < 9u64 {
+        let h = grid[i].key.bits
+        if h == 0u64 { return }
+        if h == prim.id_hash_full("projecte:philosophers_stone") {
+            if stone < 9u64 || grid[i].amount != 1i64 { return }
+            stone = i
+        }
+        i += 1u64
+    }
+    if stone == 9u64 { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let st = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    ensure_emc(mut st[0u64])
+    // Coal can itself be smeltable in a pack, so try each piece as the fuel.
+    let coal = 0u64
+    while coal < 9u64 {
+        if coal != stone && marrow.Data.tag_has(prim.id_hash_full("minecraft:coals"), grid[coal].key) {
+            let inputs: [u64; 7] = [0u64; 7]
+            let n = 0u64
+            i = 0u64
+            while i < 9u64 {
+                if i != stone && i != coal {
+                    inputs[n] = grid[i].key.bits
+                    n += 1u64
+                }
+                i += 1u64
+            }
+            if smelt_match(st[0u64].smelt, inputs) is .Some((item, count)) {
+                let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+                rem[stone] = grid[stone]
+                let _ = marrow.WorldWrite.set_craft_output(craft_stack(item, count * 7i64, 0u32), rem)
+                return
+            }
+        }
+        coal += 1u64
+    }
+}
+
+/// Evaluates catalyst, star, repair and stone smelting recipes against the server's grid.
 pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(input) = marrow.WorldWrite.craft_input() else { return }
     if input.width == 0u8 || input.width > 3u8 || input.height == 0u8 || input.height > 3u8 { return }
@@ -179,6 +230,10 @@ pub fn pe_craft_eval() needs { marrow.Core, marrow.Data, marrow.WorldRead, marro
     let recipe = input.recipe_hash
     if recipe == prim.id_hash_full("projecte:covalence_repair") {
         craft_repair(grid)
+        return
+    }
+    if recipe == prim.id_hash_full("projecte:philo_stone_smelting") {
+        craft_smelt(grid)
         return
     }
     if recipe == prim.id_hash_full("projecte:aeternalis_fuel") {

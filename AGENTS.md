@@ -29,6 +29,13 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `star_with_stored(meta_id, stored: u64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite }`: a new meta ID that keeps every other component.
 - Component `projecte:stored_emc`, 8 bytes little endian.
 
+`smelt.blood`
+- `smelt_match(t, inputs: [u64]) -> Option<(u64, i64)> needs { marrow.Data }`: result item and count of the first furnace recipe (vanilla or pack) that accepts every given item. Pass one item for a furnace.
+- `ServerState.smelt` holds the table. `ensure_emc` loads it.
+
+`craft_eval.blood`
+- `pe_craft_eval()`: every `marrow:custom_crafting` recipe. A catalyst comes back as the same stack.
+
 `defs.blood`
 - `register_content(mut pack: content.ContentPackBuilder)`: every block, item, sound, tab and keybind.
 
