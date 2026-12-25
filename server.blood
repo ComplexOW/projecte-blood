@@ -98,7 +98,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             let tick: u64 = marrow.Core.tick()
             session_pull_player(mut st.sessions[si], tick)
             if !menu_pull(mut st.sessions[si], st.machines, st.players) { return }
-            if kind == KIND_MACHINE { machine_tags(mut st.sessions[si], st.emc) }
+            if kind == KIND_MACHINE { machine_tags(mut st.sessions[si], st.emc, st.smelt) }
             let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
             session_drag(mut st.sessions[si], mode, slots.view_of(), creative)
             finish_click(mut st, si, player_id, before.view_of(), tick)
@@ -120,7 +120,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
 }
 
 priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act: storage.SlotAction, param: i32, item: u64) needs {
-    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+    marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
     let .Some(si) = session_index(st, player_id) else { return }
     if st.sessions[si].sid != sid || !session_valid(st.sessions[si]) { return }
@@ -139,13 +139,13 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
         }
     } else {
         if st.sessions[si].kind == KIND_MACHINE {
-            machine_click(mut st.sessions[si], st.emc, slot, act, param, creative)
+            machine_click(mut st.sessions[si], st.emc, st.smelt, slot, act, param, creative)
         } else if st.sessions[si].kind == KIND_EYE {
             eye_click(mut st.sessions[si], st.emc, slot, act, param, creative)
         } else if st.sessions[si].kind == KIND_GEM {
             gem_click(mut st.sessions[si], st.emc, slot, act, param, creative)
         } else if st.sessions[si].kind == KIND_BAG && act == .QuickMove {
-            if slot >= 0i32 { machine_shift(mut st.sessions[si], M_CHEST, st.emc, slot.to_u64()) }
+            if slot >= 0i32 { machine_shift(mut st.sessions[si], M_CHEST, st.emc, st.smelt, slot.to_u64()) }
         } else { session_click(mut st.sessions[si], slot, act, param, creative) }
     }
     finish_click(mut st, si, player_id, before.view_of(), tick)

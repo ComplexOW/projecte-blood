@@ -1,0 +1,364 @@
+namespace projecte_blood
+
+/// What a furnace makes from one input.
+@derive(Copy)
+pub struct SmeltHit {
+    /// Result item.
+    pub item: u64
+    /// Result count.
+    pub count: i32
+    /// Experience in thousandths.
+    pub xp: u32
+    /// Vanilla cooking time in ticks.
+    pub time: u32
+}
+
+/// Whether `k` is a matter furnace.
+pub fn machine_is_furnace(k: u8) -> bool { k == M_FURNACE || k == 11u8 }
+
+/// Input slots, and as many output slots.
+pub fn furnace_rows(k: u8) -> u64 { if k == M_FURNACE { 9u64 } else { 13u64 } }
+
+/// Ticks for a standard 200 tick recipe.
+pub fn furnace_speed(k: u8) -> u32 { if k == M_FURNACE { 10u32 } else { 3u32 } }
+
+/// Ticks one fuel item burns in a matter furnace.
+pub fn furnace_burn(k: u8, fuel: u32) -> u32 { fuel * furnace_speed(k) / 200u32 * (if k == M_FURNACE { 3u32 } else { 4u32 }) }
+
+/// Ticks a recipe takes in a matter furnace.
+pub fn furnace_time(k: u8, time: u32) -> u32 { (furnace_speed(k) * time + 199u32) / 200u32 }
+
+/// Fuel times of vanilla items and ProjectE fuels, in vanilla ticks.
+pub fn fuel_table() -> Map<u64, u32> {
+    let out: Map<u64, u32> = Map.new<u64, u32>()
+    for i in 0u64..FUEL_TIMES.len() {
+        let (t, names): (u32, str) = FUEL_TIMES[i]
+        for n in names.split(" ") { let _ = out.insert(mc_hash(n), t) }
+    }
+    let _ = out.insert(pe_hash("alchemical_coal"), 6400u32)
+    let _ = out.insert(pe_hash("mobius_fuel"), 25600u32)
+    let _ = out.insert(pe_hash("aeternalis_fuel"), 102400u32)
+    let _ = out.insert(pe_hash("alchemical_coal_block"), 57600u32)
+    let _ = out.insert(pe_hash("mobius_fuel_block"), 230400u32)
+    let _ = out.insert(pe_hash("aeternalis_fuel_block"), 921600u32)
+    out
+}
+
+/// Vanilla smelting experience by result, in thousandths.
+pub fn smelt_xp_table() -> Map<u64, u32> {
+    let out: Map<u64, u32> = Map.new<u64, u32>()
+    for i in 0u64..SMELT_XP.len() {
+        let (xp, names): (u32, str) = SMELT_XP[i]
+        for n in names.split(" ") { let _ = out.insert(mc_hash(n), xp) }
+    }
+    out
+}
+
+/// The recipe for one input item.
+pub fn smelt_one(t: SmeltTable, item: u64) -> Option<SmeltHit> needs { marrow.Data } {
+    if item == 0u64 { return .None }
+    for i in 0u64..t.rows.len() {
+        let r: SmeltRow = t.rows[i]
+        if if r.tag { marrow.Data.tag_has(r.input, resource.key_from_bits(item)) } else { r.input == item } {
+            return .Some(SmeltHit { item: r.output, count: r.count.to_i32(), xp: r.xp, time: r.time })
+        }
+    }
+    .None
+}
+
+/// Whether the fuel slot takes an item: a star or anything that burns.
+pub fn is_fuel(t: SmeltTable, item: u64) -> bool { star_capacity(item) > 0u64 || t.fuels.contains(item) }
+
+/// Adds `a` to the input row, or to the output row. The output row fills from its last menu slot. Returns the rest.
+priv fn oven_insert(mut m: Machine, a: storage.SlotStack, output: bool, before: u64) -> storage.SlotStack {
+    let n: u64 = furnace_rows(m.kind)
+    let left: i32 = a.count
+    for merge in [true, false] {
+        for q in 0u64..before {
+            if left <= 0i32 { return st_empty() }
+            let i: u64 = if output { 2u64 * n - q } else { 1u64 + q }
+            let have: storage.SlotStack = m.slots[i]
+            if merge == st_is_empty(have) || (merge && !st_same(have, a)) { continue }
+            let room: i32 = a.max_stack - have.count
+            let put: i32 = if left < room { left } else { room }
+            if put <= 0i32 { continue }
+            m.slots[i] = st_with_count(a, have.count + put)
+            left -= put
+        }
+    }
+    st_with_count(a, left)
+}
+
+/// Closes the gaps of one row.
+priv fn oven_compact(mut m: Machine, output: bool) -> bool {
+    let n: u64 = furnace_rows(m.kind)
+    let changed: bool = false
+    for q in 1u64..n {
+        let i: u64 = if output { 2u64 * n - q } else { 1u64 + q }
+        let a: storage.SlotStack = m.slots[i]
+        if st_is_empty(a) { continue }
+        let rest: storage.SlotStack = oven_insert(mut m, a, output, q)
+        if !st_eq(rest, a) {
+            m.slots[i] = rest
+            changed = true
+        }
+    }
+    changed
+}
+
+/// Identity of the item being cooked. A change starts over.
+priv fn oven_key(m: Machine) -> u64 {
+    let a: storage.SlotStack = m.slots[1u64]
+    if st_is_empty(a) { 0u64 } else { a.item_hash ^ (a.meta_id.to_u64() << 32u64) }
+}
+
+/// Adds what fits of `a` to the row upstream chooses for it: fuel to the fuel slot, the rest to the inputs.
+priv fn oven_take(mut m: Machine, smelt: SmeltTable, a: storage.SlotStack) -> i32 {
+    if !is_fuel(smelt, a.item_hash) { return a.count - oven_insert(mut m, a, false, furnace_rows(m.kind)).count }
+    let have: storage.SlotStack = m.slots[0u64]
+    if !st_is_empty(have) && !st_same(have, a) { return 0i32 }
+    let room: i32 = a.max_stack - have.count
+    let n: i32 = if a.count < room { a.count } else { room }
+    if n > 0i32 { m.slots[0u64] = st_with_count(a, have.count + n) }
+    n
+}
+
+priv fn is_hopper(p: BlockAt) -> bool needs { marrow.WorldRead } {
+    marrow.WorldRead.block_to_item(marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)) == mc_hash("hopper")
+}
+
+/// A one item request against a neighbor's port.
+priv fn oven_request(p: BlockAt, op: u8, face: u8, a: storage.SlotStack, n: i32) -> marrow.PortIoRequest {
+    let r: marrow.PortIoRequest = marrow.port_io_request_empty()
+    r.op = op
+    r.query_face = face
+    r.dim = p.dim
+    r.x = p.x
+    r.y = p.y
+    r.z = p.z
+    r.domain = marrow.PORT_DOMAIN_ITEM
+    r.resource_hash = a.item_hash
+    r.meta_id = a.meta_id
+    r.slot_start = marrow.PORT_IO_SLOT_ANY
+    r.amount = n.to_i64()
+    r
+}
+
+/// Takes everything that fits from the inventory above. Hoppers push at their own pace.
+priv fn oven_pull(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let p: BlockAt = neighbor(st.machines.list[i].pos, 1u8)
+    let changed: bool = false
+    if machine_find(st.machines, p) is .Some(j) {
+        if st.machines.list[j].gone { return false }
+        for s in 0u64..st.machines.list[j].slots.len() {
+            let a: storage.SlotStack = st.machines.list[j].slots[s]
+            if st_is_empty(a) || !port_slot(st.machines.list[j], s, 0u8, false) { continue }
+            let n: i32 = oven_take(mut st.machines.list[i], st.smelt, a)
+            if n > 0i32 {
+                st.machines.list[j].slots[s] = st_with_count(a, a.count - n)
+                changed = true
+            }
+        }
+        return changed
+    }
+    let id: u32 = marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z)
+    if id == 0u32 || is_hopper(p) { return false }
+    let .Some(info) = marrow.WorldRead.port_info(p.dim, p.x, p.y, p.z, 0u8) else { return false }
+    for s in 0u16..info.slot_count {
+        let a: storage.SlotStack = st_from_handle(marrow.WorldRead.port_slot_get(p.dim, p.x, p.y, p.z, 0u8, s))
+        if st_is_empty(a) || meta_bytes(a.meta_id).is_none() { continue }
+        // Reserve the room first, then keep only what the host hands over.
+        let m0: storage.SlotStack = st.machines.list[i].slots[0u64]
+        let row: Vec<storage.SlotStack> = st.machines.list[i].slots.clone()
+        let n: i32 = oven_take(mut st.machines.list[i], st.smelt, a)
+        if n <= 0i32 { continue }
+        st.machines.list[i].slots = move row
+        st.machines.list[i].slots[0u64] = m0
+        let got: i64 = marrow.WorldWrite.port_extract(p.dim, p.x, p.y, p.z, 0u8, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, n.to_i64(), false)
+        if got <= 0i64 { continue }
+        st_pin(a)
+        let _ = oven_take(mut st.machines.list[i], st.smelt, st_with_count(a, got.to_i32()))
+        changed = true
+    }
+    changed
+}
+
+/// Pushes products into the inventory below. Hoppers pull at their own pace.
+priv fn oven_push(mut st: ServerState, i: u64) -> bool needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let p: BlockAt = neighbor(st.machines.list[i].pos, 0u8)
+    let n: u64 = furnace_rows(st.machines.list[i].kind)
+    let any: bool = false
+    for s in (n + 1u64)..(2u64 * n + 1u64) {
+        if !st_is_empty(st.machines.list[i].slots[s]) { any = true }
+    }
+    if !any { return false }
+    let own: Option<u64> = machine_find(st.machines, p)
+    if own.is_none() && (marrow.WorldRead.get_block(p.dim, p.x, p.y, p.z) == 0u32 || is_hopper(p)) { return false }
+    let changed: bool = false
+    for q in 0u64..n {
+        let s: u64 = 2u64 * n - q
+        let a: storage.SlotStack = st.machines.list[i].slots[s]
+        if st_is_empty(a) { continue }
+        let sent: i64 = 0i64
+        if own is .Some(j) {
+            sent = machine_port(mut st.machines.list[j], st.emc, st.smelt, oven_request(p, marrow.PORT_IO_OP_INSERT, 1u8, a, a.count))
+        } else {
+            sent = marrow.WorldWrite.port_insert(p.dim, p.x, p.y, p.z, 1u8, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, a.count.to_i64(), false)
+        }
+        if sent <= 0i64 { continue }
+        st.machines.list[i].slots[s] = st_with_count(a, a.count - sent.to_i32())
+        changed = true
+    }
+    changed
+}
+
+/// Whether the front output slot has room for a result.
+priv fn oven_ready(m: Machine, hit: Option<SmeltHit>) -> bool needs { marrow.WorldRead } {
+    let .Some(h) = hit else { return false }
+    let a: storage.SlotStack = m.slots[furnace_rows(m.kind) + 1u64]
+    st_is_empty(a) || (a.item_hash == h.item && a.meta_id == 0u32 && a.count + h.count <= a.max_stack)
+}
+
+/// Chance that an input gives twice its result.
+priv fn oven_bonus(k: u8, item: u64) -> f64 needs { marrow.Data } {
+    let ore: f64 = if k == M_FURNACE { 0.5f64 } else { 1.0f64 }
+    let key: resource.ResourceKey = resource.key_from_bits(item)
+    if marrow.Data.tag_has(prim.id_hash_full("c:ores"), key) { return ore }
+    if marrow.Data.tag_has(prim.id_hash_full("c:raw_materials"), key) { return ore * 2.0f64 / 3.0f64 }
+    0.0f64
+}
+
+/// Turns one input into its result.
+priv fn oven_smelt(mut m: Machine, h: SmeltHit, double: bool) needs { marrow.WorldRead } {
+    let _ = oven_insert(mut m, st_plain(h.item, if double { h.count * 2i32 } else { h.count }), true, furnace_rows(m.kind))
+    let a: storage.SlotStack = m.slots[1u64]
+    if a.item_hash == mc_hash("wet_sponge") && m.slots[0u64].item_hash == mc_hash("bucket") { m.slots[0u64] = st_plain(mc_hash("water_bucket"), 1i32) }
+    m.slots[1u64] = st_with_count(a, a.count - 1i32)
+    m.xp += h.xp.to_f64() / 1000.0f64
+}
+
+/// Shows or hides the fire without turning the block.
+priv fn oven_light(m: Machine, lit: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let BlockAt { dim: d, x, y, z } = m.pos
+    let id: u32 = marrow.WorldRead.get_block(d, x, y, z)
+    let buf: [u8; 16] = [0u8; 16]
+    let n: i32 = marrow.WorldRead.block_state_prop(id, "facing", mut buf)
+    if n <= 0i32 || n > 16i32 { return }
+    let .Ok { value: facing } = (try std.text.from_utf8_slice(buf[0u64..n.to_u64()])) else { return }
+    if marrow.WorldRead.block_state_id("projecte:${machine_path(m.kind)}[facing=$facing,lit=$lit]") is .Some(next) {
+        if next != id { let _ = marrow.WorldWrite.set_block_flags(d, x, y, z, next, 3u32) }
+    }
+}
+
+/// One furnace tick, in the upstream order.
+priv fn furnace_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let k: u8 = st.machines.list[i].kind
+    let was: [u32; 4] = st.machines.list[i].burn
+    let energy: u64 = st.machines.list[i].energy
+    if was[0u64] > 0u32 { st.machines.list[i].burn[0u64] = was[0u64] - 1u32 }
+    let changed: bool = oven_compact(mut st.machines.list[i], false)
+    if oven_compact(mut st.machines.list[i], true) { changed = true }
+    if oven_pull(mut st, i) { changed = true }
+
+    let hit: Option<SmeltHit> = smelt_one(st.smelt, st.machines.list[i].slots[1u64].item_hash)
+    let time: u32 = furnace_speed(k)
+    if hit is .Some(h) { time = furnace_time(k, h.time) }
+    let key: u64 = oven_key(st.machines.list[i])
+    if key != st.machines.list[i].cooking {
+        st.machines.list[i].cooking = key
+        st.machines.list[i].burn[2u64] = 0u32
+        st.machines.list[i].burn[3u64] = time
+    }
+    let ready: bool = oven_ready(st.machines.list[i], hit)
+    if ready && star_stored(st.machines.list[i].slots[0u64].meta_id) >= 2u64 {
+        st.machines.list[i].energy += star_take(mut st.machines.list[i], 0u64, 2u64)
+    }
+    if st.machines.list[i].energy >= 2u64 {
+        st.machines.list[i].burn[0u64] = 1u32
+        st.machines.list[i].energy -= 2u64
+    }
+    if ready {
+        if st.machines.list[i].burn[0u64] == 0u32 {
+            let fuel: storage.SlotStack = st.machines.list[i].slots[0u64]
+            let ticks: u32 = furnace_burn(k, st.smelt.fuels.lookup(fuel.item_hash) ?? 0u32)
+            if !st_is_empty(fuel) && ticks > 0u32 {
+                st.machines.list[i].burn[0u64] = ticks
+                st.machines.list[i].burn[1u64] = ticks
+                st.machines.list[i].slots[0u64] = if fuel.count == 1i32 && fuel.item_hash == mc_hash("lava_bucket") { st_plain(mc_hash("bucket"), 1i32) } else { st_with_count(fuel, fuel.count - 1i32) }
+                changed = true
+            }
+        }
+        if st.machines.list[i].burn[0u64] > 0u32 {
+            st.machines.list[i].burn[2u64] += 1u32
+            if st.machines.list[i].burn[2u64] >= st.machines.list[i].burn[3u64] {
+                st.machines.list[i].burn[2u64] = 0u32
+                st.machines.list[i].burn[3u64] = time
+                if hit is .Some(h) {
+                    let chance: f64 = oven_bonus(k, st.machines.list[i].slots[1u64].item_hash)
+                    let double: bool = chance > 0.0f64 && rnd_unit(mut st.rng) < chance
+                    oven_smelt(mut st.machines.list[i], h, double)
+                    changed = true
+                }
+            }
+        }
+    } else { st.machines.list[i].burn[2u64] = 0u32 }
+    let lit: bool = st.machines.list[i].burn[0u64] > 0u32
+    if lit != (was[0u64] > 0u32) { oven_light(st.machines.list[i], lit) }
+    if oven_push(mut st, i) { changed = true }
+    changed || was != st.machines.list[i].burn || energy != st.machines.list[i].energy
+}
+
+/// Pays out stored experience when a player takes products.
+priv fn furnace_pay(mut st: ServerState, i: u64, player: u32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let whole: f64 = std.f64.floor(st.machines.list[i].xp)
+    let n: i32 = whole.to_i32()
+    if rnd_unit(mut st.rng) < st.machines.list[i].xp - whole { n += 1i32 }
+    st.machines.list[i].xp = 0.0f64
+    if n > 0i32 { let _ = marrow.WorldWrite.spawn_xp_orb(marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player), n) }
+}
+
+/// Screen numbers: fuel ticks left and at ignition, cook ticks done and needed.
+priv fn furnace_data(m: Machine) -> Vec<u64> {
+    let done: u32 = m.burn[2u64]
+    if m.burn[0u64] > 0u32 && done > 0u32 { done += 1u32 }
+    let full: u32 = if m.burn[1u64] == 0u32 { furnace_speed(m.kind) } else { m.burn[1u64] }
+    let out: Vec<u64> = [m.burn[0u64].to_u64(), full.to_u64(), done.to_u64(), m.burn[3u64].to_u64()]
+    out
+}
+
+/// Slot positions of the two furnaces.
+priv fn furnace_slot_xy(k: u8, i: u64) -> (i16, i16) {
+    let dm: bool = k == M_FURNACE
+    let x: i16 = if dm { 49i16 } else { 65i16 }
+    if i == 0u64 { return (x, 53i16) }
+    if i == 1u64 { return (x, 17i16) }
+    let n: u64 = furnace_rows(k)
+    if i <= n {
+        let q: i16 = i.to_i16() - 2i16
+        return ((if dm { 31i16 } else { 47i16 }) - q / 4i16 * 18i16, 62i16 - q % 4i16 * 18i16)
+    }
+    if i == n + 1u64 { return (if dm { 109i16 } else { 125i16 }, 35i16) }
+    let q: i16 = (i - n).to_i16() - 2i16
+    ((if dm { 131i16 } else { 147i16 }) + q / 4i16 * 18i16, 8i16 + q % 4i16 * 18i16)
+}
+
+priv fn draw_furnace(c: ClientState, x: f32, y: f32) needs { marrow.Ui, marrow.Assets } {
+    let dm: bool = c.extra == M_FURNACE
+    let name: str = machine_sheet(c.extra)
+    let lx: f32 = if dm { 57.0f32 } else { 76.0f32 }
+    machine_label("projecte.furnace.title", if dm { tr("gui.projecte.dark_matter_furnace.shortname", "DM Furnace") } else { tr("gui.projecte.red_matter_furnace.shortname", "RM Furnace") }, x + lx, y + 6.0f32)
+    machine_label("projecte.furnace.inventory", tr("container.inventory", "Inventory"), x + lx, y + 71.0f32)
+    if c.data.len() < 4u64 { return }
+    if c.data[0u64] > 0u64 {
+        let have: u64 = if c.data[0u64] < c.data[1u64] { c.data[0u64] } else { c.data[1u64] }
+        let h: f32 = ((have * 11u64 + c.data[1u64] - 1u64) / c.data[1u64] + 1u64).to_f32()
+        let fx: f32 = x + (if dm { 49.0f32 } else { 66.0f32 })
+        let _ = marrow.Ui.sprite(prim.id_hash_full("assets/minecraft/textures/gui/sprites/container/furnace/lit_progress.png"),
+            marrow.rect(0.0f32, 14.0f32 - h, 14.0f32, h), marrow.rect(fx, y + 50.0f32 - h, 14.0f32, h), WHITE)
+    }
+    if c.data[3u64] > 0u64 {
+        let done: u64 = if c.data[2u64] < c.data[3u64] { c.data[2u64] } else { c.data[3u64] }
+        let w: f32 = ((done * 24u64 + c.data[3u64] - 1u64) / c.data[3u64]).to_f32()
+        piece(name, if dm { 179.0f32 } else { 210.0f32 }, 14.0f32, x + (if dm { 73.0f32 } else { 88.0f32 }), y + 34.0f32, w, 16.0f32)
+    }
+}

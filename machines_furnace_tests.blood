@@ -1,0 +1,173 @@
+namespace projecte_blood
+
+/// `(fuel ticks, cook ticks, experience)` of a furnace.
+priv fn oven_state(x: i32) -> (u32, u32, f64) needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return (0u32, 0u32, 0.0f64) }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, 64i32, 2i32)) else { return (0u32, 0u32, 0.0f64) }
+    (s[0u64].machines.list[i].burn[0u64], s[0u64].machines.list[i].burn[2u64], s[0u64].machines.list[i].xp)
+}
+
+test "furnace_tables_match_upstream_numbers" {
+    let t: SmeltTable = smelt_table_new()
+    assert t.fuels.lookup(mc_hash("coal")) == .Some(1600u32)
+    assert t.fuels.lookup(mc_hash("lava_bucket")) == .Some(20000u32)
+    assert t.fuels.lookup(mc_hash("white_carpet")) == .Some(67u32)
+    assert t.fuels.lookup(pe_hash("aeternalis_fuel_block")) == .Some(921600u32)
+    assert t.fuels.lookup(mc_hash("crimson_planks")) is .None
+    assert furnace_burn(10u8, 1600u32) == 240u32 && furnace_burn(11u8, 1600u32) == 96u32
+    // The division comes first, as upstream does it.
+    assert furnace_burn(10u8, 67u32) == 9u32 && furnace_burn(11u8, 67u32) == 4u32
+    assert furnace_burn(10u8, 921600u32) == 138240u32
+    assert furnace_time(10u8, 200u32) == 10u32 && furnace_time(11u8, 200u32) == 3u32 && furnace_time(11u8, 100u32) == 2u32
+    assert furnace_slot_xy(10u8, 9u64) == (13i16, 8i16) && furnace_slot_xy(10u8, 18u64) == (149i16, 62i16)
+    assert furnace_slot_xy(11u8, 13u64) == (11i16, 8i16) && furnace_slot_xy(11u8, 26u64) == (183i16, 62i16)
+}
+
+test "dm_furnace_smelts_with_fuel_and_survives_a_reload" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let cob: u64 = mc_hash("cobblestone")
+    let stone: u64 = mc_hash("stone")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_FURNACE, 1i32, 64i32, 2i32)
+        give(0u16, mc_hash("coal"), 2i32, NO_META)
+        give(1u16, cob, 5i32, NO_META)
+        give(2u16, mc_hash("diamond"), 5i32, NO_META)
+        use_block(sim, M_FURNACE, 1i32, 64i32, 2i32, 1u32)
+        let hot: i32 = 19i32 + 27i32
+        for i in 0i32..3i32 { click_as(sim, 1u32, 1u32, hot + i, 2u8, 0i32) }
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, mc_hash("coal"), 2i32)
+        assert peek(1i32, 64i32, 2i32, 1u64) == (0u64, cob, 5i32)
+        assert count_in(1i32, 64i32, 2i32, mc_hash("diamond")) == 0i32
+        ticks(sim, 9u64)
+        assert count_in(1i32, 64i32, 2i32, stone) == 0i32
+        ticks(sim, 1u64)
+        assert peek(1i32, 64i32, 2i32, 18u64) == (0u64, stone, 1i32)
+        ticks(sim, 5u64)
+        let (fuel, cook, _): (u32, u32, f64) = oven_state(1i32)
+        assert fuel == 226u32 && cook == 5u32
+        on_world_save()
+        on_world_load()
+        ticks(sim, 5u64)
+        assert count_in(1i32, 64i32, 2i32, stone) == 2i32
+        // Another input starts over.
+        ticks(sim, 5u64)
+        put(1i32, 64i32, 2i32, 1u64, plain(mc_hash("clay_ball"), 1i32))
+        ticks(sim, 1u64)
+        let (_, cook2, _): (u32, u32, f64) = oven_state(1i32)
+        assert cook2 == 1u32
+        // Taking products pays the stored experience once.
+        use_block(sim, M_FURNACE, 1i32, 64i32, 2i32, 1u32)
+        let (_, _, xp): (u32, u32, f64) = oven_state(1i32)
+        assert xp > 0.19f64 && xp < 0.21f64
+        click_as(sim, 1u32, 2u32, 18i32, 2u8, 0i32)
+        let (_, _, xp2): (u32, u32, f64) = oven_state(1i32)
+        assert xp2 == 0.0f64 && count_in(1i32, 64i32, 2i32, stone) == 0i32
+        // Products cannot be put back. Breaking the open furnace drops the rest once.
+        click_as(sim, 1u32, 2u32, hot, 0u8, 0i32)
+        click_as(sim, 1u32, 2u32, 18i32, 0u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, stone) == 0i32
+        block_event(sim, M_FURNACE, 1i32, 64i32, 2i32, 1u32)
+        on_block_break()
+        on_block_break()
+        assert dropped(sim, mc_hash("clay_ball")) == 1i64 && dropped(sim, mc_hash("coal")) == 1i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "rm_furnace_doubles_ores_and_runs_on_stars" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let ore: u64 = mc_hash("iron_ore")
+    let iron: u64 = mc_hash("iron_ingot")
+    marrow.sim_add_tag(sim, prim.id_hash_full("c:ores"), resource.key_from_bits(ore))
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, 11u8, 1i32, 64i32, 2i32)
+        let .Some(meta) = star_with_stored(0u32, 13u64) else {
+            assert false
+            return
+        }
+        put(1i32, 64i32, 2i32, 0u64, storage.SlotStack { item_hash: pe_hash("klein_star_ein"), count: 1i32, max_stack: 1i32, meta_id: meta })
+        put(1i32, 64i32, 2i32, 1u64, plain(ore, 40i32))
+        ticks(sim, 3u64)
+        assert count_in(1i32, 64i32, 2i32, iron) == 2i32 && count_in(1i32, 64i32, 2i32, ore) == 39i32
+        // 13 EMC pays for six ticks. One EMC stays in the star.
+        ticks(sim, 20u64)
+        assert count_in(1i32, 64i32, 2i32, iron) == 4i32 && count_in(1i32, 64i32, 2i32, ore) == 38i32
+        let (_, _, n): (u64, u64, i32) = peek(1i32, 64i32, 2i32, 0u64)
+        assert n == 1i32
+        // Neighbors feed it two EMC at a time.
+        put_energy(1i32, 64i32, 2i32, 6u64)
+        ticks(sim, 3u64)
+        assert count_in(1i32, 64i32, 2i32, iron) == 6i32
+        // A blocked front slot stops it without losing input.
+        put(1i32, 64i32, 2i32, 14u64, plain(iron, 64i32))
+        for j in 15u64..27u64 { put(1i32, 64i32, 2i32, j, plain(iron, 64i32)) }
+        put_energy(1i32, 64i32, 2i32, 64u64)
+        ticks(sim, 6u64)
+        assert count_in(1i32, 64i32, 2i32, ore) == 37i32
+    }
+    marrow.sim_close(move sim)
+}
+
+test "furnace_buckets_and_sided_ports" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let ins: u8 = marrow.PORT_IO_OP_INSERT
+    let out: u8 = marrow.PORT_IO_OP_EXTRACT
+    let sponge: u64 = mc_hash("wet_sponge")
+    let lava: u64 = mc_hash("lava_bucket")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_FURNACE, 1i32, 64i32, 2i32)
+        // Top takes inputs, sides take fuel, and neither takes the other.
+        assert port(sim, ins, 1i32, 1u8, lava, 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 2u8, sponge, 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 1u8, mc_hash("diamond"), 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 0u8, sponge, 0u32, 1i64, false) == 0i64
+        assert port(sim, ins, 1i32, 2u8, lava, 0u32, 1i64, false) == 1i64
+        assert port(sim, ins, 1i32, 1u8, sponge, 0u32, 2i64, false) == 2i64
+        // Lava leaves its bucket, and the wet sponge fills it.
+        ticks(sim, 1u64)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, mc_hash("bucket"), 1i32)
+        ticks(sim, 9u64)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, mc_hash("water_bucket"), 1i32)
+        let dry: u64 = mc_hash("sponge")
+        assert port(sim, out, 1i32, 1u8, dry, 0u32, 1i64, false) == 0i64
+        assert port(sim, out, 1i32, 3u8, mc_hash("water_bucket"), 0u32, 1i64, false) == 0i64
+        assert port(sim, out, 1i32, 0u8, dry, 0u32, 1i64, true) == 1i64
+        assert port(sim, out, 1i32, 3u8, dry, 0u32, 1i64, false) == 1i64
+        assert port(sim, out, 1i32, 0u8, dry, 0u32, 1i64, false) == 0i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "furnace_trades_with_the_inventories_above_and_below" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let cob: u64 = mc_hash("cobblestone")
+    let stone: u64 = mc_hash("stone")
+    let coal: u64 = mc_hash("coal")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CHEST, 1i32, 65i32, 2i32)
+        place(sim, M_FURNACE, 1i32, 64i32, 2i32)
+        place(sim, M_CHEST, 1i32, 63i32, 2i32)
+        put(1i32, 65i32, 2i32, 0u64, plain(cob, 20i32))
+        put(1i32, 65i32, 2i32, 9u64, plain(coal, 3i32))
+        ticks(sim, 1u64)
+        assert count_in(1i32, 65i32, 2i32, cob) == 0i32 && count_in(1i32, 65i32, 2i32, coal) == 0i32
+        assert peek(1i32, 64i32, 2i32, 1u64) == (0u64, cob, 20i32)
+        ticks(sim, 199u64)
+        assert count_in(1i32, 63i32, 2i32, stone) == 20i32 && count_in(1i32, 64i32, 2i32, stone) == 0i32
+    }
+    marrow.sim_close(move sim)
+}

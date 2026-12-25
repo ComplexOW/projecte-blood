@@ -102,6 +102,7 @@ pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marr
             if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
             if machine_is_collector(k) { changed = collector_tick(mut st, i) }
             if machine_is_relay(k) { changed = relay_tick(mut st, i) }
+            if machine_is_furnace(k) { changed = furnace_tick(mut st, i) }
             if changed { machine_changed(mut st) }
             let level: u8 = machine_signal(st.machines.list[i], st.emc)
             if level != st.machines.list[i].signal {

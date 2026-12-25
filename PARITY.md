@@ -189,7 +189,8 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |16 bag colors, stored per player and color, opened from either hand|done|
 |Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
 |Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
-|Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
+|Two matter furnaces: fuel, stars, grids, progress, ore doubling, experience, sided hoppers, inventories above and below, comparator, save and drops|done|
+|Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|blocked|
 |Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|
 |Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|
 |Matter tools: charge speed, modes, area mining, tree felling, vein mining, tilling, flattening, stripping and area attack|done|

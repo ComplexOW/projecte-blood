@@ -386,7 +386,21 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 100
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
    }
   },
   {
@@ -888,7 +902,21 @@
    "method": "POST",
    "path": "/wait",
    "body": {
-    "ticks": 120
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
    }
   },
   {

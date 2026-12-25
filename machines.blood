@@ -54,6 +54,8 @@ pub struct Machine {
     pub slots: Vec<storage.SlotStack>
     /// Last comparator signal sent, or 255 for none.
     pub signal: u8
+    /// Item a furnace is cooking. Set again after loading.
+    pub cooking: u64
     /// The block is gone, but contents still wait to drop.
     pub gone: bool
 }
@@ -84,6 +86,8 @@ pub fn machine_path(k: u8) -> str {
         7u8 => "relay_mk1",
         8u8 => "relay_mk2",
         9u8 => "relay_mk3",
+        10u8 => "dm_furnace",
+        11u8 => "rm_furnace",
         _ => "",
     }
 }
@@ -109,6 +113,8 @@ pub fn machine_size(k: u8) -> u64 {
         7u8 => 8u64,
         8u8 => 14u64,
         9u8 => 22u64,
+        10u8 => 19u64,
+        11u8 => 27u64,
         _ => 0u64,
     }
 }
@@ -123,6 +129,7 @@ pub fn machine_capacity(k: u8) -> u64 {
         7u8 => 100000u64,
         8u8 => 1000000u64,
         9u8 => 10000000u64,
+        10u8 | 11u8 => 64u64,
         _ => MACHINE_LIMIT,
     }
 }
@@ -139,7 +146,7 @@ pub fn machine_ghost(k: u8) -> bool { k >= M_CONDENSER && k <= 6u8 }
 priv fn machine_new(k: u8, pos: BlockAt, owner: (u64, u64)) -> Machine {
     Machine {
         pos: pos, owner: owner, kind: k, block: pe_hash(machine_path(k)), energy: 0u64, part: 0.0f64, burn: [0u32; 4],
-        xp: 0.0f64, slots: Vec.filled<storage.SlotStack>(machine_size(k), st_empty()), signal: 255u8, gone: false,
+        xp: 0.0f64, slots: Vec.filled<storage.SlotStack>(machine_size(k), st_empty()), signal: 255u8, cooking: 0u64, gone: false,
     }
 }
 
@@ -162,6 +169,8 @@ pub fn machine_fill(mut m: Machine, v: u64) -> u64 {
     let cap: u64 = machine_capacity(m.kind)
     let room: u64 = if m.energy < cap { cap - m.energy } else { 0u64 }
     let put: u64 = if v < room { v } else { room }
+    // Furnaces take only what one tick burns.
+    if machine_is_furnace(m.kind) && put > 2u64 { put = 2u64 }
     m.energy += put
     put
 }
@@ -230,6 +239,7 @@ priv fn machine_decode(raw: [u8]) -> Option<Machines> needs { marrow.WorldRead, 
             if r.bad || a.count > a.max_stack { return .None }
             m.slots[j] = a
         }
+        if machine_is_furnace(k) { m.cooking = oven_key(m) }
         machine_add(mut ms, move m)
     }
     if r.bad || r.pos != end { return .None }
