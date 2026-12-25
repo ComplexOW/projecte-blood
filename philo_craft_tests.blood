@@ -1,0 +1,117 @@
+namespace projecte_blood
+
+priv fn grid_of(items: [(u64, u64)]) -> [marrow.StackHandle; 9] needs { marrow.WorldRead } {
+    let g: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+    for it in items {
+        let (at, item): (u64, u64) = it
+        g[at] = st_to_handle(st_plain(item, 1i32))
+    }
+    g
+}
+
+priv fn craft_count(item: u64) -> i64 needs { marrow.WorldRead } {
+    let n: i64 = 0i64
+    for i in 0u16..41u16 {
+        let h: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, i)
+        if h.key.bits == item { n += h.amount }
+    }
+    n
+}
+
+test "stone opens a crafting grid that conserves items" {
+    let s = eye_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let log: u64 = mc_hash("oak_log")
+        let planks: u64 = mc_hash("oak_planks")
+        let milk: u64 = mc_hash("milk_bucket")
+        let cake: u64 = mc_hash("cake")
+        let none: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+        marrow.sim_add_crafting_recipe(s, 3u8, 3u8, grid_of([(0u64, log)]), st_to_handle(st_plain(planks, 4i32)), none)
+        marrow.sim_add_crafting_recipe(s, 3u8, 3u8, grid_of([(4u64, milk)]), st_to_handle(st_plain(cake, 1i32)), grid_of([(4u64, mc_hash("bucket"))]))
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        // Without the stone the key opens nothing.
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_EXTRA })
+        assert b[0u64].sessions.len() == 0u64
+        let _ = give_gear(0u16, "projecte:philosophers_stone", 0u64, 0u8, 0u8)
+        assert marrow.WorldWrite.set_player_slot(1u32, 1u16, st_to_handle(st_plain(log, 10i32)))
+        assert marrow.WorldWrite.set_player_slot(1u32, 2u16, st_to_handle(st_plain(milk, 1i32)))
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_EXTRA })
+        assert b[0u64].sessions.len() == 1u64 && b[0u64].sessions[0u64].kind == KIND_CRAFT
+        let sid = b[0u64].sessions[0u64].sid
+        let hot: i32 = 10i32 + 27i32
+        // The empty result gives nothing.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 0u8, param: 0i32, item: planks })
+        assert st_is_empty(b[0u64].sessions[0u64].cs.carried)
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: hot + 1i32, action: 2u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.slots[0u64].count == 10i32
+        assert b[0u64].sessions[0u64].cs.slots[9u64].item_hash == planks
+        // Taking the result pays one log.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 0u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.carried.count == 4i32
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 1u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.carried.count == 8i32
+        assert b[0u64].sessions[0u64].cs.slots[0u64].count == 8i32
+        // Collecting equal stacks leaves the shown result alone, and nothing can be placed on it.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 20i32, action: 7u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.carried.count == 8i32
+        handle_c2s(mut b[0u64], 1u32, .Drag { sid: sid, mode: 0u8, slots: [9u16, 20u16] })
+        assert b[0u64].sessions[0u64].cs.carried.count == 8i32
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 20i32, action: 0u8, param: 0i32, item: 0u64 })
+        assert craft_count(planks) == 8i64
+        // A number key needs a free slot.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 3u8, param: 2i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 3u8, param: 77i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.slots[0u64].count == 8i32
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 3u8, param: 5i32, item: 0u64 })
+        assert marrow.WorldRead.player_slot_get(1u32, 5u16).amount == 4i64
+        // Shift-click crafts all that is left.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 2u8, param: 0i32, item: 0u64 })
+        assert craft_count(planks) == 40i64 && craft_count(log) == 0i64
+        assert st_is_empty(b[0u64].sessions[0u64].cs.slots[0u64]) && st_is_empty(b[0u64].sessions[0u64].cs.slots[9u64])
+        // The milk bucket leaves its bucket in the grid, which comes back on closing.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: hot + 2i32, action: 0u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 4i32, action: 0u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 0u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.carried.item_hash == cake
+        assert b[0u64].sessions[0u64].cs.slots[4u64].item_hash == mc_hash("bucket")
+        // A wrong session ID and slots out of range change nothing.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid + 1u32, slot: 4i32, action: 6u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 900i32, action: 2u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: -999i32, action: 2u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Close { sid: sid })
+        assert b[0u64].sessions.len() == 0u64
+        assert craft_count(cake) == 1i64 && craft_count(mc_hash("bucket")) == 1i64 && craft_count(milk) == 0i64
+        assert craft_count(planks) == 40i64 && craft_count(pe_hash("philosophers_stone")) == 1i64
+    }
+}
+
+test "stone grid smelts with the stone, keeps it and stops when the inventory is full" {
+    let s = eye_sim()
+    defer marrow.sim_close(move s)
+    let coal: u64 = mc_hash("charcoal")
+    marrow.sim_add_tag(s, mc_hash("coals"), craft_stack(coal, 1i64, 0u32).key)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let _ = give_gear(0u16, "projecte:philosophers_stone", 0u64, 0u8, 0u8)
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_EXTRA })
+        let sid = b[0u64].sessions[0u64].sid
+        for i in 0u64..7u64 { b[0u64].sessions[0u64].cs.slots[i] = st_plain(mc_hash("raw_iron"), 3i32) }
+        b[0u64].sessions[0u64].cs.slots[7u64] = st_plain(coal, 3i32)
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 37i32, action: 0u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 8i32, action: 0u8, param: 0i32, item: 0u64 })
+        assert b[0u64].sessions[0u64].cs.slots[9u64].item_hash == mc_hash("iron_ingot")
+        assert b[0u64].sessions[0u64].cs.slots[9u64].count == 7i32
+        // Room for ten ingots takes one craft of seven, not a part of the second.
+        for i in 0u16..36u16 { assert marrow.WorldWrite.set_player_slot(1u32, i, st_to_handle(st_plain(mc_hash("dirt"), 64i32))) }
+        assert marrow.WorldWrite.set_player_slot(1u32, 3u16, st_to_handle(st_plain(mc_hash("iron_ingot"), 54i32)))
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 9i32, action: 2u8, param: 0i32, item: 0u64 })
+        assert craft_count(mc_hash("iron_ingot")) == 61i64
+        assert b[0u64].sessions[0u64].cs.slots[0u64].count == 2i32
+        assert b[0u64].sessions[0u64].cs.slots[7u64].count == 2i32
+        assert b[0u64].sessions[0u64].cs.slots[8u64].item_hash == pe_hash("philosophers_stone")
+        assert b[0u64].sessions[0u64].cs.slots[8u64].count == 1i32
+    }
+}

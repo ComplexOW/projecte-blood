@@ -61,6 +61,10 @@ pub fn close_menu(mut st: ServerState, player_id: u32, tell_client: bool) needs 
         st.sessions[si].cs.slots[TR_UNLEARN] = st_empty()
         if !st_is_empty(u) { menu_return(mut st.sessions[si], u, alive) }
     }
+    if st.sessions[si].kind == KIND_CRAFT {
+        let grid: Vec<storage.SlotStack> = craft_clear(mut st.sessions[si])
+        for a in grid { menu_return(mut st.sessions[si], a, alive) }
+    }
     session_push_player(mut st.sessions[si], before.view_of(), tick)
     session_flush_drops(mut st.sessions[si])
     let sid: u32 = st.sessions[si].sid
@@ -91,7 +95,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             let own: u64 = st.sessions[si].own
             let kind: u8 = st.sessions[si].kind
             for x in slots {
-                if x.to_u64() < own && kind != KIND_MACHINE && kind != KIND_BAG { return }
+                if x.to_u64() < own && kind != KIND_MACHINE && kind != KIND_BAG && (kind != KIND_CRAFT || x.to_u64() >= CRAFT_GRID) { return }
                 if hand_blocked(st.sessions[si], x.to_i32(), .PickupLeft, 0i32) { return }
             }
             let (_, creative): (bool, bool) = player_can_act(player_id)
@@ -144,6 +148,8 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
             eye_click(mut st.sessions[si], st.emc, slot, act, param, creative)
         } else if st.sessions[si].kind == KIND_GEM {
             gem_click(mut st.sessions[si], st.emc, slot, act, param, creative)
+        } else if st.sessions[si].kind == KIND_CRAFT {
+            craft_click(mut st.sessions[si], st.smelt, slot, act, param, creative)
         } else if st.sessions[si].kind == KIND_BAG && act == .QuickMove {
             if slot >= 0i32 { machine_shift(mut st.sessions[si], M_CHEST, st.emc, st.smelt, slot.to_u64()) }
         } else { session_click(mut st.sessions[si], slot, act, param, creative) }
@@ -161,11 +167,12 @@ priv fn menu_pull(mut s: Session, ms: Machines, players: Vec<PlayerRec>) -> bool
 }
 
 priv fn finish_click(mut st: ServerState, si: u64, player_id: u32, before: [storage.SlotStack], tick: u64) needs {
-    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+    marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
     if st.sessions[si].kind == KIND_MACHINE { machine_push(mut st, si, before) }
     if st.sessions[si].kind == KIND_BAG { bag_push(mut st, si, before) }
     if st.sessions[si].kind == KIND_GEM { gem_push(mut st.sessions[si], before) }
+    if st.sessions[si].kind == KIND_CRAFT { craft_refresh(mut st.sessions[si], st.smelt) }
     session_push_player(mut st.sessions[si], before, tick)
     session_flush_drops(mut st.sessions[si])
     st_pin(st.sessions[si].cs.carried)

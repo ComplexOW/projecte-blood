@@ -168,25 +168,21 @@ priv fn craft_finish(grid: [marrow.StackHandle], ingredients: [CraftIngredient],
     }
 }
 
-// A stone, one coal and seven of the same smeltable item, in any order.
-priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
-    if grid.len() != 9u64 { return }
+// The stone, one coal and seven of the same smeltable item, in any order: (output, count, stone slot).
+priv fn smelt_grid(smelt: SmeltTable, grid: [marrow.StackHandle]) -> Option<(u64, i64, u64)> needs { marrow.Data } {
+    if grid.len() != 9u64 { return .None }
     let stone = 9u64
     let i = 0u64
     while i < 9u64 {
         let h = grid[i].key.bits
-        if h == 0u64 { return }
+        if h == 0u64 { return .None }
         if h == prim.id_hash_full("projecte:philosophers_stone") {
-            if stone < 9u64 || grid[i].amount != 1i64 { return }
+            if stone < 9u64 || grid[i].amount != 1i64 { return .None }
             stone = i
         }
         i += 1u64
     }
-    if stone == 9u64 { return }
-    let .Some(lease) = claim_server() else { return }
-    defer marrow.state_release<ServerAnchor>(move lease)
-    let st = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
-    ensure_emc(mut st[0u64])
+    if stone == 9u64 { return .None }
     // Coal can itself be smeltable in a pack, so try each piece as the fuel.
     let coal = 0u64
     while coal < 9u64 {
@@ -201,15 +197,22 @@ priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data
                 }
                 i += 1u64
             }
-            if smelt_match(st[0u64].smelt, inputs) is .Some((item, count)) {
-                let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
-                rem[stone] = grid[stone]
-                let _ = marrow.WorldWrite.set_craft_output(craft_stack(item, count * 7i64, 0u32), rem)
-                return
-            }
+            if smelt_match(smelt, inputs) is .Some((item, count)) { return .Some((item, count * 7i64, stone)) }
         }
         coal += 1u64
     }
+    .None
+}
+
+priv fn craft_smelt(grid: [marrow.StackHandle]) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let st = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    ensure_emc(mut st[0u64])
+    let .Some((item, count, stone)) = smelt_grid(st[0u64].smelt, grid) else { return }
+    let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+    rem[stone] = grid[stone]
+    let _ = marrow.WorldWrite.set_craft_output(craft_stack(item, count, 0u32), rem)
 }
 
 /// Evaluates catalyst, star, repair and stone smelting recipes against the server's grid.

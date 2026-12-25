@@ -224,6 +224,7 @@ pub fn gear_key(mut st: ServerState, player: u32, key: u16) -> bool needs {
 /// Runs the extra function key of a held item.
 pub fn gear_extra(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     if h.stack.item_hash == pe_hash("mercurial_eye") { return eye_open(mut st, h) }
+    if h.stack.item_hash == pe_hash("philosophers_stone") { return open_menu(mut st, h.player, KIND_CRAFT, 0u8, 0u64, 0i32, 0i32, 0i32, 0i32) }
     ring_extra(mut st, h)
 }
 

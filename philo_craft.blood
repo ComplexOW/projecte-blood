@@ -1,0 +1,185 @@
+namespace projecte_blood
+
+/// Portable crafting grid of the philosopher's stone.
+pub const KIND_CRAFT: u8 = 6u8
+/// Slots of the crafting grid. The result comes right after them.
+pub const CRAFT_GRID: u64 = 9u64
+priv const CRAFT_SLOTS: u64 = 10u64
+
+/// Lays out the grid, the result and the player slots like a crafting table.
+pub fn craft_layout(mut cs: storage.ContainerSession) -> u64 {
+    for r in 0i16..3i16 {
+        for c in 0i16..3i16 {
+            let _ = cs.add_slot(.MachineInput, 0u8, 30i16 + c * 18i16, 17i16 + r * 18i16, 0i32, 0u64)
+        }
+    }
+    let _ = cs.add_slot(.MachineOutput, 1u8, 124i16, 35i16, 0i32, 0u64)
+    add_player_slots(mut cs, 8i16, 84i16)
+    CRAFT_SLOTS
+}
+
+/// Result for the grid, and what each grid slot leaves behind.
+priv fn craft_eval_grid(s: Session, smelt: SmeltTable) -> (storage.SlotStack, [marrow.StackHandle; 9]) needs { marrow.WorldRead, marrow.Data } {
+    let grid: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+    let rem: [marrow.StackHandle; 9] = [marrow.stack_handle_empty(); 9]
+    let any: bool = false
+    for i in 0u64..CRAFT_GRID {
+        let a: storage.SlotStack = s.cs.slots[i]
+        if st_is_empty(a) { continue }
+        if a.meta_id == marrow.META_ID_INVALID { return (st_empty(), rem) }
+        grid[i] = st_to_handle(a)
+        any = true
+    }
+    if !any { return (st_empty(), rem) }
+    // The recipe hook cannot read the furnace table while this menu holds the server state.
+    if smelt_grid(smelt, grid) is .Some((item, count, stone)) {
+        rem[stone] = grid[stone]
+        return (st_plain(item, count.to_i32()), rem)
+    }
+    let out: marrow.StackHandle = marrow.WorldRead.match_crafting(s.dim, 3u8, 3u8, grid, mut rem)
+    if marrow.stack_handle_is_empty(out) { return (st_empty(), rem) }
+    (st_from_handle(out), rem)
+}
+
+/// Shows the result for the current grid.
+pub fn craft_refresh(mut s: Session, smelt: SmeltTable) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let (out, _): (storage.SlotStack, [marrow.StackHandle; 9]) = craft_eval_grid(s, smelt)
+    st_pin(out)
+    s.cs.slots[CRAFT_GRID] = out
+}
+
+/// Uses up one of every ingredient and puts back what remains.
+priv fn craft_pay(mut s: Session, rem: [marrow.StackHandle]) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    for i in 0u64..CRAFT_GRID {
+        let a: storage.SlotStack = s.cs.slots[i]
+        if !st_is_empty(a) { s.cs.slots[i] = st_with_count(a, a.count - 1i32) }
+        if marrow.stack_handle_is_empty(rem[i]) { continue }
+        let left: storage.SlotStack = st_from_handle(rem[i])
+        st_pin(left)
+        let now: storage.SlotStack = s.cs.slots[i]
+        if st_is_empty(now) {
+            s.cs.slots[i] = left
+        } else if st_same(now, left) && now.count + left.count <= now.max_stack {
+            s.cs.slots[i] = st_with_count(now, now.count + left.count)
+        } else { session_give(mut s, left) }
+    }
+}
+
+/// Moves a stack into `from..to`, first onto equal stacks. Returns the rest.
+priv fn craft_move(mut cs: storage.ContainerSession, from: u64, to: u64, a: storage.SlotStack) -> storage.SlotStack {
+    let fits: Vec<SlotRole> = Vec.new<SlotRole>()
+    let left: storage.SlotStack = shift_into(mut cs, from, to, a, true, 0u8, 0u64, fits)
+    shift_into(mut cs, from, to, left, false, 0u8, 0u64, fits)
+}
+
+/// Shift-click on the result: crafts until the grid, the recipe or the room ends.
+priv fn craft_all(mut s: Session, smelt: SmeltTable) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let (first, _): (storage.SlotStack, [marrow.StackHandle; 9]) = craft_eval_grid(s, smelt)
+    if st_is_empty(first) { return }
+    let own: u64 = s.own
+    for _n in 0u32..99u32 {
+        let (out, rem): (storage.SlotStack, [marrow.StackHandle; 9]) = craft_eval_grid(s, smelt)
+        if st_is_empty(out) || !st_same(out, first) { return }
+        st_pin(out)
+        let before: Vec<storage.SlotStack> = s.cs.slots.clone()
+        let left: storage.SlotStack = craft_move(mut s.cs, own + 27u64, own + 36u64, out)
+        left = craft_move(mut s.cs, own, own + 27u64, left)
+        if !st_is_empty(left) {
+            s.cs.slots = move before
+            return
+        }
+        craft_pay(mut s, rem)
+    }
+}
+
+priv fn craft_take(mut s: Session, smelt: SmeltTable, act: storage.SlotAction, param: i32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data
+} {
+    if act == .QuickMove {
+        craft_all(mut s, smelt)
+        return
+    }
+    let (out, rem): (storage.SlotStack, [marrow.StackHandle; 9]) = craft_eval_grid(s, smelt)
+    if st_is_empty(out) { return }
+    let car: storage.SlotStack = s.cs.carried
+    if act == .PickupLeft || act == .PickupRight {
+        if st_is_empty(car) {
+            s.cs.carried = out
+        } else {
+            if !st_same(car, out) || car.count + out.count > car.max_stack { return }
+            s.cs.carried = st_with_count(car, car.count + out.count)
+        }
+    } else if act == .SwapHotbar {
+        let at: u64 = if param == 40i32 { s.own + 36u64 } else if param >= 0i32 && param < 9i32 { s.own + 27u64 + param.to_u64() } else { return }
+        if !st_is_empty(s.cs.slots[at]) { return }
+        s.cs.slots[at] = out
+    } else if act == .ThrowAll || (act == .ThrowOne && out.count == 1i32) {
+        if !st_is_empty(car) { return }
+        s.cs.dropped_items.push(out)
+    } else { return }
+    st_pin(out)
+    craft_pay(mut s, rem)
+}
+
+/// Runs one click in the crafting grid menu.
+pub fn craft_click(mut s: Session, smelt: SmeltTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data
+} {
+    let own: u64 = s.own
+    if slot == CRAFT_GRID.to_i32() && act != .CloneCreative {
+        craft_take(mut s, smelt, act, param)
+        return
+    }
+    if act == .QuickMove {
+        if slot < 0i32 { return }
+        let at: u64 = slot.to_u64()
+        let a: storage.SlotStack = s.cs.slots[at]
+        if st_is_empty(a) { return }
+        let left: storage.SlotStack = a
+        if at < own {
+            left = craft_move(mut s.cs, own, own + 27u64, left)
+            left = craft_move(mut s.cs, own + 27u64, own + 36u64, left)
+        } else {
+            left = craft_move(mut s.cs, 0u64, CRAFT_GRID, left)
+            if left.count == a.count {
+                if at < own + 27u64 { left = craft_move(mut s.cs, own + 27u64, own + 36u64, left) } else { left = craft_move(mut s.cs, own, own + 27u64, left) }
+            }
+        }
+        s.cs.slots[at] = left
+        return
+    }
+    // The result is no real stack, so a double click must not collect it.
+    if act != .CloneCreative { s.cs.slots[CRAFT_GRID] = st_empty() }
+    session_click(mut s, slot, act, param, creative)
+}
+
+/// Empties the grid for closing and returns its stacks.
+pub fn craft_clear(mut s: Session) -> Vec<storage.SlotStack> {
+    let out: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    for i in 0u64..CRAFT_GRID {
+        let a: storage.SlotStack = s.cs.slots[i]
+        s.cs.slots[i] = st_empty()
+        if !st_is_empty(a) { out.push(a) }
+    }
+    s.cs.slots[CRAFT_GRID] = st_empty()
+    out
+}
+
+/// Draws the vanilla crafting table sheet, or a plain panel when a pack has none.
+pub fn craft_draw(x: f32, y: f32) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets } {
+    let panel: marrow.Rect = marrow.rect(x, y, 176.0f32, 166.0f32)
+    let src: marrow.Rect = marrow.rect(0.0f32, 0.0f32, 176.0f32, 166.0f32)
+    let th: kit_vanilla.VanillaTheme = kit_vanilla.VanillaTheme.light()
+    if !marrow.Ui.sprite(prim.id_hash_full("assets/minecraft/textures/gui/container/crafting_table.png"), src, panel, 0xFFFF_FFFFu32) {
+        kit_vanilla.container_panel_sdk(th, "projecte.craft.bg", "", panel)
+        let (cs, own): (storage.ContainerSession, u64) = build_menu(KIND_CRAFT, 0u8)
+        for i in 0u64..own + 36u64 {
+            let d: storage.SlotDef = cs.defs[i]
+            fill(marrow.rect(x + d.x.to_f32() - 1.0f32, y + d.y.to_f32() - 1.0f32, 18.0f32, 18.0f32), 0x3737_37FFu32)
+            fill(marrow.rect(x + d.x.to_f32(), y + d.y.to_f32(), 17.0f32, 17.0f32), 0xFFFF_FFFFu32)
+            fill(marrow.rect(x + d.x.to_f32(), y + d.y.to_f32(), 16.0f32, 16.0f32), 0x8B8B_8BFFu32)
+        }
+    }
+    kit_vanilla.mc_label_styled_sdk("projecte.craft.title", tr("container.crafting", "Crafting"), x + 29.0f32, y + 6.0f32, 1.0f32, INK, false)
+    kit_vanilla.mc_label_styled_sdk("projecte.craft.inv", tr("container.inventory", "Inventory"), x + 8.0f32, y + 72.0f32, 1.0f32, INK, false)
+}

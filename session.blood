@@ -99,6 +99,7 @@ pub fn build_menu(kind: u8, extra: u8) -> (storage.ContainerSession, u64) {
     if kind == KIND_EYE { own = eye_layout(mut cs) }
     if kind == KIND_BAG { own = machine_layout(mut cs, M_CHEST) }
     if kind == KIND_GEM { own = gem_layout(mut cs) }
+    if kind == KIND_CRAFT { own = craft_layout(mut cs) }
     (move cs, own)
 }
 
