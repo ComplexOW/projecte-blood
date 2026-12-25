@@ -51,14 +51,16 @@ pub fn transmute_data(rec: PlayerRec) -> Vec<u64> needs { marrow.WorldRead } {
 }
 
 /// Sends the full list of known items.
-pub fn send_knowledge(player_id: u32, rec: PlayerRec, emc: EmcTable) needs { marrow.Net } {
+pub fn send_knowledge(player_id: u32, rec: PlayerRec, emc: EmcTable, items: Set<u64>) needs { marrow.Net } {
     let rows: Vec<(u64, u64, bool)> = Vec.new<(u64, u64, bool)>()
     if rec.full {
-        for h in emc_items(emc) { rows.push((h, emc_base(emc, h), emc_is_fuel(emc, h))) }
+        for h in emc_items(emc) {
+            if item_exists(items, h) { rows.push((h, emc_base(emc, h), emc_is_fuel(emc, h))) }
+        }
     } else {
         for h in rec.known.items_view() {
             let v: u64 = emc_base(emc, h)
-            if v > 0u64 { rows.push((h, v, emc_is_fuel(emc, h))) }
+            if v > 0u64 && item_exists(items, h) { rows.push((h, v, emc_is_fuel(emc, h))) }
         }
     }
     let at: u64 = 0u64

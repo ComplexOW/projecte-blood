@@ -6,6 +6,8 @@ pub struct ServerState {
     pub emc: EmcTable
     /// Whether pack recipes and tags were added to `emc`.
     pub emc_loaded: bool
+    /// Items that exist in this pack. Empty when the host lists none.
+    pub items: Set<u64>
     /// Online players.
     pub players: Vec<PlayerRec>
     /// Open screens, at most one per player.
@@ -29,6 +31,7 @@ pub fn server_anchor_new() -> ServerAnchor {
     ServerAnchor { inner: std.Box.new<ServerState>(ServerState {
         emc: emc_table_new()
         emc_loaded: false
+        items: Set.new<u64>()
         players: Vec.new<PlayerRec>()
         sessions: Vec.new<Session>()
         next_sid: 1u32
@@ -47,7 +50,35 @@ pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data } {
     if st.emc_loaded { return }
     st.emc_loaded = true
     emc_table_load(mut st.emc)
+    st.items = registered_items()
 }
+
+/// Every registered item ID hash.
+pub fn registered_items() -> Set<u64> needs { marrow.Data } {
+    let out: Set<u64> = Set.new<u64>()
+    for id in item_ids() { let _ = out.insert(prim.id_hash_full(id)) }
+    out
+}
+
+/// Every registered item ID.
+pub fn item_ids() -> Vec<str> needs { marrow.Data } {
+    let out: Vec<str> = Vec.new<str>()
+    let reg: u64 = mc_hash("item")
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Data.registry_ids(reg, mut probe)
+    if n <= 0i64 || n > 4000000i64 { return out }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Data.registry_ids(reg, mut raw.view_of_mut()) != n { return out }
+    let .Ok { value: text } = (try std.text.from_utf8_slice(raw.view_of())) else { return out }
+    for line in text.lines() {
+        let id: str = line.trim()
+        if !id.is_empty() { out.push(move id) }
+    }
+    out
+}
+
+/// Whether an item exists in this pack.
+pub fn item_exists(items: Set<u64>, item: u64) -> bool { items.is_empty() || items.contains(item) }
 
 /// Index of a player's record, loading it when needed.
 pub fn player_index(mut st: ServerState, player_id: u32) -> Option<u64> needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {

@@ -33,3 +33,18 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `register_content(mut pack: content.ContentPackBuilder)`: every block, item, sound, tab and keybind.
 
 `hooks.blood`, `state.blood`, `session.blood`, `protocol.blood`, `transmute*.blood`: live state, menus, networking and the transmutation table.
+
+## Live framework
+
+- State: server state in `state.blood` (`claim_server`), client state in `client.blood` (`claim_client`). They are separate state boxes. Never hold both.
+- Menus: `open_menu` in `server.blood` opens a `KIND_*` menu for a player. `build_menu` in `session.blood` is the slot layout shared by both sides. `menu_click`, `menu_data` and `close_menu` branch on the kind. The client draws in `screen.blood` (`draw_menu`, `sheet`, `panel_size`). Clicks run through `storage.apply_click`; limit slots with `allowed_tag_hash` plus `cs.add_item_tag` before the click, as `transmute.blood` does.
+- Player slots go through `session_pull_player` and `session_push_player`, because the host mirror lags a tick behind.
+- Stacks held outside a player slot need `st_pin`. Save them with `st_encode` and `st_decode`, never by component ID.
+- `player.blood` holds balance and knowledge: `rec_available`, `rec_add_emc`, `rec_remove_emc`, `rec_knows`, `rec_learn`.
+- Keep `hooks.blood` thin. A feature lives in its own files and gets one call per hook.
+
+## Working in parallel
+
+- Clone this repository into your own temp folder, commit there, then `git pull --rebase` and push to `main` here. The checkout here updates itself, so never edit it directly. Small commits, pushed often.
+- Tests: `marrow check . --blood` and `marrow test . --db <your own db>` can run at the same time.
+- Game runs: one game at a time on this machine. Take the lock with `mkdir "$TEMP/pe-game.lock"` and remove it afterwards. Only remove a lock you took. Command: `tests/e2e/README.md`.

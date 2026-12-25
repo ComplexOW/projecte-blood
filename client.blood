@@ -99,17 +99,7 @@ pub fn client_prepare(mut c: ClientState) needs { marrow.Core, marrow.Data } {
         emc_table_load(mut c.emc)
     }
     if c.names.len() > 0u64 { return }
-    let reg: u64 = mc_hash("item")
-    let probe: [u8; 0] = []
-    let n: i64 = marrow.Data.registry_ids(reg, mut probe)
-    if n <= 0i64 || n > 4000000i64 { return }
-    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
-    if marrow.Data.registry_ids(reg, mut raw.view_of_mut()) != n { return }
-    let .Ok { value: text } = (try std.text.from_utf8_slice(raw.view_of())) else { return }
-    for line in text.lines() {
-        let id: str = line.trim()
-        if !id.is_empty() { let _ = c.names.insert(prim.id_hash_full(id), ItemName { id: move id, name: "" }) }
-    }
+    for id in item_ids() { let _ = c.names.insert(prim.id_hash_full(id), ItemName { id: id.clone(), name: "" }) }
 }
 
 /// Translates `key`, or returns `fallback`.
