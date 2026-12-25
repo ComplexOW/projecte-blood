@@ -24,6 +24,7 @@ pub fn sheet(name: str, u: f32, v: f32, dst: marrow.Rect) -> bool needs { marrow
 pub fn panel_size(kind: u8, extra: u8) -> (f32, f32) {
     if kind == KIND_MACHINE { return machine_panel(extra) }
     if kind == KIND_TRANSMUTE { return (228.0f32, 196.0f32) }
+    if kind == KIND_EYE { return (171.0f32, 134.0f32) }
     (176.0f32, 166.0f32)
 }
 
@@ -54,6 +55,7 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
     marrow.Ui.set_screen_menu_meta(0u32, wire_view(c, c.carried))
     if c.kind == KIND_TRANSMUTE { draw_transmute(mut c, ox, oy) }
     if c.kind == KIND_MACHINE { machine_draw(c, ox, oy) }
+    if c.kind == KIND_EYE { eye_draw(ox, oy) }
 
     let buttons: u32 = marrow.Input.mouse_buttons()
     let carrying: bool = c.carried.item != 0u64

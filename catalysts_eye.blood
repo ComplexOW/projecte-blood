@@ -1,0 +1,316 @@
+namespace projecte_blood
+
+/// Menu kind of the Mercurial Eye. The variant is the inventory slot that holds the eye.
+pub const KIND_EYE: u8 = 3u8
+priv const TAG_EYE_STAR: u64 = 0x5045_4559u64
+priv const EYE_COMPONENT: str = "projecte:eye_inventory"
+
+/// Star and target block stored in an eye.
+pub fn eye_load(meta: u32) -> (storage.SlotStack, storage.SlotStack) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let probe: [u8; 0] = []
+    let key = prim.id_hash_full(EYE_COMPONENT)
+    let n = marrow.WorldRead.component_read(meta, key, mut probe)
+    if n <= 0i64 || n > 60000i64 { return (st_empty(), st_empty()) }
+    let raw = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.WorldRead.component_read(meta, key, mut raw.view_of_mut()) != n { return (st_empty(), st_empty()) }
+    let r = rd_new()
+    let star = st_decode(mut r, raw.view_of())
+    let target = st_decode(mut r, raw.view_of())
+    if r.bad || r.pos != raw.len() { return (st_empty(), st_empty()) }
+    (star, target)
+}
+
+/// Component ID of the eye with new contents.
+pub fn eye_store(meta: u32, star: storage.SlotStack, target: storage.SlotStack) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let b = std.bytes.Bytes.new()
+    if !st_encode(mut b, star) || !st_encode(mut b, target) { return .None }
+    let overlay = component.ComponentPatch.new()
+    overlay.set_key(EYE_COMPONENT, b.view_of())
+    let .Some(patch) = component.encode_patch_checked(overlay) else { return .None }
+    let id = marrow.WorldWrite.component_merge(meta, patch.view_of())
+    if id == 0u32 || id == marrow.META_ID_INVALID { return .None }
+    .Some(id)
+}
+
+/// Whether an eye can place an item: a block without block entity that has a value.
+pub fn eye_target_ok(t: EmcTable, a: storage.SlotStack) -> bool needs { marrow.WorldRead } {
+    if st_is_empty(a) || is_pe_storage(a.item_hash) || emc_value(t, a.item_hash, a.meta_id) == 0u64 { return false }
+    let .Some(state) = marrow.WorldRead.item_to_block(a.item_hash) else { return false }
+    let f = facts_of(state)
+    (f.flags & marrow.BLOCK_KNOWN) != 0u32 && (f.flags & marrow.BLOCK_ENTITY) == 0u32
+}
+
+/// Slots of the eye's menu.
+pub fn eye_layout(mut cs: storage.ContainerSession) -> u64 {
+    let _ = cs.add_slot(.MachineInput, 1u8, 50i16, 26i16, 1i32, TAG_EYE_STAR)
+    let _ = cs.add_slot(.GhostFilter, 0u8, 104i16, 26i16, 1i32, 0u64)
+    add_player_slots(mut cs, 6i16, 56i16)
+    2u64
+}
+
+/// Menu slot of the open eye itself.
+priv fn eye_home(s: Session) -> u64 { if s.extra == 40u8 { s.own + 36u64 } else { s.own + 27u64 + s.extra.to_u64() } }
+
+/// Copies the eye's contents into its menu. `false` when the eye left its slot.
+pub fn eye_pull(mut s: Session) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if s.extra > 8u8 && s.extra != 40u8 { return false }
+    let eye = s.cs.slots[eye_home(s)]
+    if eye.item_hash != pe_hash("mercurial_eye") || eye.count != 1i32 { return false }
+    let (star, target) = eye_load(eye.meta_id)
+    s.cs.slots[0u64] = star
+    s.cs.slots[1u64] = target
+    true
+}
+
+/// Runs one click in the eye's menu. The eye itself cannot move while its menu is open.
+pub fn eye_click(mut s: Session, t: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let home = eye_home(s)
+    if slot == home.to_i32() || (act == .SwapHotbar && param == s.extra.to_i32()) { return }
+    let before = (s.cs.slots[0u64], s.cs.slots[1u64])
+    let car = s.cs.carried
+    if slot == 1i32 {
+        if !st_is_empty(s.cs.slots[1u64]) { s.cs.slots[1u64] = st_empty() } else if eye_target_ok(t, car) { s.cs.slots[1u64] = st_with_count(car, 1i32) }
+    } else if act == .QuickMove {
+        if slot < 0i32 || slot.to_u64() >= s.cs.slots.len() { return }
+        eye_shift(mut s, t, slot.to_u64())
+    } else if act == .PickupAll {
+        // A double click may not pull items out of the eye's own slots.
+        if slot > 1i32 { session_click(mut s, slot, act, param, creative) }
+    } else {
+        s.cs.item_tags.clear()
+        for i in 0u64..s.cs.slots.len() {
+            if star_capacity(s.cs.slots[i].item_hash) > 0u64 { s.cs.add_item_tag(s.cs.slots[i].item_hash, TAG_EYE_STAR) }
+        }
+        if star_capacity(car.item_hash) > 0u64 { s.cs.add_item_tag(car.item_hash, TAG_EYE_STAR) }
+        session_click(mut s, slot, act, param, creative)
+    }
+    let (star, target) = before
+    if st_eq(star, s.cs.slots[0u64]) && st_eq(target, s.cs.slots[1u64]) { return }
+    let eye = s.cs.slots[home]
+    if eye_store(eye.meta_id, s.cs.slots[0u64], s.cs.slots[1u64]) is .Some(id) {
+        eye.meta_id = id
+        s.cs.slots[home] = eye
+    }
+}
+
+// Shift click: set the target first, then fill the star slot, then move between main and hotbar.
+priv fn eye_shift(mut s: Session, t: EmcTable, slot: u64) needs { marrow.WorldRead } {
+    let a = s.cs.slots[slot]
+    if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
+    let hot = s.own + 27u64
+    let left = a
+    let fits = Vec.new<SlotRole>()
+    if slot == 0u64 {
+        for merge in [true, false] { left = shift_into(mut s.cs, s.own, hot + 9u64, left, merge, 0u8, 0u64, fits) }
+    } else {
+        if st_is_empty(s.cs.slots[1u64]) && eye_target_ok(t, a) {
+            s.cs.slots[1u64] = st_with_count(a, 1i32)
+            return
+        }
+        if star_capacity(a.item_hash) > 0u64 && st_is_empty(s.cs.slots[0u64]) {
+            s.cs.slots[0u64] = st_with_count(a, 1i32)
+            left = st_with_count(a, a.count - 1i32)
+        } else if slot < hot + 9u64 {
+            let (from, to) = if slot < hot { (hot, hot + 9u64) } else { (s.own, hot) }
+            for merge in [true, false] { left = shift_into(mut s.cs, from, to, left, merge, 0u8, 0u64, fits) }
+        }
+    }
+    s.cs.slots[slot] = left
+}
+
+/// Opens the eye held in a hand.
+pub fn eye_open(mut st: ServerState, h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    open_menu(mut st, h.player, KIND_EYE, h.slot.to_u8(), 0u64, 0i32, 0i32, 0i32, 0i32)
+}
+
+// Work in progress of one use.
+priv struct EyeJob {
+    priv player: u32
+    priv dim: i32
+    priv face: u8
+    priv item: u64
+    priv cost: u64
+    priv star: storage.SlotStack
+    priv held: u64
+    priv denied: bool
+    priv hits: u64
+    priv start: (i32, i32, i32)
+}
+
+priv fn eye_block_value(t: EmcTable, state: u32) -> u64 needs { marrow.WorldRead } {
+    let item = marrow.WorldRead.block_to_item(state)
+    if item == 0u64 { 0u64 } else { emc_base(t, item) }
+}
+
+// State the target gets at a position. Solid blocks are asked for one step out, since the host only answers for free space.
+priv fn eye_state(j: EyeJob, x: i32, y: i32, z: i32) -> Option<u32> needs { marrow.WorldRead } {
+    if marrow.WorldRead.block_placement_state(j.player, j.dim, x, y, z, j.face, 0.5f32, 0.5f32, 0.5f32, j.item) is .Some(id) { return .Some(id) }
+    let old = marrow.WorldRead.get_block(j.dim, x, y, z)
+    if eye_free(old) { return .None }
+    let (sx, sy, sz) = face_step(j.face)
+    if marrow.WorldRead.block_placement_state(j.player, j.dim, x + sx, y + sy, z + sz, j.face, 0.5f32, 0.5f32, 0.5f32, j.item) is .Some(id) { return .Some(id) }
+    marrow.WorldRead.item_to_block(j.item)
+}
+
+priv fn eye_free(state: u32) -> bool needs { marrow.WorldRead } { state == 0u32 || (facts_of(state).flags & marrow.BLOCK_REPLACEABLE) != 0u32 }
+
+// Replaces one block and settles the difference with the star.
+priv fn eye_place(mut j: EyeJob, t: EmcTable, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if !may_edit(j.player, j.dim, x, y, z) { return false }
+    let old = marrow.WorldRead.get_block(j.dim, x, y, z)
+    if old == marrow.BLOCK_UNLOADED { return false }
+    let f = facts_of(old)
+    let gone = marrow.WorldRead.block_to_item(old)
+    if old != 0u32 && ((f.flags & marrow.BLOCK_KNOWN) == 0u32 || (f.flags & marrow.BLOCK_ENTITY) != 0u32 || is_pe_storage(gone)) { return false }
+    let .Some(new) = eye_state(j, x, y, z) else { return false }
+    if new == 0u32 || new == old { return false }
+    let back = if old == 0u32 { 0u64 } else { eye_block_value(t, old) }
+    if back < j.cost && j.held < j.cost - back {
+        j.denied = true
+        return false
+    }
+    if back == 0u64 && old != 0u32 && f.hardness < 0.0f32 { return false }
+    if !marrow.WorldWrite.place_block_as(j.player, j.dim, x, y, z, new, 0u64) { return false }
+    if back > j.cost {
+        let cap = star_capacity(j.star.item_hash)
+        let room = if cap > j.held { cap - j.held } else { 0u64 }
+        j.held += if back - j.cost < room { back - j.cost } else { room }
+    } else { j.held -= j.cost - back }
+    if back == 0u64 && gone != 0u64 {
+        let (sx, sy, sz) = j.start
+        let _ = marrow.WorldWrite.drop_block_loot(j.dim, sx, sy, sz, old, j.player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32)
+    }
+    j.hits += 1u64
+    true
+}
+
+// Whether a living entity stands in a block.
+priv fn eye_blocked(near: [(ai.EntityId, marrow.EntityInfo)], x: i32, y: i32, z: i32) -> bool {
+    let lo = marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() }
+    for pair in near {
+        let (_, e) = pair
+        if (e.flags & marrow.ENTITY_FLAG_LIVING) == 0u32 { continue }
+        if e.bb_max.x > lo.x && e.bb_min.x < lo.x + 1.0f64 && e.bb_max.y > lo.y && e.bb_min.y < lo.y + 1.0f64 && e.bb_max.z > lo.z && e.bb_min.z < lo.z + 1.0f64 { return true }
+    }
+    false
+}
+
+priv fn eye_box(mut j: EyeJob, t: EmcTable, b: [i32; 6], solid: bool, only: Option<u32>) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let lo = marrow.Vec3d { x: b[0u64].to_f64(), y: b[1u64].to_f64(), z: b[2u64].to_f64() }
+    let hi = marrow.Vec3d { x: b[3u64].to_f64() + 1.0f64, y: b[4u64].to_f64() + 1.0f64, z: b[5u64].to_f64() + 1.0f64 }
+    let near = near_entities(j.dim, lo, hi)
+    for x in b[0u64]..(b[3u64] + 1i32) {
+        for y in b[1u64]..(b[4u64] + 1i32) {
+            for z in b[2u64]..(b[5u64] + 1i32) {
+                let id = marrow.WorldRead.get_block(j.dim, x, y, z)
+                if only is .Some(want) {
+                    if id != want { continue }
+                } else {
+                    if !eye_free(id) || (solid && eye_blocked(near.view_of(), x, y, z)) { continue }
+                }
+                let _ = eye_place(mut j, t, x, y, z)
+            }
+        }
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn sturdy_bit(face: u8) -> u32 { if face > 5u8 { 0u32 } else { marrow.BLOCK_STURDY_DOWN << face.to_u32() } }
+
+// Spreads over equal connected blocks whose clicked side is free.
+priv fn eye_flood(mut j: EyeJob, t: EmcTable, from: u32, charge: u8, extend: bool, solid: bool) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let side = 2u64 * charge.to_u64() + 1u64
+    let size = side * side
+    let queue = Vec.new<(i32, i32, i32)>()
+    queue.push(j.start)
+    let (sx, sy, sz) = face_step(j.face)
+    let i = 0u64
+    while i < queue.len() && i < size * 4u64 && j.hits < size {
+        let (x, y, z) = queue[i]
+        i += 1u64
+        if marrow.WorldRead.get_block(j.dim, x, y, z) != from { continue }
+        let over = marrow.WorldRead.get_block(j.dim, x + sx, y + sy, z + sz)
+        if over == marrow.BLOCK_UNLOADED || (over != 0u32 && (facts_of(over).flags & sturdy_bit(j.face)) != 0u32) { continue }
+        let hit = false
+        if extend {
+            let p = marrow.Vec3d { x: (x + sx).to_f64(), y: (y + sy).to_f64(), z: (z + sz).to_f64() }
+            let near = near_entities(j.dim, p, marrow.Vec3d { x: p.x + 1.0f64, y: p.y + 1.0f64, z: p.z + 1.0f64 })
+            if !solid || !eye_blocked(near.view_of(), x + sx, y + sy, z + sz) { hit = eye_place(mut j, t, x + sx, y + sy, z + sz) }
+        } else { hit = eye_place(mut j, t, x, y, z) }
+        if !hit { continue }
+        for f in 0u8..6u8 {
+            if f / 2u8 == j.face / 2u8 { continue }
+            let (dx, dy, dz) = face_step(f)
+            let next = (x + dx, y + dy, z + dz)
+            if !queue.contains(next) { queue.push(next) }
+        }
+    }
+}
+
+/// Uses the Mercurial Eye on a block, or two blocks ahead in creation mode.
+pub fn eye_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let mode = item_mode(h.stack.meta_id)
+    let charge = item_charge(h.stack.meta_id)
+    let air = ev.face > 5u8
+    if mode > 5u8 || charge > 4u8 || (air && mode != 0u8) { return false }
+    let start = (ev.x, ev.y, ev.z)
+    if air {
+        let .Some((_, yaw, pitch)) = marrow.WorldRead.player_pose(h.player) else { return false }
+        let p = vec_add(eye_of(h.player), look_dir(yaw, pitch), 2.0f64)
+        start = (block_of(p.x), block_of(p.y), block_of(p.z))
+    }
+    let (x, y, z) = start
+    if !may_edit(h.player, ev.dim, x, y, z) { return false }
+    ensure_emc(mut st)
+    let (star, target) = eye_load(h.stack.meta_id)
+    if st_is_empty(star) || star_capacity(star.item_hash) == 0u64 {
+        sound_at(h.player, pe_hash("uncharge"), 1.0f32, 1.0f32)
+        return true
+    }
+    let from = marrow.WorldRead.get_block(ev.dim, x, y, z)
+    if from == marrow.BLOCK_UNLOADED { return false }
+    let item = target.item_hash
+    let cost = 0u64
+    if !st_is_empty(target) {
+        if !eye_target_ok(st.emc, target) { return true }
+        cost = emc_value(st.emc, item, target.meta_id)
+    } else {
+        if mode != 1u8 && mode != 2u8 { return true }
+        item = marrow.WorldRead.block_to_item(from)
+        if !eye_target_ok(st.emc, st_plain(item, 1i32)) { return true }
+        cost = emc_base(st.emc, item)
+    }
+    let j = EyeJob {
+        player: h.player, dim: ev.dim, face: if air { 1u8 } else { ev.face }, item: item, cost: cost,
+        star: star, held: star_stored(star.meta_id), denied: false, hits: 0u64, start: start,
+    }
+    let solid = from != 0u32 && facts_of(from).box_count > 0u32
+    if mode == 0u8 {
+        if air || (eye_free(from) && (from == 0u32 || (ev.flags & 1u32) == 0u32)) { let _ = eye_place(mut j, st.emc, x, y, z) } else {
+            let (sx, sy, sz) = face_step(ev.face)
+            if eye_free(marrow.WorldRead.get_block(ev.dim, x + sx, y + sy, z + sz)) { let _ = eye_place(mut j, st.emc, x + sx, y + sy, z + sz) }
+        }
+    } else if mode == 1u8 || mode == 3u8 {
+        if from != 0u32 { eye_flood(mut j, st.emc, from, charge, mode == 1u8, solid) }
+    } else if mode == 5u8 {
+        eye_box(mut j, st.emc, deep_box(x, y, z, ev.face, 1i32, 3i32 * charge.to_i32() + 2i32), solid, .None)
+    } else {
+        eye_box(mut j, st.emc, deep_box(x, y, z, ev.face, charge.to_i32(), 0i32), solid, if mode == 4u8 { .Some(from) } else { .None })
+    }
+    if j.denied { sound_at(h.player, pe_hash("uncharge"), 1.0f32, 1.0f32) }
+    if j.hits == 0u64 { return true }
+    if j.held != star_stored(star.meta_id) {
+        let .Some(sid) = star_with_stored(star.meta_id, j.held) else { return true }
+        star.meta_id = sid
+        let .Some(id) = eye_store(h.stack.meta_id, star, target) else { return true }
+        h.stack.meta_id = id
+        let _ = held_write(h)
+    }
+    sound_at(h.player, pe_hash("power"), 0.8f32, 2.0f32 / (charge.to_f32() / 4.0f32 + 2.0f32))
+    true
+}
+
+/// Draws the eye's screen.
+pub fn eye_draw(x: f32, y: f32) needs { marrow.Ui } {
+    let _ = sheet("mercurial_eye", 0.0f32, 0.0f32, marrow.rect(x, y, 171.0f32, 134.0f32))
+}

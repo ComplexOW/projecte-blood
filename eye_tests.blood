@@ -1,0 +1,143 @@
+namespace projecte_blood
+
+priv fn eye_give(emc: u64, target: u64, charge: u8, mode: u8) -> marrow.EventContext needs { marrow.WorldRead, marrow.WorldWrite } {
+    let ev = give_gear(0u16, "projecte:mercurial_eye", 0u64, charge, mode)
+    let star = st_plain(pe_hash("klein_star_ein"), 1i32)
+    star.meta_id = star_with_stored(0u32, emc) ?? 0u32
+    let eye = st_from_handle(marrow.WorldRead.player_slot_get(1u32, 0u16))
+    eye.meta_id = eye_store(eye.meta_id, star, if target == 0u64 { st_empty() } else { st_plain(target, 1i32) }) ?? 0u32
+    assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(eye))
+    ev
+}
+
+priv fn eye_star_emc() -> u64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let (star, _) = eye_load(marrow.WorldRead.player_slot_get(1u32, 0u16).aux_val.to_u32())
+    star_stored(star.meta_id)
+}
+
+priv fn eye_sim() -> std.sync.Shared<std.sync.Mutex<marrow.SimState>> {
+    let s = gear_sim()
+    marrow.sim_register_block_state(s, 64u32, "minecraft:diamond_block", true, marrow.BLOCK_STURDY_UP, 5.0f32, [0.0f32, 0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32])
+    marrow.sim_register_block_state(s, 65u32, "minecraft:chest", true, marrow.BLOCK_ENTITY, 2.5f32, [])
+    for pair in [(64u32, "diamond_block"), (65u32, "chest"), (T_STONE, "stone")] {
+        let (id, name) = pair
+        let k = mc_hash(name)
+        marrow.sim_set_block_meta(s, id, .Some(marrow.BlockMeta { block_hash: k, block_item_hash: k, clone_item_hash: k, fluid_hash: 0u64, fluid_bucket_hash: 0u64, host_state_id: id, light_emission: 0u8, flags: 0u8 }))
+    }
+    marrow.sim_set_item_to_block(s, mc_hash("diamond_block"), 64u32)
+    marrow.sim_set_item_to_block(s, mc_hash("stone"), T_STONE)
+    marrow.sim_set_item_to_block(s, mc_hash("chest"), 65u32)
+    s
+}
+
+test "eye creates, transmutes and extends for exactly the value difference" {
+    let s = eye_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_deny_interact(s, 0i32, 4i32, 64i32, 2i32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        ensure_emc(mut b[0u64])
+        let gem = emc_base(b[0u64].emc, mc_hash("diamond_block"))
+        let rock = emc_base(b[0u64].emc, mc_hash("stone"))
+        assert gem == 73728u64 && rock == 1u64
+        marrow.WorldWrite.fill_box(0i32, 0i32, 63i32, 0i32, 4i32, 63i32, 4i32, T_STONE)
+        // Creation puts one stone on top of the clicked block.
+        let ev = eye_give(10u64, mc_hash("stone"), 0u8, 0u8)
+        ev.x = 0i32
+        ev.z = 0i32
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 0i32, 64i32, 0i32) == T_STONE && eye_star_emc() == 9u64
+        // Too little EMC changes nothing.
+        ev = eye_give(100u64, mc_hash("diamond_block"), 0u8, 4u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == T_STONE && eye_star_emc() == 100u64
+        // Classic transmutation back to stone refunds the difference up to the star's limit.
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 64u32)
+        ev = eye_give(0u64, mc_hash("stone"), 0u8, 4u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == T_STONE && eye_star_emc() == 50000u64
+        // Extension without a target copies the clicked block. The protected spot stays free.
+        ev = eye_give(100u64, 0u64, 1u8, 1u8)
+        ev.x = 3i32
+        assert gear_use(mut b[0u64], ev)
+        let n = 0u64
+        for x in 0i32..5i32 {
+            for z in 0i32..5i32 {
+                if marrow.WorldRead.get_block(0i32, x, 64i32, z) == T_STONE { n += 1u64 }
+            }
+        }
+        assert marrow.WorldRead.get_block(0i32, 4i32, 64i32, 2i32) == 0u32
+        assert n == 10u64 && eye_star_emc() == 91u64
+    }
+}
+
+test "eye refuses missing stars, bad targets, block entities and bad modes" {
+    let s = eye_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 65u32)
+        let ev = give_gear(0u16, "projecte:mercurial_eye", 0u64, 0u8, 3u8)
+        assert gear_use(mut b[0u64], ev)
+        ev = eye_give(50000u64, mc_hash("stone"), 0u8, 3u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 65u32
+        ev = eye_give(50000u64, mc_hash("chest"), 0u8, 0u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 0u32
+        ev = eye_give(50000u64, mc_hash("stone"), 9u8, 3u8)
+        assert !gear_use(mut b[0u64], ev)
+        ev = eye_give(50000u64, mc_hash("stone"), 0u8, 200u8)
+        assert !gear_use(mut b[0u64], ev)
+        assert eye_star_emc() == 50000u64
+    }
+}
+
+test "eye menu stores its star and target and keeps the eye in place" {
+    let s = eye_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let _ = give_gear(0u16, "projecte:mercurial_eye", 0u64, 0u8, 0u8)
+        let star = st_plain(pe_hash("klein_star_ein"), 1i32)
+        star.meta_id = star_with_stored(0u32, 777u64) ?? 0u32
+        assert marrow.WorldWrite.set_player_slot(1u32, 1u16, st_to_handle(star))
+        assert marrow.WorldWrite.set_player_slot(1u32, 2u16, st_to_handle(st_plain(mc_hash("stone"), 5i32)))
+        assert marrow.WorldWrite.set_player_slot(1u32, 3u16, st_to_handle(st_plain(mc_hash("chest"), 5i32)))
+        handle_c2s(mut b[0u64], 1u32, .Key { id: KEY_EXTRA })
+        assert b[0u64].sessions.len() == 1u64
+        let sid = b[0u64].sessions[0u64].sid
+        // Hotbar slots follow two own and 27 main slots.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 30i32, action: 2u8, param: 0i32, item: 0u64 })
+        assert marrow.WorldRead.player_slot_get(1u32, 1u16).amount == 0i64
+        assert eye_star_emc() == 777u64
+        // A chest is no target. Stone is, and is not used up.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 31i32, action: 2u8, param: 0i32, item: 0u64 })
+        let (_, target) = eye_load(marrow.WorldRead.player_slot_get(1u32, 0u16).aux_val.to_u32())
+        assert target.item_hash == mc_hash("stone") && target.count == 1i32
+        assert marrow.WorldRead.player_slot_get(1u32, 2u16).amount == 5i64
+        // The open eye cannot be picked up, swapped or thrown.
+        for act in [0u8, 1u8, 2u8, 3u8, 6u8] {
+            handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 29i32, action: act, param: 1i32, item: 0u64 })
+        }
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 32i32, action: 3u8, param: 0i32, item: 0u64 })
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).key.bits == pe_hash("mercurial_eye")
+        // Clear the target, take the star back.
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 1i32, action: 0u8, param: 0i32, item: 0u64 })
+        handle_c2s(mut b[0u64], 1u32, .Click { sid: sid, slot: 0i32, action: 2u8, param: 0i32, item: 0u64 })
+        let (none, clear) = eye_load(marrow.WorldRead.player_slot_get(1u32, 0u16).aux_val.to_u32())
+        assert st_is_empty(none) && st_is_empty(clear)
+        let found = 0u64
+        for i in 0u16..41u16 {
+            if marrow.WorldRead.player_slot_get(1u32, i).key.bits == pe_hash("klein_star_ein") { found += slot_emc(i) }
+        }
+        assert found == 777u64
+        // Losing the eye closes the menu.
+        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_empty()))
+        server_tick(mut b[0u64])
+        assert b[0u64].sessions.len() == 0u64
+    }
+}

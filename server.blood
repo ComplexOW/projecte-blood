@@ -30,6 +30,7 @@ pub fn open_menu(mut st: ServerState, player_id: u32, kind: u8, extra: u8, block
         send_knowledge(player_id, st.players[pi], st.emc, st.items)
     }
     if kind == KIND_MACHINE && !machine_pull(mut s, st.machines) { return false }
+    if kind == KIND_EYE && !eye_pull(mut s) { return false }
     let data: Vec<u64> = menu_data(st, s, pi)
     session_sync(mut s, move data, true)
     st.sessions.push(move s)
@@ -125,6 +126,7 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
     let tick: u64 = marrow.Core.tick()
     session_pull_player(mut st.sessions[si], tick)
     if st.sessions[si].kind == KIND_MACHINE && !machine_pull(mut st.sessions[si], st.machines) { return }
+    if st.sessions[si].kind == KIND_EYE && !eye_pull(mut st.sessions[si]) { return }
     if st.sessions[si].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[si], st.players[pi]) }
     let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
     if st.sessions[si].kind == KIND_TRANSMUTE {
@@ -135,6 +137,8 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
     } else {
         if st.sessions[si].kind == KIND_MACHINE {
             machine_click(mut st.sessions[si], st.emc, slot, act, param, creative)
+        } else if st.sessions[si].kind == KIND_EYE {
+            eye_click(mut st.sessions[si], st.emc, slot, act, param, creative)
         } else { session_click(mut st.sessions[si], slot, act, param, creative) }
     }
     finish_click(mut st, si, player_id, before.view_of(), tick)
@@ -167,6 +171,11 @@ pub fn server_tick(mut st: ServerState) needs {
             gone.push(pid)
         } else if player_index(mut st, pid) is .Some(pi) {
             session_pull_player(mut st.sessions[i], tick)
+            if st.sessions[i].kind == KIND_EYE && !eye_pull(mut st.sessions[i]) {
+                gone.push(pid)
+                i += 1u64
+                continue
+            }
             if st.sessions[i].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[i], st.players[pi]) }
             let data: Vec<u64> = menu_data(st, st.sessions[i], pi)
             session_sync(mut st.sessions[i], move data, false)

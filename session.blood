@@ -96,6 +96,7 @@ pub fn build_menu(kind: u8, extra: u8) -> (storage.ContainerSession, u64) {
         add_player_slots(mut cs, 35i16, 117i16)
     }
     if kind == KIND_MACHINE { own = machine_layout(mut cs, extra) }
+    if kind == KIND_EYE { own = eye_layout(mut cs) }
     (move cs, own)
 }
 

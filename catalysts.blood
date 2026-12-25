@@ -212,8 +212,16 @@ pub fn gear_key(mut st: ServerState, player: u32, key: u16) -> bool needs {
             if gear_mode(mut h) { return true }
         } else if key == KEY_FIRE {
             if gear_fire(mut st, mut h) { return true }
+        } else if key == KEY_EXTRA {
+            if gear_extra(mut st, mut h) { return true }
         }
     }
+    false
+}
+
+/// Runs the extra function key of a held item.
+pub fn gear_extra(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
+    if h.stack.item_hash == pe_hash("mercurial_eye") { return eye_open(mut st, h) }
     false
 }
 
@@ -228,12 +236,14 @@ pub fn gear_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
         return ev.face <= 5u8 && catalyst_use(mut st, mut h, ev)
     }
     if item == pe_hash("hyperkinetic_lens") { return ev.face > 5u8 && gear_fire(mut st, mut h) }
+    if item == pe_hash("divining_rod_1") || item == pe_hash("divining_rod_2") || item == pe_hash("divining_rod_3") { return divining_use(mut st, h, ev) }
+    if item == pe_hash("mercurial_eye") { return eye_use(mut st, mut h, ev) }
     false
 }
 
 /// Whether `gear_use` handles an item.
 pub fn is_gear(item: u64) -> bool {
-    for name in ["destruction_catalyst", "catalytic_lens", "hyperkinetic_lens"] {
+    for name in ["destruction_catalyst", "catalytic_lens", "hyperkinetic_lens", "divining_rod_1", "divining_rod_2", "divining_rod_3", "mercurial_eye"] {
         if item == pe_hash(name) { return true }
     }
     false
