@@ -1,6 +1,6 @@
 # ProjectE parity
 
-Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.7.
+Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.10.
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
 `tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 
@@ -164,7 +164,7 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 |Klein star upgrades add up stored EMC and cap it at the new star, as upstream|done|
 |Covalence repair keeps enchantments and names|done|
 |Philosopher's stone smelting of seven items, vanilla and pack furnace recipes|done|
-|Recipe book entry, ghost placement and recipe viewer data for the 29 catalyst and star recipes that upstream lists there|blocked:`marrow:custom_crafting` has no display, ingredients or result|
+|Recipe book entry, ghost placement and recipe viewer data for the 29 catalyst and star recipes that upstream lists there|todo:Marrow 0.3.10 allows it, `pattern`, `key` and `result` on `marrow:custom_crafting`|
 |Six full_star alternatives for gem armor and tome. Off by default upstream, needs the fullKleinStars option|todo|
 |craftableTome option. The tome recipes are always on, upstream they are off by default|todo|
 |Phantom conversions from pe_custom_conversions defaults and metals, built into the generated EMC table|done|
@@ -190,7 +190,7 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
 |Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
 |Two matter furnaces: fuel, stars, grids, progress, ore doubling, experience, sided hoppers, inventories above and below, comparator, save and drops|done|
-|Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|blocked|
+|Fuels of other mods in matter furnaces. The SDK cannot read the default `cooking_fuel` item component, so burn times come from a table of vanilla and ProjectE fuels|todo:Marrow 0.3.10 allows it, `item_fuel_info`|
 |Eternal Density: filter, whitelist and blacklist, five targets, switch, drops and tooltip|done|
 |Mercurial Eye: target and Klein slot, four modes, charge, undo of cost on refused blocks|done, gaps below|
 |Dark matter pedestal: 16 item effects, hand and redstone switching, comparator, hoppers, drops, save, floating item and tooltips|done, gaps below|
@@ -250,7 +250,7 @@ All 15 upstream Ogg files are included. Eight have events. Default volume and pi
 |swrg_projectile|0.5 cube|no gravity|done|
 |water_projectile|0.5 cube|no gravity|done|
 
-Marrow 0.3.7 reuses the same NoopRenderer provider for every plain entity. A second registration crashes client startup.
+Marrow 0.3.7 crashed on a second plain entity type. 0.3.10 gives each type its own renderer provider, so own shot entities are possible.
 A lit Nova uses the vanilla primed TNT entity with its own fuse, power and block. It saves and reloads with the world.
 Seven projectiles use the thrown item base. Their default item sprites differ from upstream entity textures.
 Homing arrows are done with vanilla arrows that the mod steers. Exact lighting is todo.
@@ -357,14 +357,14 @@ Boolean entries show only a default. Settings marked done always use the default
 |Note block instruments, bass drum under stone blocks and pling under collectors|blocked:BlockExtras only offers bass|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
-|Matter shears on entities: area shearing, double drops and cloning|blocked:no API shears an entity or reads its shear state|
-|Stones, rings and Klein Stars staying still in the hand when only their charge or stored EMC changes. The game dips a held item when its components change, and the SDK has no switch for it|blocked|
+|Matter shears on entities: area shearing, double drops and cloning|todo:Marrow 0.3.10 allows it, `entity_shear` and `entity_save_nbt`|
+|Stones, rings and Klein Stars staying still in the hand when only their charge or stored EMC changes. The game dips a held item when its components change, and the SDK has no switch for it|todo:Marrow 0.3.10 allows it, `MITX_FLAG_NO_REEQUIP_ANIM`. It is per item, so switching on or changing mode would not dip either|
 |Gem boots without the wider view their speed gives. Upstream takes 0.5 times the FOV Effects option off the view, and the SDK can scale the view but not read that option|blocked|
-|Gem boots air control, gem helmet and chestplate walking on water and lava|blocked:no client movement or fluid collision hook|
-|Gem helmet air refill under water|blocked:no API sets a player's air|
+|Gem boots air control, gem helmet and chestplate walking on water and lava|todo:Marrow 0.3.10 allows it, `TRAIT_WALK_ON_WATER` and `TRAIT_WALK_ON_LAVA`. Air control has `local_player_set_velocity`, which needs the `.InputWrite` capability|
+|Gem helmet air refill under water|todo:Marrow 0.3.10 allows it, `entity_set_air_supply`|
 |Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|
-|Nova drops gathered at one place|blocked:no hook owns the explosion's drop list|
-|Morning star charge speed on blocks where its base speed is 1|blocked:mining efficiency only applies above base speed 1|
+|Nova drops gathered at one place|todo:Marrow 0.3.10 allows it, `explosion_targets`, `explosion_remove` and `roll_block_loot`|
+|Morning star charge speed on blocks where its base speed is 1|todo:Marrow 0.3.10 allows it, `player_set_break_speed_mult`|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
 
 ### Gaps of rings, catalysts, the eye and the pedestal
@@ -373,15 +373,15 @@ Boolean entries show only a default. Settings marked done always use the default
 |---|---|
 |Weather from the evertide and volcanite amulets, their shots and pedestals. The SDK only sets weather with the `.Host` capability|blocked|
 |Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability too|blocked|
-|Watch and pedestal speeding up vanilla block entities and random ticks. The SDK has no extra tick for them. ProjectE machines do run faster|blocked|
-|Walking on water and lava with the amulets and the arcana ring. There is no fluid collision hook. Evertide gives water breathing instead|blocked|
-|Filling tanks of other mods with the amulets. Vanilla cauldrons work|blocked|
+|Watch and pedestal speeding up vanilla block entities and random ticks. The SDK has no extra tick for them. ProjectE machines do run faster|todo:Marrow 0.3.10 allows it, `tick_block_entity` and `random_tick_block`|
+|Walking on water and lava with the amulets and the arcana ring. There is no fluid collision hook. Evertide gives water breathing instead|todo:Marrow 0.3.10 allows it, the fluid walking traits|
+|Filling tanks of other mods with the amulets. Vanilla cauldrons work|todo:fluid ports of other Marrow mods take `port_insert`|
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
 |Shots in flight are lost when the world closes|todo|
-|Clearing a target's hurt invulnerability before an archangel arrow hits|blocked|
+|Clearing a target's hurt invulnerability before an archangel arrow hits|todo:Marrow 0.3.10 allows it, `entity_set_invulnerable_time`|
 |The mob randomizer never makes a hostile killer bunny|todo|
 |Catalysts drop items at each broken block instead of one place|todo|
-|Divining rods read loot without block entity or modded loot context|blocked|
+|Divining rods read loot without block entity or modded loot context|todo:Marrow 0.3.10 allows it, `roll_block_loot`|
 |The harvest band grows plants by its own rules and skips water plants|todo|
 |The repair talisman never repairs the item selected in the main hand, so a swing is not reset|todo|
 |The void ring lands in front of the clicked face|todo|

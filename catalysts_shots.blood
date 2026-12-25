@@ -542,7 +542,7 @@ priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow
 @budget(max_heap_allocs: 0)
 pub fn player_of(id: ai.EntityId, e: marrow.EntityInfo) -> Option<u32> {
     if e.type_hash != mc_hash("player") { return .None }
-    marrow.entity_player_id(id)
+    marrow.entity_network_id(id)
 }
 
 /// Adds `push * k` to an entity's velocity. Players are pushed through their own movement call.
