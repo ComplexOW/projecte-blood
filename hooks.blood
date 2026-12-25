@@ -213,11 +213,15 @@ pub fn gear_block_break(ev: marrow.EventContext) needs { marrow.Core, marrow.Sav
 
 /// Remembers torches and lights powered explosives.
 pub fn gear_block_place(ev: marrow.EventContext) needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
-    if nova_placed(ev.dim, ev.x, ev.y, ev.z, ev.player_id) { return }
-    if !is_torch(ev.block_hash) && !is_torch(ev.item_hash) { return }
+    let nova = is_nova(ev.block_hash) || is_nova(ev.item_hash)
+    if !nova && !is_torch(ev.block_hash) && !is_torch(ev.item_hash) { return }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if nova {
+        s[0u64].gear.placed.push((ev.dim, ev.x, ev.y, ev.z, ev.player_id))
+        return
+    }
     torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
 }
 

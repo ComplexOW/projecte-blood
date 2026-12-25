@@ -73,6 +73,17 @@ priv fn nova_burns(dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.Worl
     false
 }
 
+/// Lights blocks placed next to power. The place hook runs before the block exists, so this waits for the tick.
+pub fn nova_tick(mut g: GearState) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let due = g.placed.clone()
+    g.placed.clear()
+    for (dim, x, y, z, player) in due { let _ = nova_placed(dim, x, y, z, player) }
+}
+
+/// Whether an item or block is a nova explosive.
+@budget(max_heap_allocs: 0)
+pub fn is_nova(h: u64) -> bool { nova_power(h) != 0i32 }
+
 /// Lights a placed block that is already powered.
 pub fn nova_placed(dim: i32, x: i32, y: i32, z: i32, player: u32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if !nova_powered(dim, x, y, z) { return false }

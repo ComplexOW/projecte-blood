@@ -62,6 +62,8 @@ pub struct GearState {
     pub hits: Vec<WeaponHit>
     /// Hits already sent to the host, so the damage hook does not count them again.
     pub own: Vec<WeaponHit>
+    /// Nova blocks placed this tick as dimension, position and player.
+    pub placed: Vec<(i32, i32, i32, i32, u32)>
     /// Known interdiction torches as dimension and position.
     pub torches: Vec<(i32, i32, i32, i32)>
     /// Whether the saved torches were read.
@@ -73,7 +75,7 @@ pub struct GearState {
 /// New empty state.
 pub fn gear_new() -> GearState {
     GearState {
-        recs: Vec.new<GearRec>(), hits: Vec.new<WeaponHit>(), own: Vec.new<WeaponHit>(),
+        recs: Vec.new<GearRec>(), hits: Vec.new<WeaponHit>(), own: Vec.new<WeaponHit>(), placed: Vec.new<(i32, i32, i32, i32, u32)>(),
         torches: Vec.new<(i32, i32, i32, i32)>(), torches_loaded: false, torches_dirty: false,
     }
 }

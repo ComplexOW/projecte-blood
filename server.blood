@@ -202,6 +202,7 @@ pub fn server_tick(mut st: ServerState) needs {
     tools_tick(mut st.gear)
     armor_tick(mut st.gear)
     torch_tick(mut st.gear)
+    nova_tick(mut st.gear)
     if tick % 100u64 == 0u64 { save_all(mut st) }
 }
 
