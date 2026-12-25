@@ -429,6 +429,20 @@ test "harvest band cuts ripe crops, leaves young and protected ones, and plants 
     }
 }
 
+test "harvest band leaves water when cutting tall seagrass" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_register_block_state(s, 91u32, "minecraft:water[level=0]", true, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_SOURCE, 100.0f32, [])
+    marrow.sim_register_block_state(s, 92u32, "minecraft:tall_seagrass[half=lower]", true, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_SOURCE, 0.0f32, [])
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 2i32, 92u32)
+        let r = 42u64
+        let at = marrow.Vec3d { x: 2.0f64, y: 64.0f64, z: 2.0f64 }
+        grow_box(mut r, 0u32, 0i32, at, at, true)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 2i32) == 91u32
+    }
+}
+
 test "watch slows mobs while paid for" {
     let s = gear_sim()
     defer marrow.sim_close(move s)

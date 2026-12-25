@@ -180,7 +180,7 @@ priv fn plant_of(mut seen: Vec<Plant>, id: u32) -> Plant needs { marrow.WorldRea
     else if base == "minecraft:cactus" { p.cut = 3u8 }
     else if base == "minecraft:vine" { p.cut = 4u8 }
     else if p.ripe && !base.ends_with("_stem") { p.cut = 1u8 }
-    else if !p.bone && (base == "minecraft:dead_bush" || in_tag("minecraft:small_flowers", h)) { p.cut = 1u8 }
+    else if !p.bone && (base == "minecraft:dead_bush" || base == "minecraft:tall_seagrass" || in_tag("minecraft:small_flowers", h)) { p.cut = 1u8 }
     p.ages = !p.bone && (base == "minecraft:nether_wart" || base == "minecraft:sugar_cane" || base == "minecraft:cactus")
     if in_tag("projecte:blacklist/harvest", h) { p.cut = 0u8 }
     seen.push(p)
@@ -241,7 +241,15 @@ pub fn grow_box(mut r: u64, player: u32, dim: i32, lo: marrow.Vec3d, hi: marrow.
         if !harvest || !cut_ok(p, dim, x, y, z) || !ring_edit(player, dim, x, y, z) { continue }
         let now = marrow.WorldRead.get_block(dim, x, y, z)
         if now == 0u32 || block_hash_of(now) != block_hash_of(id) { continue }
-        let _ = break_block(player, marrow.TOOL_SLOT_NONE, dim, x, y, z, now, facts_of(now))
+        let facts = facts_of(now)
+        if (facts.flags & marrow.BLOCK_FLUID_WATER) != 0u32 {
+            let .Some(water) = marrow.WorldRead.block_state_id("minecraft:water[level=0]") else { continue }
+            if marrow.WorldWrite.set_block_flags(dim, x, y, z, water, 3u32) {
+                let _ = marrow.WorldWrite.drop_block_loot(dim, x, y, z, now, player, marrow.TOOL_SLOT_NONE, 0u64, 0u32, 0u32)
+            }
+        } else {
+            let _ = break_block(player, marrow.TOOL_SLOT_NONE, dim, x, y, z, now, facts)
+        }
     }
 }
 

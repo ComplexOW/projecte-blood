@@ -52,7 +52,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 18 scr
 - There is no display for the block you look at, and no recipe viewer support.
 - Shots in flight are lost when the world closes.
 - Catalysts drop items at each broken block instead of in one place.
-- The harvest band skips water plants.
+- The harvest band skips some water plants and does not grow plants in open water.
 - Items from a world made with the original ProjectE have not been tested.
 
 ### Works differently

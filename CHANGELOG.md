@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The harvest band cuts tall seagrass without removing its water.
 - The void ring lands at the target block coordinates.
 
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits.
