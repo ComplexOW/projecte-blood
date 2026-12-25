@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The void ring lands at the target block coordinates.
+
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits.
 - Repair talismans mend the main hand when the player is not swinging.
 

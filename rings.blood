@@ -550,16 +550,14 @@ priv fn void_jump(h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite }
     let y = block_of(to.y)
     let z = block_of(to.z)
     if marrow.WorldRead.raycast_shapes(dim, eye, dir, 64.0f32, marrow.RAYCAST_OUTLINE) is .Some(b) {
-        let (sx, sy, sz) = face_step(b.face)
-        x = b.x + sx
-        y = b.y + (if sy < 0i32 { -2i32 } else { sy })
-        z = b.z + sz
+        x = b.x
+        y = b.y
+        z = b.z
     }
     let .Some(w) = marrow.WorldRead.world_info(dim) else { return false }
     if !marrow.WorldRead.is_loaded(dim, x >> 4i32, z >> 4i32) || y < w.min_y || y > w.min_y + w.height + 64i32 { return false }
-    let at = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64(), z: z.to_f64() + 0.5f64 }
+    let at = marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() }
     if !marrow.WorldWrite.player_teleport(p, dim, at, yaw, pitch) { return false }
-    let _ = marrow.WorldWrite.player_set_move(p, marrow.MOVE_NO_FALL_DAMAGE, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
     let _ = marrow.WorldWrite.player_set_item_cooldown(p, h.stack.item_hash, 10i32)
     marrow.WorldWrite.play_sound(mc_hash("entity.enderman.teleport"), 0u64, dim, at, 1.0f32, 1.0f32, 0u16)
     true

@@ -375,7 +375,7 @@ test "void ring filter menu keeps ghosts, switches mode and never moves the gem"
     }
 }
 
-test "void ring jumps in front of the wall it sees, once per cooldown" {
+test "void ring jumps to the hit block, once per cooldown" {
     let s = gear_sim()
     defer marrow.sim_close(move s)
     let w = marrow.world_info_empty()
@@ -389,7 +389,7 @@ test "void ring jumps in front of the wall it sees, once per cooldown" {
         let _ = give_gear(0u16, "projecte:void_ring", 0u64, 0u8, 0u8)
         assert gear_key(mut b[0u64], 1u32, KEY_EXTRA)
         let p = marrow.WorldRead.player_pos(1u32)
-        assert p.z == 11.5f64 && p.x == 2.5f64
+        assert p.z == 12.0f64 && p.x == 2.0f64
         assert !gear_key(mut b[0u64], 1u32, KEY_EXTRA)
     }
 }

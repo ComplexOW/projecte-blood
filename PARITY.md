@@ -385,7 +385,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Divining rods roll the real loot of each block, with loot changes of other mods|done|
 |The harvest band grows plants by its own rules and skips water plants|todo|
 |The repair talisman skips the main hand only while the player is swinging|done|
-|The void ring lands in front of the clicked face|todo|
+|The void ring lands at the hit block coordinates and resets fall distance|done|
 |Entity hitboxes (F3 + B) also show the reach of pedestals. Marrow cannot read that setting, only the key press, so it counts from off at every start. If hitboxes were left on when the game closed, the two are swapped until the next start|done, differs|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.

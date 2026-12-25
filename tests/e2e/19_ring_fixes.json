@@ -24,7 +24,7 @@
       "value": 0
     }
   ],
-  "description": "Checks that a carried talisman repairs a selected tool.",
+  "description": "Checks main hand repair and void ring landing.",
   "env": {
     "ALSOFT_DRIVERS": "null"
   },
@@ -247,6 +247,136 @@
       "type": "item_total_eq"
     },
     {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/clear @p minecraft:lime_dye"
+      }
+    },
+    {
+      "body": {
+        "text": "/clear @p",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "text": "/effect clear @p",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "text": "/item replace entity @p hotbar.0 with projecte:void_ring",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "text": "/fill -5 64 8 5 70 8 minecraft:stone",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "dim": 0,
+        "pitch": 0,
+        "pos": [
+          0.5,
+          64,
+          0.5
+        ],
+        "type": "teleport",
+        "yaw": 0
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "ticks": 5
+      },
+      "method": "POST",
+      "path": "/wait"
+    },
+    {
+      "body": {
+        "action": "tap",
+        "key": "C",
+        "type": "key"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "ticks": 4
+      },
+      "method": "POST",
+      "path": "/wait"
+    },
+    {
+      "body": {
+        "ticks": 5
+      },
+      "method": "POST",
+      "path": "/wait"
+    },
+    {
+      "body": {
+        "text": "/execute if entity @p[x=-0.01,y=65,z=7.99,dx=0.02,dy=1,dz=0.02] run give @p minecraft:lime_dye 1",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "ticks": 10
+      },
+      "method": "POST",
+      "path": "/wait"
+    },
+    {
+      "expected": 1,
+      "include_carried": false,
+      "include_dropped": false,
+      "include_inventory": true,
+      "item": "minecraft:lime_dye",
+      "type": "item_total_eq"
+    },
+    {
+      "body": {
+        "text": "/clear @p minecraft:lime_dye",
+        "type": "cmd"
+      },
+      "method": "POST",
+      "path": "/act"
+    },
+    {
+      "body": {
+        "ticks": 2
+      },
+      "method": "POST",
+      "path": "/wait"
+    },
+    {
+      "expect_content_type": "image/png",
+      "expect_status": 200,
+      "method": "GET",
+      "path": "/screenshot?stage=final",
+      "save": "08_void_ring.png"
+    },
+    {
       "field": "trap_count",
       "type": "state_eq",
       "value": 0
@@ -259,7 +389,7 @@
   ],
   "strict_input": true,
   "strict_logs": true,
-  "title": "Repair talisman main hand",
+  "title": "Ring fixes",
   "version": 1,
   "viewport": [
     1280,
