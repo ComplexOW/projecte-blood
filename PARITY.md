@@ -188,8 +188,13 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
 |Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|
 |Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|
-|Tools, rings, armor, rods, talisman, amulets, catalysts, lenses and stones, use, use on block or entity, attack, release, inventory tick and cooldowns|todo|
-|EMC tooltips, charge bars, item modes, overlays, looking-at display, shift details and key hints|todo|
+|Matter tools: charge speed, modes, area mining, tree felling, vein mining, tilling, flattening, stripping and area attack|done|
+|Dark matter, red matter and gem armor: damage reduction, set behavior and gem abilities|done, gaps below|
+|Nova catalyst and cataclysm: ignition by hand, power, dispenser and fire charge, chaining and explosion|done, gaps below|
+|Interdiction torch: repulsion, wall and floor placement|done|
+|Rings, rods, talisman, amulets, catalysts, lenses and stones, use, use on block or entity, release, inventory tick and cooldowns|todo|
+|Matter tool charge bars and modes|done|
+|EMC tooltips, other charge bars and item modes, overlays, looking-at display, shift details and key hints|todo|
 |Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
 |Vanilla tab placements and additional Arcana mode stacks|todo|
 
@@ -233,9 +238,9 @@ All 15 upstream Ogg files are included. Eight have events. Default volume and pi
 |water_projectile|0.5 cube|no gravity|done|
 
 Marrow 0.3.7 reuses the same NoopRenderer provider for every plain entity. A second registration crashes client startup.
-Both Nova types share nova_primed. The owner of the fuse must store catalyst or cataclysm in mod state.
+A lit Nova uses the vanilla primed TNT entity with its own fuse, power and block. It saves and reloads with the world.
 Seven projectiles use the thrown item base. Their default item sprites differ from upstream entity textures.
-Homing logic, exact lighting and Nova variant persistence are todo.
+Homing logic and exact lighting are todo.
 
 ## Commands and networking
 
@@ -309,19 +314,19 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Server.cooldown.player|repair|20, -1, 2147483647|todo|
 |Server.cooldown.player|heal|20, -1, 2147483647|todo|
 |Server.cooldown.player|feed|20, -1, 2147483647|todo|
-|Server.difficulty|offensiveAbilities|false|todo|
-|Server.difficulty|katarDeathAura|1_000F, 0, 2147483647|todo|
+|Server.difficulty|offensiveAbilities|false|done|
+|Server.difficulty|katarDeathAura|1_000F, 0, 2147483647|done|
 |Server.difficulty|covalenceLoss|1.0, 0.1, 1.0|todo|
 |Server.difficulty|covalenceLossRounding|true|todo|
 |Server.effects|timePedBonus|18, 0, 256|todo|
 |Server.effects|timePedMobSlowness|0.10, 0, 1|todo|
-|Server.effects|interdictionMode|true|todo|
-|Server.items|pickaxeAoeVeinMining|false|todo|
+|Server.effects|interdictionMode|true|done|
+|Server.items|pickaxeAoeVeinMining|false|done|
 |Server.items|harvBandIndirect|false|todo|
-|Server.items|disableAllRadiusMining|false|todo|
+|Server.items|disableAllRadiusMining|false|done|
 |Server.items|enableTimeWatch|true|todo|
 |Server.items|opEvertide|false|todo|
-|Server.misc|unsafeKeyBinds|false|todo|
+|Server.misc|unsafeKeyBinds|false|done|
 |Server.misc|lookingAtDisplay|true|todo|
 
 ## Art, provenance and remaining gaps
@@ -331,13 +336,19 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
 |Active and mode predicates, tints, item bars, particles, projectile and pedestal renderers, primed Nova fuse and physics|todo|
 |Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids need block entity rendering|todo|
-|Matter tier mining|blocked:Marrow maps tier 4 and higher to the netherite incorrect tag|
-|Wall torch placement|blocked:no standing and wall block item pair in ContentPackBuilder|
-|Shears speed overrides per tag and charged tool modifiers|todo|
+|Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
+|Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
+|Charged tool speed, per player through the mining efficiency attribute|done|
+|Shears speed overrides per tag|todo|
+|Matter shears on entities: area shearing, double drops and cloning|blocked:no API shears an entity or reads its shear state|
+|Gem boots air control, gem helmet and chestplate walking on water and lava|blocked:no client movement or fluid collision hook|
+|Gem helmet air refill under water|blocked:no API sets a player's air|
+|Nova lit by fire spread|blocked:ContentPackBuilder has no flammability and no burn event|
+|Nova drops gathered at one place|blocked:no hook owns the explosion's drop list|
+|Morning star charge speed on blocks where its base speed is 1|blocked:mining efficiency only applies above base speed 1|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
-For torches, expose a second block ID for StandingAndWallBlockItem placement. Reject unresolved partners and test floor, wall and ceiling placement.
 For crafting, the server needs matches, assemble and component-preserving remainders in CraftingRecipe with bounded grids and failure on invalid results.
 
 See LICENSE-UPSTREAM and THIRD_PARTY_NOTICES.md. The pinned MIT tree credits x3n0ph0b3 for EE2 assets, Magic Banana for texture work and MidnightLightning for GUI art.
