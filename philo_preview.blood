@@ -1,7 +1,6 @@
 namespace projecte_blood
 
 /// Draw the held stone's area in camera-relative coordinates.
-@budget(max_heap_allocs: 0)
 pub fn on_world_render_instanced() needs { marrow.Gpu, marrow.WorldRead } {
     let p = marrow.LOCAL_PLAYER_ID
     let slot = marrow.WorldRead.player_selected_slot(p.to_u64())

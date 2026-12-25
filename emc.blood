@@ -227,7 +227,6 @@ pub fn emc_base(t: EmcTable, item_hash: u64) -> u64 {
 }
 
 /// Value of one item including its charge.
-@budget(max_heap_allocs: 0)
 pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marrow.WorldRead } {
     let v = emc_base(t, item_hash)
     if v == 0u64 || meta_id == 0u32 { return v }
@@ -239,13 +238,15 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
             v = scaled
         }
     }
-    let ench: [marrow.ItemEnchantment; 64] = [marrow.item_enchantment_empty(); 64]
-    let count = marrow.WorldRead.item_enchantments_for(item_hash, meta_id, mut ench)
-    let i = 0u64
-    while i < count.to_u64() {
-        let bonus = enchant_bonus(ench[i].hash) * ench[i].level.to_u64()
-        v = v.saturating_add(bonus)
-        i += 1u64
+    // The live host allocates for buffers above 16 entries, so try the small one first.
+    let few: [marrow.ItemEnchantment; 16] = [marrow.item_enchantment_empty(); 16]
+    let count = marrow.WorldRead.item_enchantments_for(item_hash, meta_id, mut few)
+    if count < 16u32 {
+        v = v.saturating_add(enchant_sum(few[0u64..count.to_u64()]))
+    } else {
+        let many: [marrow.ItemEnchantment; 64] = [marrow.item_enchantment_empty(); 64]
+        count = std.num.min(marrow.WorldRead.item_enchantments_for(item_hash, meta_id, mut many), 64u32)
+        v = v.saturating_add(enchant_sum(many[0u64..count.to_u64()]))
     }
     let cap = star_capacity(item_hash)
     if cap > 0u64 {
@@ -254,6 +255,17 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
         v = v.saturating_add(stored)
     }
     v
+}
+
+@budget(max_heap_allocs: 0)
+priv fn enchant_sum(ench: [marrow.ItemEnchantment]) -> u64 {
+    let sum = 0u64
+    let i = 0u64
+    while i < ench.len() {
+        sum = sum.saturating_add(enchant_bonus(ench[i].hash) * ench[i].level.to_u64())
+        i += 1u64
+    }
+    sum
 }
 
 // ProjectE's optional enchantment processor awards 5000 / rarity weight per level.
