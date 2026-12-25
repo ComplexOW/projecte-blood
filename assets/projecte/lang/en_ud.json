@@ -224,12 +224,6 @@
   "configuration.projecte.mapping.mapper.crafting.vanilla": "sǝdʎ⟘ ǝdᴉɔǝᴚ ɐꞁꞁᴉuɐΛ",
   "configuration.projecte.mapping.mapper.crafting.vanilla.button": "sǝdʎ⟘ ǝdᴉɔǝᴚ ɐꞁꞁᴉuɐΛ ʇᴉpƎ",
   "configuration.projecte.mapping.mapper.crafting.vanilla.tooltip": "˙sǝdʎʇ ǝdᴉɔǝɹ ɐꞁꞁᴉuɐʌ ʇuǝɹǝɟɟᴉp ǝɥʇ sdɐW",
-  "configuration.projecte.mapping.mapper.crt.conversion": "ɹǝddɐW ƆWƎ uoᴉsɹǝʌuoƆ ⟘ɹƆ",
-  "configuration.projecte.mapping.mapper.crt.conversion.button": "uoᴉsɹǝʌuoƆ ⟘ɹƆ ʇᴉpƎ",
-  "configuration.projecte.mapping.mapper.crt.conversion.tooltip": "˙pɐǝʇsuᴉ ǝꞁᴉɟ uoᴉsɹǝʌuoɔ ɯoʇsnɔ ɐ pǝsn ǝuoǝɯos ɟᴉ oʇ ʎꞁɹɐꞁᴉɯᴉs sǝʌɐɥǝq sᴉɥ⟘ ˙ɹǝʞɐǝʍ⟘ʇɟɐɹƆ ɥᵷnoɹɥʇ suoᴉsɹǝʌuoɔ ɯoʇsnɔ ᵷuᴉppɐ sʍoꞁꞁⱯ",
-  "configuration.projecte.mapping.mapper.crt.emc": "ɹǝddɐW ƆWƎ ɯoʇsnƆ ⟘ɹƆ",
-  "configuration.projecte.mapping.mapper.crt.emc.button": "ƆWƎ ɯoʇsnƆ ⟘ɹƆ ʇᴉpƎ",
-  "configuration.projecte.mapping.mapper.crt.emc.tooltip": "˙pɐǝʇsuᴉ ǝꞁᴉɟ ɔɯǝ ɯoʇsnɔ ǝɥʇ pǝsn ǝuoǝɯos ɟᴉ oʇ ʎꞁɹɐꞁᴉɯᴉs sǝʌɐɥǝq sᴉɥ⟘ ˙ɹǝʞɐǝʍ⟘ʇɟɐɹƆ ɥᵷnoɹɥʇ sǝnꞁɐʌ ƆWƎ ᵷuᴉʇʇǝs sʍoꞁꞁⱯ",
   "configuration.projecte.mapping.mapper.custom.conversion": "ɹǝddɐW uoᴉsɹǝʌuoƆ ɯoʇsnƆ",
   "configuration.projecte.mapping.mapper.custom.conversion.button": "suoᴉsɹǝʌuoƆ ɯoʇsnƆ ʇᴉpƎ",
   "configuration.projecte.mapping.mapper.custom.conversion.tooltip": "˙suoᴉsɹǝʌuoɔ puɐ sǝnꞁɐʌ ppɐ oʇ (uosɾ˙*/suoᴉsɹǝʌuoɔ‾ɯoʇsnɔ‾ǝd/<uᴉɐɯop>/ɐʇɐp) sʞɔɐdɐʇɐp uᴉɥʇᴉʍ sǝꞁᴉɟ uosɾ spɐoꞀ",
@@ -707,5 +701,5 @@
   "transmutation.projecte.unlearned.7": "u",
   "transmutation.projecte.unlearned.8": "ǝ",
   "transmutation.projecte.unlearned.9": "p",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

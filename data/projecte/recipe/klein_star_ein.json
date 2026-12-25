@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "category": "equipment",
   "key": {
-    "D": "minecraft:diamond",
+    "D": "#c:gems/diamond",
     "M": "projecte:mobius_fuel"
   },
   "pattern": [

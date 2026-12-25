@@ -3,9 +3,9 @@
   "category": "equipment",
   "group": "projecte:philosophers_stone",
   "key": {
-    "D": "minecraft:diamond",
-    "G": "minecraft:glowstone_dust",
-    "R": "minecraft:redstone"
+    "D": "#c:gems/diamond",
+    "G": "#c:dusts/glowstone",
+    "R": "#c:dusts/redstone"
   },
   "pattern": [
     "GRG",

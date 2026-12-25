@@ -40,24 +40,437 @@ priv fn register_table(mut pack: content.ContentPackBuilder) {
     }
 }
 
+priv fn pe_box(x: u8, y: u8, z: u8, x2: u8, y2: u8, z2: u8) -> content.BlockShapeBox {
+    content.BlockShapeBox { min_x: x, min_y: y, min_z: z, max_x: x2, max_y: y2, max_z: z2 }
+}
+
+priv fn pe_fuel(mut pack: content.ContentPackBuilder, path: str, ticks: u32) {
+    let ex: content.ItemExtras = content.item_extras_empty()
+    ex.fuel_burn_ticks = ticks
+    let _ = pack.set_item_extras(PE_NS, path, ex)
+}
+
+priv fn pe_tool(mut pack: content.ContentPackBuilder, path: str, tier: u8, damage: f32, speed: f32, mineable: str, weapon: bool) {
+    let tool: content.ItemDef = pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32)
+    tool.category = if weapon { content.ITEM_WEAPON } else { content.ITEM_TOOL }
+    tool.harvest_tier = tier
+    tool.attack_dmg = damage
+    tool.attack_speed = speed
+    tool.mining_speed = if tier == 5u8 { 14.0f32 } else { 16.0f32 }
+    pack.add_item_in_tab(PE_NS, path, tool, PE_NS, "projecte")
+    let ex: content.ItemExtras = content.item_extras_empty()
+    ex.flags = content.MITX_FLAG_HAS_TOOL_DAMAGE | content.MITX_FLAG_HAS_WEAPON_DAMAGE
+    ex.mineable_tag = mineable.clone()
+    let _ = pack.set_item_extras(PE_NS, path, ex)
+}
+
+priv fn pe_armor(mut pack: content.ContentPackBuilder, path: str, slot: u8, points: f32, resistance: f32, asset: str) {
+    let armor: content.ItemDef = pe_item(1u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 0u32)
+    armor.category = content.ITEM_ARMOR
+    armor.armor_slot = slot
+    armor.armor_pts = points
+    armor.toughness = 2.0f32
+    armor.knockback_res = resistance
+    pack.add_item_in_tab(PE_NS, path, armor, PE_NS, "projecte")
+    let _ = pack.set_item_armor_material(PE_NS, path, asset, "minecraft:item.armor.equip_netherite", "")
+}
+
+priv fn pe_key(mut pack: content.ContentPackBuilder, path: str, code: u16, mods: u16) {
+    pack.add_keybind(PE_NS, path, "projecte:main", content.KeybindDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, category_off: 0u32, category_len: 0u32,
+        default_key: code, mod_mask: mods, context: content.KEYCTX_INGAME,
+    })
+}
+
+priv fn pe_entity(mut pack: content.ContentPackBuilder, path: str, size: f32, eye: f32, tracking: u16, interval: u8, flags: u32) {
+    pack.add_entity(PE_NS, path, content.EntityDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, width: size, height: size, eye_height: eye,
+        max_hp: 0.0f32, move_speed: 0.0f32, attack_dmg: 0.0f32, armor: 0.0f32,
+        tracking_range: tracking, update_interval: interval, spawn_group: content.SPAWN_MISC,
+        flags: content.ENT_NON_LIVING | content.ENT_SAVEABLE | content.ENT_SUMMONABLE | flags, model_id: 0u32,
+    })
+}
+
+priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
+    register_table(mut pack)
+    pack.add_state_prop(PE_NS, "unstable", "", content.StatePropSpec {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, values_off: 0u32, values_len: 0u32,
+        kind: content.PROP_BOOL, bit_width: 1u8, value_count: 2u16, min_val: 0i16, default_val: 0u16,
+    })
+
+    let alchemical_coal_block: content.BlockDef = pe_block(0.5f32, 1.5f32, 0u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
+        0u16)
+    alchemical_coal_block.map_color = 0xFF993333u32
+    pack.add_block(PE_NS, "alchemical_coal_block", alchemical_coal_block)
+
+    let mobius_fuel_block: content.BlockDef = pe_block(0.5f32, 1.5f32, 0u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
+        0u16)
+    mobius_fuel_block.map_color = 0xFF993333u32
+    pack.add_block(PE_NS, "mobius_fuel_block", mobius_fuel_block)
+
+    let aeternalis_fuel_block: content.BlockDef = pe_block(0.5f32, 1.5f32, 0u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
+        0u16)
+    aeternalis_fuel_block.map_color = 0xFF999999u32
+    pack.add_block(PE_NS, "aeternalis_fuel_block", aeternalis_fuel_block)
+
+    let dark_matter_block: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 14u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
+        0u16)
+    dark_matter_block.min_tool_tier = 5u8
+    dark_matter_block.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "dark_matter_block", dark_matter_block)
+
+    let red_matter_block: content.BlockDef = pe_block(2000000.0f32, 6000000.0f32, 14u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
+        0u16)
+    red_matter_block.min_tool_tier = 6u8
+    red_matter_block.map_color = 0xFF993333u32
+    pack.add_block(PE_NS, "red_matter_block", red_matter_block)
+
+    let alchemical_chest: content.BlockDef = pe_block(10.0f32, 3600000.0f32, 0u8,
+        content.BLK_WATERLOGGABLE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR | content.BLK_SUB_BOX_SHAPE,
+        content.STATE_FACING | content.STATE_WATERLOGGED)
+    pack.add_block_with_shape(PE_NS, "alchemical_chest", alchemical_chest, pe_box(1u8, 0u8, 1u8, 15u8, 14u8, 15u8))
+    let alchemical_chest_ex: content.BlockExtras = content.block_extras_default()
+    alchemical_chest_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "alchemical_chest", alchemical_chest_ex)
+
+    let condenser_mk1: content.BlockDef = pe_block(10.0f32, 3600000.0f32, 0u8,
+        content.BLK_WATERLOGGABLE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR | content.BLK_SUB_BOX_SHAPE,
+        content.STATE_FACING | content.STATE_WATERLOGGED)
+    pack.add_block_with_shape(PE_NS, "condenser_mk1", condenser_mk1, pe_box(1u8, 0u8, 1u8, 15u8, 14u8, 15u8))
+    let condenser_mk1_ex: content.BlockExtras = content.block_extras_default()
+    condenser_mk1_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "condenser_mk1", condenser_mk1_ex)
+
+    let condenser_mk2: content.BlockDef = pe_block(10.0f32, 3600000.0f32, 0u8,
+        content.BLK_WATERLOGGABLE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR | content.BLK_SUB_BOX_SHAPE,
+        content.STATE_FACING | content.STATE_WATERLOGGED)
+    pack.add_block_with_shape(PE_NS, "condenser_mk2", condenser_mk2, pe_box(1u8, 0u8, 1u8, 15u8, 14u8, 15u8))
+    let condenser_mk2_ex: content.BlockExtras = content.block_extras_default()
+    condenser_mk2_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "condenser_mk2", condenser_mk2_ex)
+
+    let collector_mk1: content.BlockDef = pe_block(0.3f32, 0.9f32, 7u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    collector_mk1.map_color = 0xFFF7E9A3u32
+    pack.add_block(PE_NS, "collector_mk1", collector_mk1)
+    let _ = pack.set_block_sound(PE_NS, "collector_mk1", content.BlockSound.Glass)
+    let collector_mk1_ex: content.BlockExtras = content.block_extras_default()
+    collector_mk1_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "collector_mk1", collector_mk1_ex)
+
+    let collector_mk2: content.BlockDef = pe_block(0.3f32, 0.9f32, 11u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    collector_mk2.map_color = 0xFFF7E9A3u32
+    pack.add_block(PE_NS, "collector_mk2", collector_mk2)
+    let _ = pack.set_block_sound(PE_NS, "collector_mk2", content.BlockSound.Glass)
+    let collector_mk2_ex: content.BlockExtras = content.block_extras_default()
+    collector_mk2_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "collector_mk2", collector_mk2_ex)
+
+    let collector_mk3: content.BlockDef = pe_block(0.3f32, 0.9f32, 15u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    collector_mk3.map_color = 0xFFF7E9A3u32
+    pack.add_block(PE_NS, "collector_mk3", collector_mk3)
+    let _ = pack.set_block_sound(PE_NS, "collector_mk3", content.BlockSound.Glass)
+    let collector_mk3_ex: content.BlockExtras = content.block_extras_default()
+    collector_mk3_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "collector_mk3", collector_mk3_ex)
+
+    let relay_mk1: content.BlockDef = pe_block(10.0f32, 30.0f32, 7u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    relay_mk1.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "relay_mk1", relay_mk1)
+    let relay_mk1_ex: content.BlockExtras = content.block_extras_default()
+    relay_mk1_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "relay_mk1", relay_mk1_ex)
+
+    let relay_mk2: content.BlockDef = pe_block(10.0f32, 30.0f32, 11u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    relay_mk2.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "relay_mk2", relay_mk2)
+    let relay_mk2_ex: content.BlockExtras = content.block_extras_default()
+    relay_mk2_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "relay_mk2", relay_mk2_ex)
+
+    let relay_mk3: content.BlockDef = pe_block(10.0f32, 30.0f32, 15u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING)
+    relay_mk3.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "relay_mk3", relay_mk3)
+    let relay_mk3_ex: content.BlockExtras = content.block_extras_default()
+    relay_mk3_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "relay_mk3", relay_mk3_ex)
+
+    let dm_pedestal: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 12u8,
+        content.BLK_WATERLOGGABLE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR | content.BLK_SUB_BOX_SHAPE,
+        content.STATE_WATERLOGGED)
+    dm_pedestal.min_tool_tier = 5u8
+    dm_pedestal.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "dm_pedestal", dm_pedestal)
+    let dm_pedestal_ex: content.BlockExtras = content.block_extras_default()
+    dm_pedestal_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "dm_pedestal", dm_pedestal_ex)
+    let _ = pack.set_block_shape_msh2(PE_NS, "dm_pedestal", content.MSH2_STATE_DEFAULT, [
+        content.QuarterBox.from_block_shape(pe_box(3u8, 0u8, 3u8, 13u8, 2u8, 13u8)),
+        content.QuarterBox.from_block_shape(pe_box(6u8, 2u8, 6u8, 10u8, 9u8, 10u8)),
+        content.QuarterBox.from_block_shape(pe_box(5u8, 9u8, 5u8, 11u8, 10u8, 11u8)),
+    ])
+
+    let dm_furnace: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 14u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING | content.STATE_LIT)
+    dm_furnace.min_tool_tier = 5u8
+    dm_furnace.map_color = 0xFF191919u32
+    pack.add_block(PE_NS, "dm_furnace", dm_furnace)
+    let dm_furnace_ex: content.BlockExtras = content.block_extras_default()
+    dm_furnace_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "dm_furnace", dm_furnace_ex)
+
+    let rm_furnace: content.BlockDef = pe_block(2000000.0f32, 6000000.0f32, 14u8,
+        content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
+        content.STATE_FACING | content.STATE_LIT)
+    rm_furnace.min_tool_tier = 6u8
+    rm_furnace.map_color = 0xFF993333u32
+    pack.add_block(PE_NS, "rm_furnace", rm_furnace)
+    let rm_furnace_ex: content.BlockExtras = content.block_extras_default()
+    rm_furnace_ex.push_reaction = content.PUSH_IMMOVEABLE
+    let _ = pack.set_block_extras(PE_NS, "rm_furnace", rm_furnace_ex)
+
+    let interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8,
+        content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,
+        0u16)
+    interdiction_torch.tool_kind_mask = 0u16
+    interdiction_torch.render_layer = content.RENDER_CUTOUT
+    pack.add_block_with_shape(PE_NS, "interdiction_torch", interdiction_torch, pe_box(6u8, 0u8, 6u8, 10u8, 10u8, 10u8))
+    let interdiction_torch_ex: content.BlockExtras = content.block_extras_default()
+    interdiction_torch_ex.push_reaction = content.PUSH_POPPED
+    interdiction_torch_ex.flags = content.MBLX_RANDOM_TICKS
+    let _ = pack.set_block_extras(PE_NS, "interdiction_torch", interdiction_torch_ex)
+
+    let nova_catalyst: content.BlockDef = pe_block(0.0f32, 0.0f32, 0u8,
+        content.BLK_OPAQUE | content.BLK_NO_REDSTONE_CONDUCT,
+        0u16)
+    nova_catalyst.tool_kind_mask = 0u16
+    nova_catalyst.map_color = 0xFFFF0000u32
+    pack.add_block(PE_NS, "nova_catalyst", nova_catalyst)
+    let _ = pack.set_block_sound(PE_NS, "nova_catalyst", content.BlockSound.Grass)
+    let nova_catalyst_ex: content.BlockExtras = content.block_extras_default()
+    nova_catalyst_ex.flags = content.MBLX_IGNITED_BY_LAVA | content.MBLX_NEIGHBOR_EVENT | content.MBLX_PROJECTILE_HIT_EVENT
+    let _ = pack.set_block_extras(PE_NS, "nova_catalyst", nova_catalyst_ex)
+    let _ = pack.set_block_state_props(PE_NS, "nova_catalyst", [pe_hash("unstable")])
+
+    let nova_cataclysm: content.BlockDef = pe_block(0.0f32, 0.0f32, 0u8,
+        content.BLK_OPAQUE | content.BLK_NO_REDSTONE_CONDUCT,
+        0u16)
+    nova_cataclysm.tool_kind_mask = 0u16
+    nova_cataclysm.map_color = 0xFFFF0000u32
+    pack.add_block(PE_NS, "nova_cataclysm", nova_cataclysm)
+    let _ = pack.set_block_sound(PE_NS, "nova_cataclysm", content.BlockSound.Grass)
+    let nova_cataclysm_ex: content.BlockExtras = content.block_extras_default()
+    nova_cataclysm_ex.flags = content.MBLX_IGNITED_BY_LAVA | content.MBLX_NEIGHBOR_EVENT | content.MBLX_PROJECTILE_HIT_EVENT
+    let _ = pack.set_block_extras(PE_NS, "nova_cataclysm", nova_cataclysm_ex)
+    let _ = pack.set_block_state_props(PE_NS, "nova_cataclysm", [pe_hash("unstable")])
+
+    let wall_interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8,
+        content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,
+        content.STATE_FACING)
+    wall_interdiction_torch.tool_kind_mask = 0u16
+    wall_interdiction_torch.render_layer = content.RENDER_CUTOUT
+    pack.add_block_with_shape(PE_NS, "wall_interdiction_torch", wall_interdiction_torch, pe_box(5u8, 3u8, 11u8, 11u8, 13u8, 16u8))
+    let wall_interdiction_torch_ex: content.BlockExtras = content.block_extras_default()
+    wall_interdiction_torch_ex.push_reaction = content.PUSH_POPPED
+    wall_interdiction_torch_ex.flags = content.MBLX_RANDOM_TICKS
+    let _ = pack.set_block_extras(PE_NS, "wall_interdiction_torch", wall_interdiction_torch_ex)
+    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 2u16, [content.QuarterBox.from_block_shape(pe_box(5u8, 3u8, 11u8, 11u8, 13u8, 16u8))])
+    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 5u16, [content.QuarterBox.from_block_shape(pe_box(0u8, 3u8, 5u8, 5u8, 13u8, 11u8))])
+    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 3u16, [content.QuarterBox.from_block_shape(pe_box(5u8, 3u8, 0u8, 11u8, 13u8, 5u8))])
+    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 4u16, [content.QuarterBox.from_block_shape(pe_box(11u8, 3u8, 5u8, 16u8, 13u8, 11u8))])
+}
+
+priv fn pe_register_items(mut pack: content.ContentPackBuilder) {
+    pack.add_item_in_tab(PE_NS, "philosophers_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "repair_talisman", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "tome", pe_item(1u16, content.RARITY_EPIC, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "transmutation_tablet", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "transmutation_table", pe_item(64u16, content.RARITY_COMMON, 0u32, 1u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "low_covalence_dust", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "medium_covalence_dust", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "high_covalence_dust", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "alchemical_coal", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "alchemical_coal", 6400u32)
+    pack.add_item_in_tab(PE_NS, "mobius_fuel", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "mobius_fuel", 25600u32)
+    pack.add_item_in_tab(PE_NS, "aeternalis_fuel", pe_item(64u16, content.RARITY_RARE, 0u32, 0u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "aeternalis_fuel", 102400u32)
+    pack.add_item_in_tab(PE_NS, "dark_matter", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "red_matter", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "alchemical_coal_block", pe_item(64u16, content.RARITY_COMMON, 0u32, 2u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "alchemical_coal_block", 57600u32)
+    pack.add_item_in_tab(PE_NS, "mobius_fuel_block", pe_item(64u16, content.RARITY_COMMON, 0u32, 3u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "mobius_fuel_block", 230400u32)
+    pack.add_item_in_tab(PE_NS, "aeternalis_fuel_block", pe_item(64u16, content.RARITY_COMMON, 0u32, 4u32), PE_NS, "projecte")
+    pe_fuel(mut pack, "aeternalis_fuel_block", 921600u32)
+    pack.add_item_in_tab(PE_NS, "dark_matter_block", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 5u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "red_matter_block", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 6u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_ein", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_zwei", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_drei", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_vier", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_sphere", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "klein_star_omega", pe_item(1u16, content.RARITY_EPIC, 0u32, 0u32), PE_NS, "projecte")
+    pe_tool(mut pack, "dm_pick", 5u8, 8.0f32, -2.8f32, "minecraft:mineable/pickaxe", false)
+    pe_tool(mut pack, "dm_axe", 5u8, 9.0f32, -3.0f32, "minecraft:mineable/axe", false)
+    pe_tool(mut pack, "dm_shovel", 5u8, 6.0f32, -3.0f32, "minecraft:mineable/shovel", false)
+    pe_tool(mut pack, "dm_hoe", 5u8, 1.0f32, 0.0f32, "minecraft:mineable/hoe", false)
+    pe_tool(mut pack, "dm_shears", 5u8, 1.0f32, 0.0f32, "projecte:mineable/shears", false)
+    pe_tool(mut pack, "dm_hammer", 5u8, 14.0f32, -3.0f32, "projecte:mineable/hammer", false)
+    pe_tool(mut pack, "dm_sword", 5u8, 13.0f32, -2.4f32, "projecte:mineable/sword", true)
+    pe_tool(mut pack, "rm_pick", 6u8, 9.0f32, -2.8f32, "minecraft:mineable/pickaxe", false)
+    pe_tool(mut pack, "rm_axe", 6u8, 10.0f32, -3.0f32, "minecraft:mineable/axe", false)
+    pe_tool(mut pack, "rm_shovel", 6u8, 7.0f32, -3.0f32, "minecraft:mineable/shovel", false)
+    pe_tool(mut pack, "rm_hoe", 6u8, 1.0f32, 1.0f32, "minecraft:mineable/hoe", false)
+    pe_tool(mut pack, "rm_shears", 6u8, 1.0f32, 0.0f32, "projecte:mineable/shears", false)
+    pe_tool(mut pack, "rm_hammer", 6u8, 15.0f32, -3.0f32, "projecte:mineable/hammer", false)
+    pe_tool(mut pack, "rm_morning_star", 6u8, 21.0f32, -3.0f32, "projecte:mineable/morning_star", false)
+    pe_tool(mut pack, "rm_sword", 6u8, 17.0f32, -2.4f32, "projecte:mineable/sword", true)
+    pe_tool(mut pack, "rm_katar", 6u8, 24.0f32, -2.4f32, "projecte:mineable/katar", true)
+    pe_armor(mut pack, "dm_helmet", content.ARMOR_HEAD, 3.0f32, 0.1f32, "projecte:dark_matter")
+    pe_armor(mut pack, "dm_chestplate", content.ARMOR_CHEST, 8.0f32, 0.1f32, "projecte:dark_matter")
+    pe_armor(mut pack, "dm_leggings", content.ARMOR_LEGS, 6.0f32, 0.1f32, "projecte:dark_matter")
+    pe_armor(mut pack, "dm_boots", content.ARMOR_FEET, 3.0f32, 0.1f32, "projecte:dark_matter")
+    pe_armor(mut pack, "rm_helmet", content.ARMOR_HEAD, 3.0f32, 0.2f32, "projecte:red_matter")
+    pe_armor(mut pack, "rm_chestplate", content.ARMOR_CHEST, 8.0f32, 0.2f32, "projecte:red_matter")
+    pe_armor(mut pack, "rm_leggings", content.ARMOR_LEGS, 6.0f32, 0.2f32, "projecte:red_matter")
+    pe_armor(mut pack, "rm_boots", content.ARMOR_FEET, 3.0f32, 0.2f32, "projecte:red_matter")
+    pe_armor(mut pack, "gem_helmet", content.ARMOR_HEAD, 3.0f32, 0.25f32, "projecte:gem_armor")
+    pe_armor(mut pack, "gem_chestplate", content.ARMOR_CHEST, 8.0f32, 0.25f32, "projecte:gem_armor")
+    pe_armor(mut pack, "gem_leggings", content.ARMOR_LEGS, 6.0f32, 0.25f32, "projecte:gem_armor")
+    pe_armor(mut pack, "gem_boots", content.ARMOR_FEET, 3.0f32, 0.25f32, "projecte:gem_armor")
+    pack.add_item_in_tab(PE_NS, "destruction_catalyst", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "hyperkinetic_lens", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "catalytic_lens", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "iron_band", pe_item(64u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "black_hole_band", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "archangel_smite", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "harvest_goddess_band", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "ignition_ring", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "zero_ring", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "swiftwolf_rending_gale", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "watch_of_flowing_time", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "evertide_amulet", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "volcanite_amulet", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "gem_of_eternal_density", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "mercurial_eye", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "void_ring", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "arcana_ring", pe_item(1u16, content.RARITY_RARE, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "body_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "soul_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "mind_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "life_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "divining_rod_1", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "divining_rod_2", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "divining_rod_3", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "white_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "orange_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "magenta_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "light_blue_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "yellow_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "lime_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "pink_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "gray_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "light_gray_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "cyan_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "purple_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "blue_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "brown_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "green_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "red_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "black_alchemical_bag", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_NO_CONTAINER_NEST, 0u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "alchemical_chest", pe_item(64u16, content.RARITY_COMMON, 0u32, 7u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "condenser_mk1", pe_item(64u16, content.RARITY_COMMON, 0u32, 8u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "condenser_mk2", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 9u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "collector_mk1", pe_item(64u16, content.RARITY_COMMON, 0u32, 10u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "collector_mk2", pe_item(64u16, content.RARITY_COMMON, 0u32, 11u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "collector_mk3", pe_item(64u16, content.RARITY_COMMON, 0u32, 12u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "relay_mk1", pe_item(64u16, content.RARITY_COMMON, 0u32, 13u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "relay_mk2", pe_item(64u16, content.RARITY_COMMON, 0u32, 14u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "relay_mk3", pe_item(64u16, content.RARITY_COMMON, 0u32, 15u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "dm_pedestal", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 16u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "dm_furnace", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 17u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "rm_furnace", pe_item(64u16, content.RARITY_COMMON, content.ITEM_FIREPROOF, 18u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "interdiction_torch", pe_item(64u16, content.RARITY_COMMON, 0u32, 19u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "nova_catalyst", pe_item(64u16, content.RARITY_COMMON, 0u32, 20u32), PE_NS, "projecte")
+    pack.add_item_in_tab(PE_NS, "nova_cataclysm", pe_item(64u16, content.RARITY_COMMON, 0u32, 21u32), PE_NS, "projecte")
+    let volcanite_amulet_ex: content.ItemExtras = content.item_extras_empty()
+    volcanite_amulet_ex.craft_remainder = "projecte:volcanite_amulet"
+    let _ = pack.set_item_extras(PE_NS, "volcanite_amulet", volcanite_amulet_ex)
+    let evertide_amulet_ex: content.ItemExtras = content.item_extras_empty()
+    evertide_amulet_ex.craft_remainder = "projecte:evertide_amulet"
+    let _ = pack.set_item_extras(PE_NS, "evertide_amulet", evertide_amulet_ex)
+    let arcana_ring_ex: content.ItemExtras = content.item_extras_empty()
+    arcana_ring_ex.craft_remainder = "projecte:arcana_ring"
+    let _ = pack.set_item_extras(PE_NS, "arcana_ring", arcana_ring_ex)
+    let zero_ring_ex: content.ItemExtras = content.item_extras_empty()
+    zero_ring_ex.craft_remainder = "projecte:zero_ring"
+    let _ = pack.set_item_extras(PE_NS, "zero_ring", zero_ring_ex)
+}
+
+priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
+    let sound: content.SoundDef = content.SoundDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, subtitle_off: 0u32, subtitle_len: 0u32,
+        volume: 1.0f32, pitch: 1.0f32, range: 16.0f32, flags: 0u32,
+    }
+    pack.add_sound(PE_NS, "charge", "sound_event.projecte.charge", sound)
+    pack.add_sound(PE_NS, "destruct", "sound_event.projecte.destruct", sound)
+    pack.add_sound(PE_NS, "heal", "sound_event.projecte.heal", sound)
+    pack.add_sound(PE_NS, "power", "sound_event.projecte.power", sound)
+    pack.add_sound(PE_NS, "transmute", "sound_event.projecte.transmute", sound)
+    pack.add_sound(PE_NS, "uncharge", "sound_event.projecte.uncharge", sound)
+    pack.add_sound(PE_NS, "watermagic", "sound_event.projecte.watermagic", sound)
+    pack.add_sound(PE_NS, "windmagic", "sound_event.projecte.windmagic", sound)
+    pe_key(mut pack, "boots_toggle", 88u16, 0u16)
+    pe_key(mut pack, "helmet_toggle", 88u16, content.KEYMOD_SHIFT)
+    pe_key(mut pack, "charge", 86u16, 0u16)
+    pe_key(mut pack, "extra_function", 67u16, 0u16)
+    pe_key(mut pack, "fire_projectile", 82u16, 0u16)
+    pe_key(mut pack, "mode", 71u16, 0u16)
+    pe_key(mut pack, "transmutation_tablet", 75u16, 0u16)
+    pe_entity(mut pack, "fire_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+    pe_entity(mut pack, "homing_arrow", 0.5f32, 0.13f32, 4u16, 20u8, 0u32)
+    pe_entity(mut pack, "lava_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+    pe_entity(mut pack, "lens_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+    pe_entity(mut pack, "mob_randomizer", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+    pe_entity(mut pack, "nova_catalyst_primed", 0.98f32, 0.15f32, 10u16, 10u8, content.ENT_FIRE_IMMUNE)
+    pe_entity(mut pack, "nova_cataclysm_primed", 0.98f32, 0.15f32, 10u16, 10u8, content.ENT_FIRE_IMMUNE)
+    pe_entity(mut pack, "swrg_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+    pe_entity(mut pack, "water_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
+
+    pack.add_damage_type(PE_NS, "player_attack", content.DamageTypeDef {
+        id_hash: 0u64, name_off: 0u32, name_len: 0u32, exhaustion: 0.1f32,
+        scaling: content.DMG_SCALE_WHEN_LIVING, effects: 0u8, flags: content.DMG_BYPASS_ARMOR,
+    })
+}
+
 /// Registers ProjectE content in creative tab order.
 pub fn register_content(mut pack: content.ContentPackBuilder) {
     let tab: content.CreativeTabDef = content.CreativeTabDef {
         id_hash: 0u64, name_off: 0u32, name_len: 0u32, title_off: 0u32, title_len: 0u32,
         icon_item_id: content.CREATIVE_TAB_ICON_NONE, sort_order: 0u16, flags: 0u16,
     }
-    pack.add_creative_tab_with_icon(PE_NS, "main", "itemGroup.projecte", tab, PE_NS, "philosophers_stone")
-    register_table(mut pack)
-    pack.add_item_in_tab(PE_NS, "philosophers_stone", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "tome", pe_item(1u16, content.RARITY_EPIC, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "transmutation_tablet", pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "transmutation_table", pe_item(64u16, content.RARITY_COMMON, 0u32, 1u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_ein", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_zwei", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_drei", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_vier", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_sphere", pe_item(1u16, content.RARITY_COMMON, 0u32, 0u32), PE_NS, "main")
-    pack.add_item_in_tab(PE_NS, "klein_star_omega", pe_item(1u16, content.RARITY_EPIC, 0u32, 0u32), PE_NS, "main")
+    pack.add_creative_tab_with_icon(PE_NS, "projecte", "misc.projecte.mod_name", tab, PE_NS, "philosophers_stone")
+    pe_register_blocks(mut pack)
+    pe_register_items(mut pack)
+    pe_register_events(mut pack)
     let stone: content.ItemExtras = content.item_extras_empty()
     stone.craft_remainder = "projecte:philosophers_stone"
     let _ = pack.set_item_extras(PE_NS, "philosophers_stone", stone)

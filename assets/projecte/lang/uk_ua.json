@@ -283,5 +283,5 @@
   "pedestal.projecte.zero.1": "Гасить істот",
   "pedestal.projecte.zero.2": "Заморожує усе поблизу",
   "pedestal.projecte.zero.3": "Активується кожні %s",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

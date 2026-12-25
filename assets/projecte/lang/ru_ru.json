@@ -286,5 +286,5 @@
   "pedestal.projecte.zero.2": "Замораживает окрестности",
   "pedestal.projecte.zero.3": "Активируется каждые %s",
   "jei.projecte.world_transmute": "Преобразования в мире",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

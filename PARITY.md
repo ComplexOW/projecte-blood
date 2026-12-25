@@ -1,0 +1,338 @@
+# ProjectE parity
+
+Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.7.
+Status covers each named surface. Registration and data can be done while live behavior is still todo.
+No Minecraft session or visual comparison was run for this inventory.
+
+## Blocks
+
+All 22 block definitions and models are registered. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.
+Pickaxe required except torches and explosives. Tier 0 accepts any pickaxe. Horizontal facing opposes the player.
+Full cubes use the same outline and collision. Chests occupy (1,0,1) to (15,14,15). The table projects four pixels from the clicked face.
+The pedestal has three boxes for base, column and cap. Torches have outlines only, cutout rendering and random ticks.
+Only the Nova pair ignites from lava. Comparator values and block entity logic still need runtime tests.
+
+|ID|Hardness / blast|Light|Tier|State|Sound|Shape and signals|Definition|
+|---|---|---|---|---|---|---|---|
+|transmutation_table|10 / 30|0|0|facing (6), waterlogged|Stone|slab|done|
+|alchemical_coal_block|0.5 / 1.5|0|0|-|Stone|cube|done|
+|mobius_fuel_block|0.5 / 1.5|0|0|-|Stone|cube|done|
+|aeternalis_fuel_block|0.5 / 1.5|0|0|-|Stone|cube|done|
+|dark_matter_block|1000000 / 3000000|14|5|-|Stone|cube|done|
+|red_matter_block|2000000 / 6000000|14|6|-|Stone|cube|done|
+|alchemical_chest|10 / 3600000|0|0|facing, waterlogged|Stone|chest, comparator|done|
+|condenser_mk1|10 / 3600000|0|0|facing, waterlogged|Stone|chest, comparator|done|
+|condenser_mk2|10 / 3600000|0|0|facing, waterlogged|Stone|chest, comparator|done|
+|collector_mk1|0.3 / 0.9|7|0|facing|Glass|cube, comparator|done|
+|collector_mk2|0.3 / 0.9|11|0|facing|Glass|cube, comparator|done|
+|collector_mk3|0.3 / 0.9|15|0|facing|Glass|cube, comparator|done|
+|relay_mk1|10 / 30|7|0|facing|Stone|cube, comparator|done|
+|relay_mk2|10 / 30|11|0|facing|Stone|cube, comparator|done|
+|relay_mk3|10 / 30|15|0|facing|Stone|cube, comparator|done|
+|dm_pedestal|1000000 / 3000000|12|5|waterlogged|Stone|pedestal, comparator|done|
+|dm_furnace|1000000 / 3000000|14|5|facing, lit|Stone|cube, comparator|done|
+|rm_furnace|2000000 / 6000000|14|6|facing, lit|Stone|cube, comparator|done|
+|interdiction_torch|0 / 0|14|-|-|Stone|torch|done|
+|nova_catalyst|0 / 0|0|-|unstable|Grass|cube|done|
+|nova_cataclysm|0 / 0|0|-|unstable|Grass|cube|done|
+|wall_interdiction_torch|0 / 0|14|-|facing|Stone|torch|done|
+
+## Items and creative tab
+
+The 107 rows give the upstream order of unique IDs, including 21 block items. The wall torch shares the standing item.
+Tab `projecte:projecte` uses `misc.projecte.mod_name` and the philosopher's stone icon.
+All have zero durability, enchantability, food and compost values. USE_FLAGS means ITEM_USE_ON_HOOK and ITEM_CONSUME_USE_CLIENT.
+Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter.
+Stone, both amulets, Zero and Arcana have same-item crafting remainders. Preserving all components needs runtime verification.
+
+|ID|Stack|Rarity|Flags|Stats|Definition|
+|---|---|---|---|---|---|
+|philosophers_stone|1|common|USE_FLAGS|-|done|
+|repair_talisman|1|common|-|-|done|
+|tome|1|epic|-|-|done|
+|transmutation_tablet|1|common|USE_FLAGS, FIREPROOF|-|done|
+|transmutation_table|64|common|-|-|done|
+|low_covalence_dust|64|common|-|-|done|
+|medium_covalence_dust|64|common|-|-|done|
+|high_covalence_dust|64|common|-|-|done|
+|alchemical_coal|64|common|-|6400 fuel ticks|done|
+|mobius_fuel|64|common|-|25600 fuel ticks|done|
+|aeternalis_fuel|64|rare|-|102400 fuel ticks|done|
+|dark_matter|64|common|FIREPROOF|-|done|
+|red_matter|64|common|FIREPROOF|-|done|
+|alchemical_coal_block|64|common|-|57600 fuel ticks|done|
+|mobius_fuel_block|64|common|-|230400 fuel ticks|done|
+|aeternalis_fuel_block|64|common|-|921600 fuel ticks|done|
+|dark_matter_block|64|common|FIREPROOF|-|done|
+|red_matter_block|64|common|FIREPROOF|-|done|
+|klein_star_ein|1|common|-|-|done|
+|klein_star_zwei|1|common|-|-|done|
+|klein_star_drei|1|common|-|-|done|
+|klein_star_vier|1|common|-|-|done|
+|klein_star_sphere|1|common|-|-|done|
+|klein_star_omega|1|epic|-|-|done|
+|dm_pick|1|common|USE_FLAGS, FIREPROOF|attack 8, speed -2.8, mining 14|done|
+|dm_axe|1|common|USE_FLAGS, FIREPROOF|attack 9, speed -3, mining 14|done|
+|dm_shovel|1|common|USE_FLAGS, FIREPROOF|attack 6, speed -3, mining 14|done|
+|dm_hoe|1|common|USE_FLAGS, FIREPROOF|attack 1, speed +0, mining 14|done|
+|dm_shears|1|common|USE_FLAGS, FIREPROOF|attack 1, speed +0, mining 14|done|
+|dm_hammer|1|common|USE_FLAGS, FIREPROOF|attack 14, speed -3, mining 14|done|
+|dm_sword|1|common|USE_FLAGS, FIREPROOF|attack 13, speed -2.4, mining 14|done|
+|rm_pick|1|common|USE_FLAGS, FIREPROOF|attack 9, speed -2.8, mining 16|done|
+|rm_axe|1|common|USE_FLAGS, FIREPROOF|attack 10, speed -3, mining 16|done|
+|rm_shovel|1|common|USE_FLAGS, FIREPROOF|attack 7, speed -3, mining 16|done|
+|rm_hoe|1|common|USE_FLAGS, FIREPROOF|attack 1, speed +1, mining 16|done|
+|rm_shears|1|common|USE_FLAGS, FIREPROOF|attack 1, speed +0, mining 16|done|
+|rm_hammer|1|common|USE_FLAGS, FIREPROOF|attack 15, speed -3, mining 16|done|
+|rm_morning_star|1|common|USE_FLAGS, FIREPROOF|attack 21, speed -3, mining 16|done|
+|rm_sword|1|common|USE_FLAGS, FIREPROOF|attack 17, speed -2.4, mining 16|done|
+|rm_katar|1|common|USE_FLAGS, FIREPROOF|attack 24, speed -2.4, mining 16|done|
+|dm_helmet|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.1|done|
+|dm_chestplate|1|common|FIREPROOF|armor 8, toughness 2, knockback 0.1|done|
+|dm_leggings|1|common|FIREPROOF|armor 6, toughness 2, knockback 0.1|done|
+|dm_boots|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.1|done|
+|rm_helmet|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.2|done|
+|rm_chestplate|1|common|FIREPROOF|armor 8, toughness 2, knockback 0.2|done|
+|rm_leggings|1|common|FIREPROOF|armor 6, toughness 2, knockback 0.2|done|
+|rm_boots|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.2|done|
+|gem_helmet|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.25|done|
+|gem_chestplate|1|common|FIREPROOF|armor 8, toughness 2, knockback 0.25|done|
+|gem_leggings|1|common|FIREPROOF|armor 6, toughness 2, knockback 0.25|done|
+|gem_boots|1|common|FIREPROOF|armor 3, toughness 2, knockback 0.25|done|
+|destruction_catalyst|1|common|USE_FLAGS|-|done|
+|hyperkinetic_lens|1|common|USE_FLAGS, FIREPROOF|-|done|
+|catalytic_lens|1|common|USE_FLAGS, FIREPROOF|-|done|
+|iron_band|64|common|-|-|done|
+|black_hole_band|1|common|USE_FLAGS, FIREPROOF|-|done|
+|archangel_smite|1|common|USE_FLAGS, FIREPROOF|-|done|
+|harvest_goddess_band|1|common|USE_FLAGS, FIREPROOF|-|done|
+|ignition_ring|1|common|USE_FLAGS, FIREPROOF|-|done|
+|zero_ring|1|common|USE_FLAGS, FIREPROOF|-|done|
+|swiftwolf_rending_gale|1|common|USE_FLAGS, FIREPROOF|-|done|
+|watch_of_flowing_time|1|common|USE_FLAGS, FIREPROOF|-|done|
+|evertide_amulet|1|common|USE_FLAGS, FIREPROOF|-|done|
+|volcanite_amulet|1|common|USE_FLAGS, FIREPROOF|-|done|
+|gem_of_eternal_density|1|common|USE_FLAGS, FIREPROOF|-|done|
+|mercurial_eye|1|common|USE_FLAGS, FIREPROOF|-|done|
+|void_ring|1|common|USE_FLAGS, FIREPROOF|-|done|
+|arcana_ring|1|rare|USE_FLAGS, FIREPROOF|-|done|
+|body_stone|1|common|USE_FLAGS, FIREPROOF|-|done|
+|soul_stone|1|common|USE_FLAGS, FIREPROOF|-|done|
+|mind_stone|1|common|USE_FLAGS, FIREPROOF|-|done|
+|life_stone|1|common|USE_FLAGS, FIREPROOF|-|done|
+|divining_rod_1|1|common|USE_FLAGS|-|done|
+|divining_rod_2|1|common|USE_FLAGS|-|done|
+|divining_rod_3|1|common|USE_FLAGS|-|done|
+|white_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|orange_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|magenta_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|light_blue_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|yellow_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|lime_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|pink_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|gray_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|light_gray_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|cyan_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|purple_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|blue_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|brown_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|green_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|red_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|black_alchemical_bag|1|common|USE_FLAGS, NO_CONTAINER_NEST|-|done|
+|alchemical_chest|64|common|-|-|done|
+|condenser_mk1|64|common|-|-|done|
+|condenser_mk2|64|common|FIREPROOF|-|done|
+|collector_mk1|64|common|-|-|done|
+|collector_mk2|64|common|-|-|done|
+|collector_mk3|64|common|-|-|done|
+|relay_mk1|64|common|-|-|done|
+|relay_mk2|64|common|-|-|done|
+|relay_mk3|64|common|-|-|done|
+|dm_pedestal|64|common|FIREPROOF|-|done|
+|dm_furnace|64|common|FIREPROOF|-|done|
+|rm_furnace|64|common|FIREPROOF|-|done|
+|interdiction_torch|64|common|-|-|done|
+|nova_catalyst|64|common|-|-|done|
+|nova_cataclysm|64|common|-|-|done|
+
+## Recipes and data
+
+|Surface|Status|
+|---|---|
+|90 shaped and 58 shapeless recipes of 156 upstream files, including 36 ordinary conversions|done|
+|Covalence repair and philosopher's stone smelting|blocked:custom crafting matchers and results|
+|Six full_star alternatives for gem armor and tome|blocked:require a full charge component predicate|
+|Tome and alternate recipe included by request, upstream craftableTome defaults to false|todo|
+|Phantom conversions from pe_custom_conversions defaults and metals|todo|
+|World transmutations for colors, defaults, oxidization and wood|todo|
+|31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
+|21 loot tables, player_attack damage type and four vanilla damage tags|done|
+|167 of 173 advancements, six conditional recipe unlocks excluded with full_star|done|
+|Recipe viewer visibility, transfer and ghost slots|todo|
+|No upstream worldgen, dimensions, professions, trades, fluids, registered effects or enchantments|done|
+
+## Screens and live behavior
+
+|Surface|Status|
+|---|---|
+|Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|todo|
+|Alchemical chest and 16 bag colors, shared player inventories, rows and quick moves|todo|
+|Two condensers, ghost lock, input and output, EMC progress and redstone|todo|
+|Three collectors and three relays, fuel, charge, light, progress, lock and transfer|todo|
+|Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
+|Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|
+|Pedestal actions, torch repulsion, dispenser and hopper paths, comparator updates, drops and persistence|todo|
+|Tools, rings, armor, rods, talisman, amulets, catalysts, lenses and stones, use, use on block or entity, attack, release, inventory tick and cooldowns|todo|
+|EMC tooltips, charge bars, item modes, overlays, looking-at display, shift details and key hints|todo|
+|Client rebinding, conflicts, held keys, press dispatch and authoritative cost checks|todo|
+|Vanilla tab placements and additional Arcana mode stacks|todo|
+
+The 15 upstream menus are grouped above. The two matter furnaces, six energy machines, two condensers, chest, bag, table, Eye and Density each have a separate menu.
+Stored EMC has a component implementation. Full behavior is todo for eye_inventory, cooldown, charge, stored_exp, unprocessed_emc, active, step_assist, night_vision, gem_data, time_watch_mode, arcana_mode, swrg_mode, mercurial_eye_mode, philosophers_stone_mode, katar_mode, pickaxe_mode, gem_mode, divining_rod_mode.
+
+## Controls, audio and entities
+
+|Binding (in game)|Default|Registration|
+|---|---|---|
+|boots_toggle|X|done|
+|helmet_toggle|Shift+X|done|
+|charge|V|done|
+|extra_function|C|done|
+|fire_projectile|R|done|
+|mode|G|done|
+|transmutation_tablet|K|done|
+
+|Event|Sound|Subtitle|Registration|
+|---|---|---|---|
+|charge|projecte:item/pecharge|sound_event.projecte.charge|done|
+|destruct|projecte:item/pedestruct|sound_event.projecte.destruct|done|
+|heal|projecte:item/peheal|sound_event.projecte.heal|done|
+|power|projecte:item/pepower|sound_event.projecte.power|done|
+|transmute|projecte:item/petransmute|sound_event.projecte.transmute|done|
+|uncharge|projecte:item/peuncharge|sound_event.projecte.uncharge|done|
+|watermagic|projecte:item/pewatermagic|sound_event.projecte.watermagic|done|
+|windmagic|projecte:item/pewindmagic|sound_event.projecte.windmagic|done|
+
+All 15 upstream Ogg files are included. Eight have events. Default volume and pitch are 1. Player actions and weather playback triggers are todo.
+
+|Non-living entity|Size|Physics|Registration|
+|---|---|---|---|
+|fire_projectile|0.5 cube|no gravity|done|
+|homing_arrow|0.5 cube|gravity|done|
+|lava_projectile|0.5 cube|no gravity|done|
+|lens_projectile|0.5 cube|no gravity|done|
+|mob_randomizer|0.5 cube|no gravity|done|
+|nova_catalyst_primed|0.98 cube|gravity|done|
+|nova_cataclysm_primed|0.98 cube|gravity|done|
+|swrg_projectile|0.5 cube|no gravity|done|
+|water_projectile|0.5 cube|no gravity|done|
+
+## Commands and networking
+
+|Command under /projecte|Status|
+|---|---|
+|setemc value, removeemc and resetemc with held item, item or tag, level 2|todo|
+|showbag color with target or UUID, level 2|todo|
+|emc add, remove, set, test and get with player and value as applicable, level 2|todo|
+|knowledge learn, unlearn, test and clear with player, item or targets, level 2|todo|
+|Client dumpmissingemc with optional skip_expected|todo|
+|Permission denials, invalid player, amount, item, tag, bag and knowledge errors|todo|
+
+Three client requests and thirteen server messages. Validate menu owner, session, slot bounds, stack identity, counts, funds and permissions on the server.
+Test stale windows, replay, malicious lengths, overflow, disconnect and save recovery. Sync on join, open and change. Bounds and conservation tests are todo.
+
+|Direction|Upstream payload|Status|
+|---|---|---|
+|S2C|`SyncAllBagDataPKT(AlchemicalBagAttachment data)`|todo|
+|S2C|`SyncBagsDataPKT(Map<DyeColor, ItemStackHandler> handlers)`|todo|
+|S2C|`SyncOffhandPkt(short windowId, ItemStack stack)`|todo|
+|S2C|`UpdateCondenserLockPKT(short windowId, @Nullable ItemInfo lockInfo)`|todo|
+|S2C|`UpdateWindowLongPKT(short windowId, short propId, long propVal)`|todo|
+|S2C|`KnowledgeSyncChangePKT(ItemInfo change, boolean learned)`|todo|
+|S2C|`KnowledgeSyncEmcPKT(BigInteger emc)`|todo|
+|S2C|`KnowledgeSyncInputsAndLocksPKT(Int2ObjectMap<ItemStack> stacksToSync, TargetUpdateType updateTargets)`|todo|
+|S2C|`KnowledgeSyncPKT(KnowledgeAttachment data)`|todo|
+|S2C|`NovaExplosionSyncPKT(Vec3 explosionCenter, float explosionRadius, Holder<SoundEvent> explosionSound, List<BlockPos> positions)`|todo|
+|S2C|`SyncEmcPKT(Object2LongMap<ItemInfo> data)`|todo|
+|S2C|`SyncFuelMapperPKT(HolderSet<Item> items)`|todo|
+|S2C|`SyncWorldTransmutations(Reference2ObjectMap<Block, SequencedSet<IWorldTransmutation>> transmutations)`|todo|
+|C2S|`KeyPressPKT(PEKeybind key)`|todo|
+|C2S|`SearchUpdatePKT(int slot, ItemStack itemStack)`|todo|
+|C2S|`UpdateGemModePKT(InteractionHand hand, boolean mode)`|todo|
+
+## Config
+
+Defaults and inclusive limits follow the upstream config builders. Reload, validation and config UI are todo.
+Boolean entries show only a default. Cooldowns are integer ticks with -1 disabling the action.
+
+|Scope|Key|Default and bounds|Status|
+|---|---|---|---|
+|Client|pulsatingOverlay|false|todo|
+|Client|emc|true|todo|
+|Client|shift_emc|false|todo|
+|Client|shift_learned|true|todo|
+|Client|pedestal|true|todo|
+|Client|statToolTips|true|todo|
+|Client|tag|false|todo|
+|Common|debugLogging|false|todo|
+|Common|craftableTome|false|todo|
+|Common|fullKleinStars|false|todo|
+|Mapping|dumpToFile|false|todo|
+|Mapping|usePregenerated|false|todo|
+|Mapping|logFoundExploits|true|todo|
+|Mapping|mapper.enabled|mapper.isAvailable()|todo|
+|Mapping|processor.enabled|processor.isAvailable()|todo|
+|Mapping|processor.persistent|processor.usePersistentComponents()|todo|
+|Server.cooldown.pedestal|archangel|40, -1, 2147483647|todo|
+|Server.cooldown.pedestal|body|10, -1, 2147483647|todo|
+|Server.cooldown.pedestal|evertide|20, -1, 2147483647|todo|
+|Server.cooldown.pedestal|harvest|10, -1, 2147483647|todo|
+|Server.cooldown.pedestal|ignition|40, -1, 2147483647|todo|
+|Server.cooldown.pedestal|life|5, -1, 2147483647|todo|
+|Server.cooldown.pedestal|repair|20, -1, 2147483647|todo|
+|Server.cooldown.pedestal|swrg|70, -1, 2147483647|todo|
+|Server.cooldown.pedestal|soul|10, -1, 2147483647|todo|
+|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|todo|
+|Server.cooldown.pedestal|zero|40, -1, 2147483647|todo|
+|Server.cooldown.player|projectile|0, -1, 2147483647|todo|
+|Server.cooldown.player|gemChest|0, -1, 2147483647|todo|
+|Server.cooldown.player|repair|20, -1, 2147483647|todo|
+|Server.cooldown.player|heal|20, -1, 2147483647|todo|
+|Server.cooldown.player|feed|20, -1, 2147483647|todo|
+|Server.difficulty|offensiveAbilities|false|todo|
+|Server.difficulty|katarDeathAura|1_000F, 0, 2147483647|todo|
+|Server.difficulty|covalenceLoss|1.0, 0.1, 1.0|todo|
+|Server.difficulty|covalenceLossRounding|true|todo|
+|Server.effects|timePedBonus|18, 0, 256|todo|
+|Server.effects|timePedMobSlowness|0.10, 0, 1|todo|
+|Server.effects|interdictionMode|true|todo|
+|Server.items|pickaxeAoeVeinMining|false|todo|
+|Server.items|harvBandIndirect|false|todo|
+|Server.items|disableAllRadiusMining|false|todo|
+|Server.items|enableTimeWatch|true|todo|
+|Server.items|opEvertide|false|todo|
+|Server.misc|unsafeKeyBinds|false|todo|
+|Server.misc|lookingAtDisplay|true|todo|
+
+## Art, provenance and remaining gaps
+
+|Surface|Status|
+|---|---|
+|107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
+|Active and mode predicates, tints, item bars, particles, projectile and pedestal renderers, primed Nova fuse and physics|todo|
+|Alchemical chest and condensers use upstream base_chest geometry with closed lids and original UVs. Animated lids need block entity rendering|todo|
+|Matter tier mining|blocked:Marrow maps tier 4 and higher to the netherite incorrect tag|
+|Wall torch placement|blocked:no standing and wall block item pair in ContentPackBuilder|
+|Shears speed overrides per tag and charged tool modifiers|todo|
+|Keyframes, real item validation and clean shutdown on 26.4.1|todo|
+
+For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
+For torches, expose a second block ID for StandingAndWallBlockItem placement. Reject unresolved partners and test floor, wall and ceiling placement.
+For crafting, the server needs matches, assemble and component-preserving remainders in CraftingRecipe with bounded grids and failure on invalid results.
+
+See LICENSE-UPSTREAM and THIRD_PARTY_NOTICES.md. The pinned MIT tree credits x3n0ph0b3 for EE2 assets, Magic Banana for texture work and MidnightLightning for GUI art.
+No separate asset license was found. GUI sheets are outside this asset audit. Check for vanilla container elements before distributing them.
+The 150 non-GUI PNGs were compared as decoded pixels against vanilla 26.4.1. No exact matches were found.
+The 16 by 16 comparison also found no match above 30 percent of visible pixels. This does not establish the origin of modified art.
+Chest UVs, armor silhouettes, furnace faces, torch and explosive textures warrant visual review. Vanilla trim sprites come from the game atlas.
+Curios, EMI, CraftTweaker, Patreon and kappa art are excluded.

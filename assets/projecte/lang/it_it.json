@@ -281,5 +281,5 @@
   "pedestal.projecte.zero.1": "Estingue le entità",
   "pedestal.projecte.zero.2": "Congela nei dintorni",
   "pedestal.projecte.zero.3": "Si attiva ogni %s",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

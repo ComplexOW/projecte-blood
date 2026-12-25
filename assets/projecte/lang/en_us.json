@@ -224,12 +224,6 @@
   "configuration.projecte.mapping.mapper.crafting.vanilla": "Vanilla Recipe Types",
   "configuration.projecte.mapping.mapper.crafting.vanilla.button": "Edit Vanilla Recipe Types",
   "configuration.projecte.mapping.mapper.crafting.vanilla.tooltip": "Maps the different vanilla recipe types.",
-  "configuration.projecte.mapping.mapper.crt.conversion": "CrT Conversion EMC Mapper",
-  "configuration.projecte.mapping.mapper.crt.conversion.button": "Edit CrT Conversion",
-  "configuration.projecte.mapping.mapper.crt.conversion.tooltip": "Allows adding custom conversions through CraftTweaker. This behaves similarly to if someone used a custom conversion file instead.",
-  "configuration.projecte.mapping.mapper.crt.emc": "CrT Custom EMC Mapper",
-  "configuration.projecte.mapping.mapper.crt.emc.button": "Edit CrT Custom EMC",
-  "configuration.projecte.mapping.mapper.crt.emc.tooltip": "Allows setting EMC values through CraftTweaker. This behaves similarly to if someone used the custom emc file instead.",
   "configuration.projecte.mapping.mapper.custom.conversion": "Custom Conversion Mapper",
   "configuration.projecte.mapping.mapper.custom.conversion.button": "Edit Custom Conversions",
   "configuration.projecte.mapping.mapper.custom.conversion.tooltip": "Loads json files within datapacks (data/<domain>/pe_custom_conversions/*.json) to add values and conversions.",
@@ -707,5 +701,5 @@
   "transmutation.projecte.unlearned.7": "n",
   "transmutation.projecte.unlearned.8": "e",
   "transmutation.projecte.unlearned.9": "d",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

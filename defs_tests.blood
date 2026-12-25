@@ -1,18 +1,115 @@
 namespace projecte_blood
 
-test "all 10 item IDs resolve once in the serialized pack" {
+test "all 107 item IDs resolve once in the serialized pack" {
     let bytes: Vec<u8> = build_content_defs()
-    let paths: [str; 10] = [
+    let paths: [str; 107] = [
         "philosophers_stone",
+        "repair_talisman",
         "tome",
         "transmutation_tablet",
         "transmutation_table",
+        "low_covalence_dust",
+        "medium_covalence_dust",
+        "high_covalence_dust",
+        "alchemical_coal",
+        "mobius_fuel",
+        "aeternalis_fuel",
+        "dark_matter",
+        "red_matter",
+        "alchemical_coal_block",
+        "mobius_fuel_block",
+        "aeternalis_fuel_block",
+        "dark_matter_block",
+        "red_matter_block",
         "klein_star_ein",
         "klein_star_zwei",
         "klein_star_drei",
         "klein_star_vier",
         "klein_star_sphere",
         "klein_star_omega",
+        "dm_pick",
+        "dm_axe",
+        "dm_shovel",
+        "dm_hoe",
+        "dm_shears",
+        "dm_hammer",
+        "dm_sword",
+        "rm_pick",
+        "rm_axe",
+        "rm_shovel",
+        "rm_hoe",
+        "rm_shears",
+        "rm_hammer",
+        "rm_morning_star",
+        "rm_sword",
+        "rm_katar",
+        "dm_helmet",
+        "dm_chestplate",
+        "dm_leggings",
+        "dm_boots",
+        "rm_helmet",
+        "rm_chestplate",
+        "rm_leggings",
+        "rm_boots",
+        "gem_helmet",
+        "gem_chestplate",
+        "gem_leggings",
+        "gem_boots",
+        "destruction_catalyst",
+        "hyperkinetic_lens",
+        "catalytic_lens",
+        "iron_band",
+        "black_hole_band",
+        "archangel_smite",
+        "harvest_goddess_band",
+        "ignition_ring",
+        "zero_ring",
+        "swiftwolf_rending_gale",
+        "watch_of_flowing_time",
+        "evertide_amulet",
+        "volcanite_amulet",
+        "gem_of_eternal_density",
+        "mercurial_eye",
+        "void_ring",
+        "arcana_ring",
+        "body_stone",
+        "soul_stone",
+        "mind_stone",
+        "life_stone",
+        "divining_rod_1",
+        "divining_rod_2",
+        "divining_rod_3",
+        "white_alchemical_bag",
+        "orange_alchemical_bag",
+        "magenta_alchemical_bag",
+        "light_blue_alchemical_bag",
+        "yellow_alchemical_bag",
+        "lime_alchemical_bag",
+        "pink_alchemical_bag",
+        "gray_alchemical_bag",
+        "light_gray_alchemical_bag",
+        "cyan_alchemical_bag",
+        "purple_alchemical_bag",
+        "blue_alchemical_bag",
+        "brown_alchemical_bag",
+        "green_alchemical_bag",
+        "red_alchemical_bag",
+        "black_alchemical_bag",
+        "alchemical_chest",
+        "condenser_mk1",
+        "condenser_mk2",
+        "collector_mk1",
+        "collector_mk2",
+        "collector_mk3",
+        "relay_mk1",
+        "relay_mk2",
+        "relay_mk3",
+        "dm_pedestal",
+        "dm_furnace",
+        "rm_furnace",
+        "interdiction_torch",
+        "nova_catalyst",
+        "nova_cataclysm",
     ]
     let i: u64 = 0u64
     while i < paths.len() {
@@ -25,13 +122,34 @@ test "all 10 item IDs resolve once in the serialized pack" {
         }
         i += 1u64
     }
-    assert content.item_at(bytes.view_of(), 10u32) is .None
+    assert content.item_at(bytes.view_of(), 107u32) is .None
 }
 
-test "all 1 block IDs resolve once in the serialized pack" {
+test "all 22 block IDs resolve once in the serialized pack" {
     let bytes: Vec<u8> = build_content_defs()
-    let paths: [str; 1] = [
+    let paths: [str; 22] = [
         "transmutation_table",
+        "alchemical_coal_block",
+        "mobius_fuel_block",
+        "aeternalis_fuel_block",
+        "dark_matter_block",
+        "red_matter_block",
+        "alchemical_chest",
+        "condenser_mk1",
+        "condenser_mk2",
+        "collector_mk1",
+        "collector_mk2",
+        "collector_mk3",
+        "relay_mk1",
+        "relay_mk2",
+        "relay_mk3",
+        "dm_pedestal",
+        "dm_furnace",
+        "rm_furnace",
+        "interdiction_torch",
+        "nova_catalyst",
+        "nova_cataclysm",
+        "wall_interdiction_torch",
     ]
     let i: u64 = 0u64
     while i < paths.len() {
@@ -44,5 +162,140 @@ test "all 1 block IDs resolve once in the serialized pack" {
         }
         i += 1u64
     }
-    assert content.block_at(bytes.view_of(), 1u32) is .None
+    assert content.block_at(bytes.view_of(), 22u32) is .None
+}
+
+test "all 7 keybind IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 7] = [
+        "boots_toggle",
+        "helmet_toggle",
+        "charge",
+        "extra_function",
+        "fire_projectile",
+        "mode",
+        "transmutation_tablet",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_keybind(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.keybind_at(bytes.view_of(), 7u32) is .None
+}
+
+test "all 8 sound IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 8] = [
+        "charge",
+        "destruct",
+        "heal",
+        "power",
+        "transmute",
+        "uncharge",
+        "watermagic",
+        "windmagic",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_sound(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.sound_at(bytes.view_of(), 8u32) is .None
+}
+
+test "all 9 entity IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 9] = [
+        "fire_projectile",
+        "homing_arrow",
+        "lava_projectile",
+        "lens_projectile",
+        "mob_randomizer",
+        "nova_catalyst_primed",
+        "nova_cataclysm_primed",
+        "swrg_projectile",
+        "water_projectile",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_entity(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.entity_at(bytes.view_of(), 9u32) is .None
+}
+
+test "all 1 creative_tab IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 1] = [
+        "projecte",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_creative_tab(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.creative_tab_at(bytes.view_of(), 1u32) is .None
+}
+
+test "all 1 damage_type IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 1] = [
+        "player_attack",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_damage_type(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.damage_type_at(bytes.view_of(), 1u32) is .None
+}
+
+test "table mounts on all six faces and tablet opens through the use hook" {
+    let bytes: Vec<u8> = build_content_defs()
+    let h: u64 = pe_hash("transmutation_table")
+    let .Some(table) = content.find_block(bytes.view_of(), h) else { assert false; return }
+    assert table.state_bits == (content.STATE_FACING_6 | content.STATE_WATERLOGGED)
+    assert (table.flags & content.BLK_FACE_CLICKED_OUTWARD) != 0u32
+    let face: u16 = 0u16
+    while face < 6u16 {
+        let .Some(shape) = content.find_block_shape_msh2_by_hash(bytes.view_of(), h, face, content.MSH2_CH_OUTLINE) else { assert false; return }
+        assert shape.1 == 1u32
+        face += 1u16
+    }
+    let .Some(tablet) = content.find_item(bytes.view_of(), pe_hash("transmutation_tablet")) else { assert false; return }
+    assert tablet.max_stack == 1u16
+    assert tablet.flags == (content.ITEM_USE_ON_HOOK | content.ITEM_CONSUME_USE_CLIENT | content.ITEM_FIREPROOF)
+    assert content.find_item(bytes.view_of(), pe_hash("wall_interdiction_torch")) is .None
+    assert content.find_item(bytes.view_of(), mc_hash("transmutation_tablet")) is .None
 }

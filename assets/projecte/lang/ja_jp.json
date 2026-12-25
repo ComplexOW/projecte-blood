@@ -143,5 +143,5 @@
   "advancements.projecte.klein_star.description": "EMCを雨の日のために蓄える。",
   "advancements.projecte.klein_star_big": "でっかいEMC蓄電機",
   "advancements.projecte.klein_star_big.description": "ポケットの中に世界をつかむ。",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

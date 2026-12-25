@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "O": "minecraft:obsidian",
+    "O": "#c:obsidians/normal",
     "P": "projecte:philosophers_stone",
-    "S": "minecraft:stone"
+    "S": "#c:stones"
   },
   "pattern": [
     "OSO",

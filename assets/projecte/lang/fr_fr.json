@@ -291,5 +291,5 @@
   "pedestal.projecte.zero.3": "Active chaque %s",
   "jei.projecte.world_transmute": "Transmutation du monde",
   "jei.projecte.collector": "Amélioration du collecteur",
-  "itemGroup.projecte": "ProjectE"
+  "key.category.projecte.main": "ProjectE"
 }

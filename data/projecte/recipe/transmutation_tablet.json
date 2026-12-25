@@ -3,7 +3,7 @@
   "category": "misc",
   "key": {
     "D": "projecte:dark_matter_block",
-    "S": "minecraft:stone",
+    "S": "#c:stones",
     "T": "projecte:transmutation_table"
   },
   "pattern": [
