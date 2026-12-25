@@ -8,6 +8,10 @@ pub struct ClientState {
     pub emc_loaded: bool
     /// Crafting settings that `emc` was loaded with.
     pub gates: u32
+    /// Whether the server has supplied the table, including its crafting settings.
+    pub server_values: bool
+    /// Rows of a value list that is still arriving.
+    pub emc_wait: Option<Vec<(u64, u64)>>
     /// Item names by ID hash.
     pub names: Map<u64, ItemName>
     /// Open menu, or zero.
@@ -103,7 +107,7 @@ pub fn client_anchor_new() -> ClientAnchor { ClientAnchor { inner: std.Box.new<C
 pub fn client_state_new() -> ClientState {
     let (cs, own): (storage.ContainerSession, u64) = build_menu(0u8, 0u8)
     ClientState {
-        emc: emc_table_new(), emc_loaded: false, gates: 0u32, names: Map.new<u64, ItemName>(),
+        emc: emc_table_new(), emc_loaded: false, gates: 0u32, server_values: false, emc_wait: .None, names: Map.new<u64, ItemName>(),
         sid: 0u32, kind: 0u8, extra: 0u8, cs: move cs, own: own,
         slots: Vec.new<WireStack>(), carried: wire_empty(), data: Vec.new<u64>(),
         seen: false, grace: 0u8, metas: Map.new<u64, u32>(), drag: Vec.new<u16>(), drag_button: 0u8, keys: menu_keys_default(), key_rev: 0u64, prev_menu: 0u32,
@@ -125,7 +129,7 @@ pub fn claim_client() -> Option<marrow.StateLease<ClientAnchor>> needs { marrow.
 pub fn client_prepare(mut c: ClientState) needs { marrow.Core, marrow.Data, marrow.Save } {
     if !c.emc_loaded {
         c.emc_loaded = true
-        emc_table_load(mut c.emc)
+        let _ = emc_table_load(mut c.emc, [])
         c.gates = gate_bits()
         gate_values(mut c.emc, c.gates)
         c.stale = true
@@ -322,6 +326,7 @@ pub fn client_apply(mut c: ClientState, move p: S2c) needs { marrow.Ui } {
             }
             c.stale = true
         },
+        .Emc { first, last, rows } => { client_emc_rows(mut c, first, last, rows) },
         .Stands { dim, list } => {
             c.stand_dim = dim
             c.stands = move list
@@ -367,7 +372,7 @@ pub fn client_keys(mut c: ClientState) needs { marrow.Ui, marrow.Input, marrow.N
 
 /// Tracks the host screen and text timers.
 pub fn client_tick(mut c: ClientState) needs { marrow.Core, marrow.Assets, marrow.Ui, marrow.Input, marrow.Data, marrow.Net, marrow.Save } {
-    if marrow.Core.tick() % 20u64 == 0u64 && c.gates != gate_bits() { c.emc_loaded = false }
+    if !c.server_values && marrow.Core.tick() % 20u64 == 0u64 && c.gates != gate_bits() { c.emc_loaded = false }
     client_prepare(mut c)
     viewer_step(mut c)
     lids_step(mut c.lids)

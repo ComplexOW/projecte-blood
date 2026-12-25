@@ -57,10 +57,12 @@ pub fn knowledge_sync(mut st: ServerState) needs { marrow.Core, marrow.Data, mar
     let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
     for i in 0u64..(if n < 256u64 { n } else { 256u64 }) {
         let .Some(pi) = player_index(mut st, ids[i]) else { continue }
+        player_seen(mut st, pi)
         // An empty list is only sent once the client takes packets.
         if st.players[pi].told || !marrow.Net.send_player(ids[i], chan_s2c(), encode_s2c(.Know { first: true, items: Vec.new<(u64, u64, bool)>() }).view_of()) { continue }
         ensure_emc(mut st)
         st.players[pi].told = true
+        send_values(ids[i], st.emc)
         send_knowledge(ids[i], st.players[pi], st.emc, st.items)
     }
 }

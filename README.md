@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 Release tags use the version of Marrow they were built and tested with. `v0.3.10` is for Marrow 0.3.10. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -32,6 +32,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 - Repair talismans mend the held item when the player is not swinging
 - Name and EMC of the block you look at, unless `misc.lookingAtDisplay` is off
 - World transmutations and collector fuel upgrades for the JEI and EMI ports, and filling the stone's crafting grid from JEI. The mod does not need a viewer
+- Commands that change the EMC of any item or tag, which also changes everything made from it
 
 [CHANGELOG.md](CHANGELOG.md) has the longer list. [PARITY.md](PARITY.md) compares the port with ProjectE feature by feature.
 
@@ -53,7 +54,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 
 ### Not done yet
 
-- `/projecte setemc`, `removeemc`, `resetemc` and `dumpmissingemc` do not exist. `showbag` only works for players who are online.
 - The harvest band skips some water plants and does not grow plants in open water.
 - Items from a world made with the original ProjectE have not been tested.
 
@@ -64,6 +64,8 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 21 scr
 - A recipe that the recipe book has unlocked stays there after `craftableTome` or `fullKleinStars` changes, but it no longer crafts.
 - The watch and pedestals give at most 512 extra random block ticks per server tick, so plants in very large areas grow more slowly.
 - Stones, rings and Klein Stars do not dip in the hand when their charge or mode changes.
+- `setemc`, `removeemc` and `resetemc` count at once, without `/reload`, and are saved with the world instead of in a config file. They change the plain item, not one variant of it.
+- `setemc` refuses a value above what an item costs to make, because crafting would then create EMC. A lower value also lowers other items that could be made from it for less than they sell.
 - F3 + B also shows the reach of pedestals. If hitboxes were on when the game closed, the reach display is inverted until the next start.
 
 ## Build
@@ -131,7 +133,12 @@ These need permission level 2.
 
 - `/projecte emc add|remove|set|test <player> <value>` and `/projecte emc get <player>`
 - `/projecte knowledge learn|unlearn|test <player> <item>` and `/projecte knowledge clear <player>`
-- `/projecte showbag <color> <player>`
+- `/projecte showbag <color> <player>`. For players who are away, give their name or UUID to look at a copy of their bag. Names work once the player has joined with this version.
+- `/projecte setemc <value> [item|#tag]`, `/projecte removeemc [item|#tag]` and `/projecte resetemc [item|#tag]`. Without an item they use the one in your hand.
+
+This one works for everyone when typed in chat:
+
+- `/projecte dumpmissingemc [true|false]` writes the items without EMC to your game log. `true` skips the ones that are meant to have none.
 
 ## Credits
 

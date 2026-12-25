@@ -1,0 +1,151 @@
+namespace projecte_blood
+
+// Names of the players this world has seen, so commands can find them while they are away.
+
+priv const SEEN_MAX: u64 = 65536u64
+
+/// Last known name of each account.
+pub struct SeenPlayers {
+    /// `(UUID, name)`. An empty name was taken over by another account.
+    pub list: Vec<((u64, u64), str)>
+    /// Set when the save could not be read. It is never written back then.
+    pub failed: bool
+}
+
+/// An empty list.
+pub fn seen_new() -> SeenPlayers { SeenPlayers { list: Vec.new<((u64, u64), str)>(), failed: false } }
+
+/// Reads the list of the world.
+pub fn seen_load() -> SeenPlayers needs { marrow.Core, marrow.Save } {
+    let out = seen_new()
+    let probe: [u8; 0] = []
+    let n = marrow.Save.load_blob(pe_hash("seen_players"), mut probe)
+    if n == -1i64 { return out }
+    if n > 0i64 && n <= 16000000i64 {
+        let raw = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.Save.load_blob(pe_hash("seen_players"), mut raw.view_of_mut()) == n && seen_decode(mut out, raw.view_of()) { return out }
+    }
+    marrow.Core.log(.Error, "[ProjectE] Could not read the names of known players. Use UUIDs for players who are away.")
+    SeenPlayers { list: Vec.new<((u64, u64), str)>(), failed: true }
+}
+
+priv fn seen_decode(mut s: SeenPlayers, raw: [u8]) -> bool {
+    let .Some(end) = sealed_len(raw) else { return false }
+    let r = rd_new()
+    if rd_u8(mut r, raw) != 1u8 { return false }
+    let n = rd_u32(mut r, raw).to_u64()
+    if n > SEEN_MAX { return false }
+    let list = Vec.new<((u64, u64), str)>()
+    for _i in 0u64..n {
+        let hi = rd_u64(mut r, raw)
+        let lo = rd_u64(mut r, raw)
+        let len = rd_u8(mut r, raw).to_u64()
+        let bytes = rd_bytes(mut r, raw, len)
+        let .Ok { value: name } = (try std.text.from_utf8_slice(bytes.view_of())) else { return false }
+        if r.bad { return false }
+        list.push(((hi, lo), move name))
+    }
+    if r.pos != end { return false }
+    s.list = move list
+    true
+}
+
+/// Remembers the name of an online player.
+pub fn player_seen(mut st: ServerState, pi: u64) needs { marrow.WorldRead, marrow.Save } {
+    if st.players[pi].noted { return }
+    let name = marrow.WorldRead.player_name(st.players[pi].player_id)
+    if name.is_empty() || name.len() > 255u64 { return }
+    st.players[pi].noted = true
+    let uuid = st.players[pi].uuid
+    let list = Vec.new<((u64, u64), str)>()
+    for row in st.seen.list {
+        let (id, old): ((u64, u64), str) = row
+        if id == uuid {
+            if old == name { return }
+            continue
+        }
+        list.push((id, if lower(old) == lower(name) { "" } else { old.clone() }))
+    }
+    if list.len() < SEEN_MAX { list.push((uuid, name)) }
+    st.seen.list = move list
+    if st.seen.failed { return }
+    let b = std.bytes.Bytes.new()
+    b.push_byte(1u8)
+    b.push_u32_le(st.seen.list.len().to_u32())
+    for row in st.seen.list {
+        let ((hi, lo), text): ((u64, u64), str) = row
+        b.push_u64_le(hi)
+        b.push_u64_le(lo)
+        b.push_byte(text.len().to_u8())
+        b.push_str(text)
+    }
+    let raw = std.bytes.Bytes.into_vec(move b)
+    seal_bytes(mut raw)
+    // A name that could not be saved is tried again when the player joins next.
+    let _ = marrow.Save.save_blob(pe_hash("seen_players"), raw.view_of())
+}
+
+/// Reads a UUID with or without dashes.
+pub fn parse_uuid(text: str) -> Option<(u64, u64)> {
+    if text.len() != 36u64 && text.len() != 32u64 { return .None }
+    let hi = 0u64
+    let lo = 0u64
+    let n = 0u64
+    let i = 0u64
+    while i < text.len() {
+        let ch = text.byte(i)
+        if text.len() == 36u64 && (i == 8u64 || i == 13u64 || i == 18u64 || i == 23u64) {
+            if ch != '-' { return .None }
+            i += 1u64
+            continue
+        }
+        let d = 0u8
+        if ch >= '0' && ch <= '9' { d = ch - 48u8 } else if ch >= 'a' && ch <= 'f' { d = ch - 87u8 } else if ch >= 'A' && ch <= 'F' { d = ch - 55u8 } else { return .None }
+        if n < 16u64 { hi = (hi << 4u64) | d.to_u64() } else { lo = (lo << 4u64) | d.to_u64() }
+        n += 1u64
+        i += 1u64
+    }
+    .Some((hi, lo))
+}
+
+/// Writes a UUID with dashes.
+pub fn uuid_text(uuid: (u64, u64)) -> str {
+    let (hi, lo) = uuid
+    let b = std.bytes.Bytes.new()
+    for i in 0u64..32u64 {
+        if i == 8u64 || i == 12u64 || i == 16u64 || i == 20u64 { b.push_byte('-') }
+        let half = if i < 16u64 { hi } else { lo }
+        let d = ((half >> (60u64 - (i % 16u64) * 4u64)) & 15u64).to_u8()
+        b.push_byte(if d < 10u8 { d + 48u8 } else { d + 87u8 })
+    }
+    b.to_str() ?? ""
+}
+
+/// Account behind a name or UUID, when this world saved something for it.
+pub fn seen_find(s: SeenPlayers, who: str) -> Option<(u64, u64)> needs { marrow.Save } {
+    if parse_uuid(who) is .Some(uuid) {
+        let probe: [u8; 0] = []
+        if marrow.Save.load_blob(bags_key(uuid), mut probe) != -1i64 || marrow.Save.load_blob(rec_key(uuid), mut probe) != -1i64 { return .Some(uuid) }
+        for row in s.list {
+            let (id, _): ((u64, u64), str) = row
+            if id == uuid { return .Some(uuid) }
+        }
+        return .None
+    }
+    let want = lower(who)
+    for row in s.list {
+        let (id, name): ((u64, u64), str) = row
+        if !name.is_empty() && lower(name) == want { return .Some(id) }
+    }
+    .None
+}
+
+/// Session ID of an online account.
+pub fn player_by_uuid(uuid: (u64, u64)) -> Option<u32> needs { marrow.WorldRead } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n = std.num.min(marrow.WorldRead.player_list(mut ids).to_u64(), 256u64)
+    for i in 0u64..n {
+        if marrow.WorldRead.player_uuid(ids[i]) == .Some(uuid) { return .Some(ids[i]) }
+    }
+    .None
+}

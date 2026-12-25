@@ -184,6 +184,12 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 
 ProjectE keeps fractions below one EMC and truncates larger results at each conversion. Nine iron nuggets at 28 EMC cost 252 EMC. Crafting them into a fixed 256 EMC ingot gains 4 EMC. Nine gold nuggets at 227 EMC gain 5 EMC the same way. The base table preserves these upstream values. See [EMC generation](tools/emcgen/README.md) for the unvalued items.
 
+### Custom EMC
+
+The mod carries the conversions behind the base table (`emc_graph.blood`) and solves them again when a value is set by command. Without custom values the result equals the base table. ProjectE's own gaps stay as they are: andesite, its slabs, stairs and walls, and name tags sell for more than one of their recipes costs. A custom value that makes such a recipe cheaper lowers the item. Rounding differences as described above remain.
+
+Recipes of other mods are added after that. If one of them makes an item for less than its value because of a custom value, the command is refused. If a pack update causes that later, the custom values are kept but not used until one is changed, and the log names the item.
+
 ## Screens and live behavior
 
 |Surface|Status|
@@ -264,12 +270,12 @@ Homing arrows are done with vanilla arrows that the mod steers. Exact lighting i
 
 |Command under /projecte|Status|
 |---|---|
-|setemc value, removeemc and resetemc with held item, item or tag, level 2. Not implemented: vanilla values are solved ahead of time by tools/emcgen, so a changed value would not reach the items crafted from it and would open EMC loops. Needs the full solver at runtime|todo|
-|showbag color with an online target, level 2 (offline UUIDs are missing)|partial|
+|setemc value, removeemc and resetemc with held item, item or tag, level 2. Values apply at once, where upstream waits for /reload, and are saved with the world instead of in custom_emc.json. Held items change the plain item, because this port has no values per component. A value above the cost of a recipe is refused, where upstream allows it and logs an exploit|done, differs|
+|showbag color with an online target or the UUID of a saved player, level 2. Saved bags are a copy nobody can change, as upstream. Names of absent players work too|done|
 |emc add, remove, set, test and get with player and value, level 2|done|
 |knowledge learn, unlearn, test and clear with one player and item, level 2|done|
-|Client dumpmissingemc with optional skip_expected|todo|
-|Permission denials, invalid player, amount, item, tag, bag and knowledge errors|todo|
+|Client dumpmissingemc with optional skip_expected. It lists plain items, not potions and other variants by component. Tab completion shows it to operators only, because Marrow registers one command root per name|done, differs|
+|Permission denials, invalid player, amount, item, tag, bag and knowledge errors. The text is English in every language|done|
 
 Three client requests and thirteen server messages. Validate menu owner, session, slot bounds, stack identity, counts, funds and permissions on the server.
 Test stale windows, replay, malicious lengths, overflow, disconnect and save recovery. Sync on join, open and change. Bounds and conservation tests are todo.
@@ -288,7 +294,7 @@ Rows marked replaced are not ported as they are. The mod has its own messages in
 |S2C|`KnowledgeSyncInputsAndLocksPKT(Int2ObjectMap<ItemStack> stacksToSync, TargetUpdateType updateTargets)`|replaced|
 |S2C|`KnowledgeSyncPKT(KnowledgeAttachment data)`|replaced|
 |S2C|`NovaExplosionSyncPKT(Vec3 explosionCenter, float explosionRadius, Holder<SoundEvent> explosionSound, List<BlockPos> positions)`|replaced|
-|S2C|`SyncEmcPKT(Object2LongMap<ItemInfo> data)`|replaced|
+|S2C|`SyncEmcPKT(Object2LongMap<ItemInfo> data)`|done, in parts of at most 3,000 items|
 |S2C|`SyncFuelMapperPKT(HolderSet<Item> items)`|replaced|
 |S2C|`SyncWorldTransmutations(Reference2ObjectMap<Block, SequencedSet<IWorldTransmutation>> transmutations)`|replaced|
 |C2S|`KeyPressPKT(PEKeybind key)`|replaced|

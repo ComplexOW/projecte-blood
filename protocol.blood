@@ -6,7 +6,9 @@ pub const MAX_C2S: u64 = 512u64
 pub const MAX_S2C: u64 = 65000u64
 /// Slot index of the cursor stack in a `Slots` packet.
 pub const WIRE_CARRIED: u16 = 0xFFFFu16
-/// Item rows in one knowledge packet.
+/// Most item values a client takes from the server.
+pub const EMC_MAX: u64 = 100000u64
+/// Item rows in one knowledge or value packet.
 pub const KNOW_CHUNK: u64 = 3000u64
 
 /// Channel for packets to the server.
@@ -66,6 +68,8 @@ pub enum S2c {
     Data { sid: u32, vals: Vec<u64> },
     /// Known items as `(item, value, is_fuel)`. `first` clears the old list.
     Know { first: bool, items: Vec<(u64, u64, bool)> },
+    /// Every item value as `(item, value)` in ascending item order. `first` starts the list and `last` puts it to use.
+    Emc { first: bool, last: bool, rows: Vec<(u64, u64)> },
     /// Shows the learned (`true`) or unlearned text.
     Learn { learned: bool },
     /// Every pedestal item near the player.
@@ -215,6 +219,16 @@ pub fn encode_s2c(p: S2c) -> Vec<u8> {
                 b.push_byte(if fuel { 1u8 } else { 0u8 })
             }
         },
+        .Emc { first, last, rows } => {
+            b.push_byte(10u8)
+            b.push_byte((if first { 1u8 } else { 0u8 }) | (if last { 2u8 } else { 0u8 }))
+            b.push_u16_le(rows.len().to_u16())
+            for e in rows {
+                let (item, value): (u64, u64) = e
+                b.push_u64_le(item)
+                b.push_u64_le(value)
+            }
+        },
         .Learn { learned } => {
             b.push_byte(6u8)
             b.push_byte(if learned { 1u8 } else { 0u8 })
@@ -325,6 +339,16 @@ pub fn decode_s2c(raw: [u8]) -> Option<S2c> {
             list.push(block_at(dim, x, y, rd_i32(mut r, raw)))
         }
         out = .Some(.Lids { dim: dim, list: move list })
+    } else if tag == 10u8 {
+        let flags: u8 = rd_u8(mut r, raw)
+        let n: u16 = rd_u16(mut r, raw)
+        if flags > 3u8 || n.to_u64() > KNOW_CHUNK || (n == 0u16 && flags != 3u8) || r.pos + n.to_u64() * 16u64 != raw.len() { return .None }
+        let rows: Vec<(u64, u64)> = Vec.with_capacity<(u64, u64)>(n.to_u64())
+        for _i in 0u16..n {
+            let item: u64 = rd_u64(mut r, raw)
+            rows.push((item, rd_u64(mut r, raw)))
+        }
+        out = .Some(.Emc { first: (flags & 1u8) != 0u8, last: (flags & 2u8) != 0u8, rows: move rows })
     }
     if r.bad || r.pos != raw.len() { return .None }
     out

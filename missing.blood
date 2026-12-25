@@ -1,0 +1,48 @@
+namespace projecte_blood
+
+/// What `/projecte dumpmissingemc [skip_expected]` asks for, or `.None` for any other command.
+pub fn dump_wanted(text: str) -> Option<bool> {
+    let w = Vec.new<str>()
+    for part in text.split(" ") {
+        if !part.is_empty() { w.push(part.clone()) }
+    }
+    if w.len() < 2u64 || w.len() > 3u64 || w[0u64] != "projecte" || w[1u64] != "dumpmissingemc" { return .None }
+    if w.len() == 2u64 || w[2u64] == "false" { return .Some(false) }
+    if w[2u64] == "true" { .Some(true) } else { .None }
+}
+
+/// Items ProjectE does not expect to have a value: its own list, ores, raw metals and unbreakable blocks.
+priv fn missing_expected(id: str) -> bool needs { marrow.Data } {
+    let key = resource.key_from_bits(prim.id_hash_full(id))
+    if marrow.Data.tag_has(pe_hash("ignore_missing_emc"), key) { return true }
+    if id.ends_with("_ore") { return true }
+    for name in [
+        "ancient_debris", "gilded_blackstone", "raw_copper", "raw_iron", "raw_gold", "raw_copper_block", "raw_iron_block", "raw_gold_block",
+        "bedrock", "barrier", "light", "command_block", "chain_command_block", "repeating_command_block", "structure_block", "jigsaw",
+        "test_block", "test_instance_block", "end_portal_frame",
+    ] {
+        if id == "minecraft:$name" { return true }
+    }
+    false
+}
+
+/// Sorted IDs of the items without EMC.
+pub fn missing_items(t: EmcTable, skip: bool) -> Vec<str> needs { marrow.Data } {
+    let out = Vec.new<str>()
+    for id in item_ids() {
+        if id == "minecraft:air" || emc_base(t, prim.id_hash_full(id)) > 0u64 { continue }
+        if !skip || !missing_expected(id) { out.push(id.clone()) }
+    }
+    out.sort()
+    out
+}
+
+/// Writes the items without EMC to the client log.
+pub fn dump_missing(mut c: ClientState, skip: bool) needs { marrow.Core, marrow.Ui, marrow.Data, marrow.Save } {
+    client_prepare(mut c)
+    let list = missing_items(c.emc, skip)
+    let n = list.len()
+    let text = if n == 0u64 { "All Items have an EMC value." } else if n == 1u64 { "One Item is missing an EMC value, printing to client log." } else { "$n Items are missing an EMC value, printing to client log." }
+    let _ = marrow.Ui.add_client_message(text, marrow.CLIENT_MSG_SYSTEM)
+    for id in list { marrow.Core.log(.Info, "[ProjectE] $id") }
+}

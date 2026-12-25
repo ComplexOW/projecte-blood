@@ -11,6 +11,10 @@
 - Config file `config/projecte-blood.bcfg` with ProjectE's names, defaults and limits. It covers tooltips, cooldowns, covalence loss, the watch, tools and rings.
 - The Tome of Knowledge can only be crafted with `craftableTome` on, as in ProjectE. `fullKleinStars` makes gem armor and the tome need full stars.
 - Enchantments add no EMC unless `processors.Enchantment-Processor.enabled` is on, as in ProjectE.
+- `/projecte setemc`, `removeemc` and `resetemc` change the EMC of an item or tag at once, together with everything made from it. Values that would create EMC are refused.
+- `/projecte dumpmissingemc` lists the items without EMC in the log.
+- `/projecte showbag` shows the saved bags of players who are away.
+- Clients use the item values of the server.
 - Repair talismans mend the main hand when the player is not swinging.
 - Shows the name and EMC of the block you look at. `misc.lookingAtDisplay` turns it off.
 - World transmutations and collector fuel upgrades show in the JEI and EMI ports.

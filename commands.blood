@@ -41,8 +41,14 @@ pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str
     for part in text.split(" ") {
         if !part.is_empty() { w.push(part.clone()) }
     }
-    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item], or showbag <color> <player>" }
-    if w[1u64] == "showbag" { return bag_command(mut st, sender, w[2u64], w[3u64]) }
+    let verb: str = if w.len() > 1u64 { w[1u64].clone() } else { "" }
+    if verb == "setemc" || verb == "removeemc" || verb == "resetemc" { return custom_command(mut st, sender, w.view_of()) }
+    if verb == "dumpmissingemc" { return "§cType this command in chat. The list goes to the log of your own game." }
+    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item], showbag <color> <player>, setemc <value> [item|#tag], or removeemc|resetemc [item|#tag]" }
+    if w[1u64] == "showbag" {
+        if w.len() != 4u64 { return "?cUsage: /projecte showbag <color> <player|uuid>" }
+        return bag_command(mut st, sender, w[2u64], w[3u64])
+    }
     let who: str = w[3u64].clone()
     let .Some(pid) = find_player(who, sender) else { return "§cNo player was found." }
     ensure_emc(mut st)
@@ -63,7 +69,8 @@ pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str
     if w.len() < 5u64 { return "§cName an item." }
     let id: str = if w[4u64].contains(":") { w[4u64].clone() } else { "minecraft:${w[4u64]}" }
     let item: u64 = prim.id_hash_full(id)
-    if !item_exists(st.items, item) || emc_base(st.emc, item) == 0u64 { return "§cThe item \"$id\" does not have an EMC value, and cannot be learned." }
+    if !item_exists(st.items, item) || id == "minecraft:air" { return "§cUnknown item '$id'" }
+    if emc_base(st.emc, item) == 0u64 { return "§cThe item \"$id\" does not have an EMC value, and cannot be learned." }
     let knows: bool = rec_knows(st.players[pi], item)
     if act == "test" { return if knows { "§a$name has knowledge of $id." } else { "§c$name does not have knowledge of $id." } }
     if act == "learn" {

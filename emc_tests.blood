@@ -87,7 +87,7 @@ test "live tags, protected seeds, loop quarantine and reload" {
     let raw = craft.MrcpBuilder.finish(move b)
     marrow.sim_set_clot_section(s, 11u8, move raw)
     provide { marrow.SimHost(s) } {
-        emc_table_load(mut t)
+        assert emc_table_load(mut t, []).is_none()
         assert emc_base(t, good) == 5u64
         assert emc_base(t, diamond) == 8192u64
         assert emc_base(t, cheap) == 0u64
@@ -95,7 +95,7 @@ test "live tags, protected seeds, loop quarantine and reload" {
     }
     marrow.sim_set_clot_section(s, 11u8, Vec.filled<u8>(8u64, 0u8))
     provide { marrow.SimHost(s) } {
-        emc_table_load(mut t)
+        assert emc_table_load(mut t, []).is_none()
         assert emc_base(t, good) == 0u64
         assert emc_base(t, diamond) == 8192u64
     }
@@ -150,7 +150,7 @@ test "compact MRC2 charges both cells of a repeated shaped key" {
     }
     marrow.sim_set_clot_section(s, 11u8, move raw)
     provide { marrow.SimHost(s) } {
-        emc_table_load(mut t)
+        assert emc_table_load(mut t, []).is_none()
         assert emc_base(t, output) == 512u64
     }
 }

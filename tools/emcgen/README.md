@@ -4,10 +4,10 @@ Run from this directory with Blood 0.0.22. Extract `data/minecraft/recipe` and `
 
 ```powershell
 blood test --db "$env:TEMP/emc-tests-$([guid]::NewGuid())"
-blood run --db "$env:TEMP/emc-gen-$([guid]::NewGuid())" -- <extracted>/data/minecraft <upstream>/src/datagen/generated/data/projecte ../../emc_data.blood
+blood run --db "$env:TEMP/emc-gen-$([guid]::NewGuid())" -- <extracted>/data/minecraft <upstream>/src/datagen/generated/data/projecte ../../emc_data.blood ../../emc_graph.blood
 ```
 
-Standard output lists resource names and integer EMC. The mod uses only the hash and value pairs in the generated file. The tool has its own package and uses no Marrow capabilities.
+Standard output lists resource names and integer EMC. The first generated file holds the hash and value pairs. The second holds the solver's input: nodes, fixed values and conversions. The mod solves it again when an admin changes a value, with the same rules (`emc_solve.blood`). The tool has its own package and uses no Marrow capabilities.
 
 The solver distinguishes fixed seeds, preferred metal conversions, ordinary conversions and tag minima. It preserves exact sub-unit ratios and truncates larger results on division like ProjectE's HiddenBigFractionArithmetic. Fractions use checked signed 64-bit arithmetic. A multiplying cycle invalidates its output and restarts propagation. Fixed values stay fixed.
 

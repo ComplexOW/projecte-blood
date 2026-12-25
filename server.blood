@@ -95,6 +95,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             let own: u64 = st.sessions[si].own
             let kind: u8 = st.sessions[si].kind
             for x in slots {
+                if x.to_u64() < own && bag_locked(st.sessions[si]) { return }
                 if x.to_u64() < own && kind != KIND_MACHINE && kind != KIND_BAG && (kind != KIND_CRAFT || x.to_u64() >= CRAFT_GRID) { return }
                 if hand_blocked(st.sessions[si], x.to_i32(), .PickupLeft, 0i32) { return }
             }
@@ -134,7 +135,7 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
     let .Some(pi) = player_index(mut st, player_id) else { return }
     let tick: u64 = marrow.Core.tick()
     session_pull_player(mut st.sessions[si], tick)
-    if hand_blocked(st.sessions[si], slot, act, param) || !menu_pull(mut st.sessions[si], st.machines, st.players) { return }
+    if hand_blocked(st.sessions[si], slot, act, param) || bag_refuses(st.sessions[si], slot, act) || !menu_pull(mut st.sessions[si], st.machines, st.players) { return }
     if st.sessions[si].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[si], st.players[pi]) }
     let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
     if st.sessions[si].kind == KIND_TRANSMUTE {
@@ -190,7 +191,12 @@ pub fn server_tick(mut st: ServerState) needs {
     // Loads on the first tick, so a joining player does not feel it later.
     if tick % 20u64 == 0u64 {
         let gates = gate_bits()
-        if st.gates != gates { st.emc_loaded = false }
+        if st.emc_loaded && st.gates != gates {
+            st.gates = gates
+            custom_start(mut st)
+            gate_values(mut st.emc, gates)
+            emc_changed(mut st)
+        }
         gate_unlock(gates)
     }
     ensure_emc(mut st)

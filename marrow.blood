@@ -41,6 +41,7 @@ Mod {
         .NetC2s,
         .NetS2c,
         .CommandExec,
+        .ClientCommand,
     ]
     client_config: [
         "pulsatingOverlay",
@@ -69,9 +70,17 @@ Mod {
                     ]
                 },
                 Literal {
+                    name: "setemc"
+                    perm_level: 2
+                    children: [Arg { name: "emc", kind: .Long, min: 0, perm_level: 2, executable: true, children: [Arg { name: "item", kind: .Greedy, perm_level: 2, executable: true }] }]
+                },
+                Literal { name: "removeemc", perm_level: 2, executable: true, children: [Arg { name: "item", kind: .Greedy, perm_level: 2, executable: true }] },
+                Literal { name: "resetemc", perm_level: 2, executable: true, children: [Arg { name: "item", kind: .Greedy, perm_level: 2, executable: true }] },
+                Literal { name: "dumpmissingemc", perm_level: 2, executable: true, children: [Arg { name: "skip_expected", kind: .Bool, executable: true }] },
+                Literal {
                     name: "showbag"
                     perm_level: 2
-                    children: [Arg { name: "color", kind: .Word, children: [Arg { name: "target", kind: .Player, executable: true }] }]
+                    children: [Arg { name: "color", kind: .Word, children: [Arg { name: "target", kind: .Greedy, executable: true }] }]
                 },
                 Literal {
                     name: "knowledge"

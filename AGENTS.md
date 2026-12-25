@@ -17,11 +17,19 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 
 `emc.blood`
 - `EmcTable`, `emc_table_new() -> EmcTable`: base table, no host calls.
-- `emc_table_load(mut t: EmcTable) needs { marrow.Core, marrow.Data }`: adds live tags and the recipes of other mods in the pack.
+- `emc_table_load(mut t: EmcTable, custom: [(u64, u64)]) -> Option<EmcClash> needs { marrow.Core, marrow.Data }`: adds custom values, live tags and the recipes of other mods in the pack. With a clash the table has no custom values.
 - `emc_base(t, item_hash) -> u64`: value of a plain item, 0 when it has none.
-- `emc_value(t, item_hash, meta_id) -> u64 needs { marrow.WorldRead }`: adds damage, enchantments, stored EMC.
-- `emc_sell_value(v: u64) -> u64`, `emc_is_fuel(t, item_hash) -> bool`.
+- `emc_value(t, item_hash, meta_id) -> u64 needs { marrow.WorldRead, marrow.Save }`: adds damage, enchantments, stored EMC.
+- `emc_sell_value(v: u64) -> u64 needs { marrow.Save }`, `emc_is_fuel(t, item_hash) -> bool`.
 - `emc_format(v: prim.U128) -> str` (`1,234`), `emc_format_short(v: prim.U128) -> str` (`1.23 Trillion`).
+
+`emc_solve.blood`, `emc_graph.blood`
+- `emc_solve(custom) -> EmcSolved`: solves the generated conversions again. Without custom values it must equal `EMC_DATA`, and a test checks that. Regenerate both data files together with `tools/emcgen`.
+
+`custom_emc.blood`, `offline.blood`, `missing.blood`
+- `ServerState.custom` holds the values set by command and `ServerState.seen` the names of known players. Both are saved with the world.
+- The server sends its whole table to each client on join and after a change (`send_values`). `ClientState.emc` is only the client's own table until then.
+- `seal_bytes` and `sealed_len` add and check the checksum of a save.
 
 `config.blood`
 - Every setting of `config/projecte-blood.bcfg` is a `CFG_*` constant with its default and limits. Read it with `cfg_on(CFG_LOOK_AT)`, `cfg_int(..) -> i32` or `cfg_num(..) -> f64`, all `needs { marrow.Save }`, on the server or the client. Reads are live, so do not keep a copy.
@@ -29,7 +37,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - Never call `cfg_set` outside `cfg_start`, which writes missing defaults to the file.
 
 `craft_gates.blood`
-- `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `gate_values` runs after `emc_table_load`, and both sides reload the table when the bits change.
+- `gate_bits()` reads the crafting settings, `gate_open(bits, tome, full)` tells whether a recipe variant works. `gate_values` runs after `emc_table_load`, and the server sends the new table when the bits change.
 
 `star.blood`
 - `star_capacity(item_hash) -> u64`: 0 when the item stores no EMC.

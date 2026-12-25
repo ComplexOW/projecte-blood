@@ -180,7 +180,7 @@ test "display recipes never give a value" {
     }
     marrow.sim_set_clot_section(sim, 11u8, craft.MrcpBuilder.finish(move b))
     let t: EmcTable = emc_table_new()
-    provide { marrow.SimHost(sim) } { emc_table_load(mut t) }
+    provide { marrow.SimHost(sim) } { assert emc_table_load(mut t, []).is_none() }
     assert emc_base(t, made) == 0u64 && emc_base(t, mc_hash("diamond")) == 8192u64
 }
 

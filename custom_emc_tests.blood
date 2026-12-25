@@ -1,0 +1,298 @@
+namespace projecte_blood
+
+priv fn solved(name: str, r: EmcSolved) -> u64 { emc_base(emc_table_of(r.rows.view_of()), prim.id_hash_full(name)) }
+
+// Every conversion must cost at least what its output sells for, apart from rounding and ProjectE's own gaps.
+priv fn worst_gain(custom: [(u64, u64)]) -> f64 {
+    let base = solve_new()
+    solve_values(mut base)
+    let known = solve_known(base)
+    let r = emc_solve(custom)
+    assert r.clash.is_none()
+    let t = emc_table_of(r.rows.view_of())
+    let worst = 0.0f64
+    let s = solve_new()
+    let i = 0u64
+    while i < GRAPH_EDGES.len() {
+        let dst = edge_out(i)
+        let pays = emc_base(t, GRAPH_NODES[dst])
+        if GRAPH_NODES[dst] != 0u64 && pays > 0u64 && !known.contains(i) {
+            let sum = 0.0f64
+            let items = 0.0f64
+            let all = true
+            let k = s.at[i]
+            while k < s.at[i + 1u64] {
+                let id = term_node(k)
+                let amount = ((GRAPH_TERMS[k.to_u64()] >> 16u32).to_i64() - 32768i64).to_f64()
+                let v = emc_base(t, GRAPH_NODES[id])
+                if v == 0u64 { all = false }
+                sum += v.to_f64() * amount
+                items += std.f64.abs(amount)
+                k += 1u32
+            }
+            let count = ((GRAPH_EDGES[i] >> 12u32) & 0x3FFFu32).to_f64()
+            if all { worst = std.num.max(worst, pays.to_f64() * count - sum - items) }
+        }
+        i += 1u64
+    }
+    worst
+}
+
+test "solving without custom values gives the generated table" {
+    let r = emc_solve([])
+    assert r.clash.is_none()
+    assert r.rows.len() == EMC_DATA.len()
+    let i = 0u64
+    while i < EMC_DATA.len() {
+        assert r.rows[i] == EMC_DATA[i]
+        i += 1u64
+    }
+}
+
+test "custom values reach what is made from an item" {
+    let r = emc_solve([(mc_hash("oak_log"), 5u64)])
+    assert solved("minecraft:oak_log", r) == 5u64 && solved("minecraft:oak_planks", r) == 1u64
+    assert solved("minecraft:chest", r) == 8u64 && solved("minecraft:diamond", r) == 8192u64
+    // Diamonds turn into gold and gold into iron, so cheaper diamonds make both cheaper.
+    r = emc_solve([(mc_hash("diamond"), 5000u64)])
+    assert solved("minecraft:diamond_block", r) == 45000u64 && solved("minecraft:gold_ingot", r) == 1250u64
+    assert solved("minecraft:iron_ingot", r) == 156u64
+    // Name tags sell for more than their recipe by default. Unrelated changes leave that alone.
+    assert solved("minecraft:name_tag", emc_solve([(mc_hash("oak_log"), 5u64)])) == 192u64
+    // A template is copied with diamonds and must not outlive their price.
+    r = emc_solve([(mc_hash("diamond"), 1u64)])
+    assert solved("minecraft:netherite_upgrade_smithing_template", r) <= 9u64
+    r = emc_solve([(mc_hash("diamond"), 0u64)])
+    assert solved("minecraft:diamond", r) == 0u64 && solved("minecraft:diamond_block", r) == 0u64
+    assert solved("projecte:dark_matter", r) == 0u64 && solved("minecraft:gold_ingot", r) == 2048u64
+    // An excluded ore gets a value and lowers its ingot.
+    r = emc_solve([(mc_hash("iron_ore"), 10u64)])
+    assert solved("minecraft:iron_ore", r) == 10u64 && solved("minecraft:iron_ingot", r) == 10u64
+}
+
+test "custom values above a recipe clash" {
+    let .Some(c) = emc_solve([(mc_hash("diamond"), 10000u64)]).clash else { return assert false }
+    assert c.item == mc_hash("diamond") && c.cost == 8192u64
+    let .Some(d) = emc_solve([(mc_hash("diamond_block"), 1000000u64)]).clash else { return assert false }
+    assert d.item == mc_hash("diamond_block") && d.cost == 73728u64
+    assert emc_solve([(mc_hash("netherite_upgrade_smithing_template"), 1000000u64)]).clash.is_some()
+    assert emc_solve([(mc_hash("diamond"), 100u64), (mc_hash("diamond_block"), 901u64)]).clash.is_some()
+    assert emc_solve([(mc_hash("diamond"), 100u64), (mc_hash("diamond_block"), 900u64)]).clash.is_none()
+}
+
+test "no recipe creates EMC with custom values" {
+    assert worst_gain([]) <= 0.0f64
+    for name in ["diamond", "oak_log", "redstone", "cobblestone", "sand", "wheat", "blaze_rod", "string"] {
+        for value in [0u64, 1u64, 3u64] { assert worst_gain([(mc_hash(name), value)]) <= 0.0f64 }
+    }
+    assert worst_gain([(mc_hash("redstone"), std.i64.MAX.to_u64())]) <= 0.0f64
+    assert worst_gain([(mc_hash("diamond_block"), 100u64), (mc_hash("redstone"), 7u64), (mc_hash("oak_planks"), 2u64)]) <= 0.0f64
+}
+
+test "custom values and pack recipes" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let brick = prim.id_hash_full("example:brick")
+    let gem = prim.id_hash_full("example:gem")
+    let dia = mc_hash("diamond")
+    let b = craft.MrcpBuilder.new()
+    let _a = b.add_shapeless(1u32, [craft.Ingredient.item(mc_hash("redstone"), 2i64)], [craft.Output.guaranteed(brick, 1i64)], "example:brick")
+    let _b = b.add_shapeless(2u32, [craft.Ingredient.item(gem, 1i64)], [craft.Output.guaranteed(dia, 1i64)], "example:gem")
+    marrow.sim_set_clot_section(sim, 11u8, craft.MrcpBuilder.finish(move b))
+    provide { marrow.SimHost(sim) } {
+        let t = emc_table_new()
+        assert emc_table_load(mut t, []).is_none() && emc_base(t, brick) == 128u64 && emc_base(t, gem) == 0u64
+        assert emc_table_load(mut t, [(mc_hash("redstone"), 10u64)]).is_none() && emc_base(t, brick) == 20u64
+        assert emc_table_load(mut t, [(brick, 0u64)]).is_none() && emc_base(t, brick) == 0u64
+        assert emc_table_load(mut t, [(brick, 129u64)]).is_some()
+        assert emc_table_load(mut t, [(gem, 8191u64)]).is_some()
+        // A cheap pack item that crafts into a diamond.
+        let .Some(c) = emc_table_load(mut t, [(gem, 1u64)]) else { return assert false }
+        assert c.item == dia && c.cost == 1u64 && emc_base(t, gem) == 0u64
+        assert emc_table_load(mut t, [(gem, 9000u64)]).is_none() && emc_base(t, gem) == 9000u64
+    }
+}
+
+test "value commands apply, save and restore" {
+    let sim = marrow.sim_new()
+    let _ = marrow.sim_add_player(sim, 1u32, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    marrow.sim_set_player_name(sim, 1u32, "Alex")
+    marrow.sim_set_registry_ids(sim, mc_hash("item"), ["minecraft:air", "minecraft:stone", "minecraft:diamond", "minecraft:diamond_block", "minecraft:oak_log", "minecraft:birch_log", "minecraft:chest"])
+    marrow.sim_add_tag(sim, mc_hash("logs"), resource.key_from_bits(mc_hash("oak_log")))
+    marrow.sim_add_tag(sim, mc_hash("logs"), resource.key_from_bits(mc_hash("birch_log")))
+    provide { marrow.SimHost(sim) } {
+        let anchor: ServerAnchor = server_anchor_new()
+        let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        assert run_command(mut s[0u64], 1u32, 1u8, "projecte setemc 5 diamond").contains("permission")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc 5 diamond") == "Set EMC value for minecraft:diamond to 5!"
+        assert emc_base(s[0u64].emc, mc_hash("diamond")) == 5u64 && emc_base(s[0u64].emc, mc_hash("diamond_block")) == 45u64
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc 46 diamond_block").contains("minecraft:diamond_block for 45 EMC")
+        assert emc_base(s[0u64].emc, mc_hash("diamond_block")) == 45u64 && s[0u64].custom.rows.len() == 1u64
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte setemc 7 #logs") == "Set EMC value for #minecraft:logs to 7!"
+        assert emc_base(s[0u64].emc, mc_hash("oak_log")) == 7u64 && emc_base(s[0u64].emc, mc_hash("birch_log")) == 7u64
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte setemc 7").contains("player is required")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc 7").contains("Please give an item")
+        let _ = marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.StackHandle { key: resource.key_from_bits(mc_hash("stone")), amount: 1i64, aux_val: 0u64 })
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte removeemc") == "Removed EMC value for minecraft:stone."
+        assert emc_base(s[0u64].emc, mc_hash("stone")) == 0u64
+        for bad in ["-1 diamond", "x diamond", "9223372036854775808 diamond", "340282366920938463463374607431768211456 diamond"] {
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc $bad").contains("invalid")
+        }
+        for bad in ["nothing", "#nothing", "air", "#", "a:b:c", "Diamond", "example:x"] {
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc 1 $bad").contains("was not found")
+        }
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte resetemc oak_log").contains("was not found")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc 1 diamond extra").contains("Usage")
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte setemc").contains("Usage")
+        assert emc_base(s[0u64].emc, pe_hash("tome")) == 0u64
+        // A restart reads the same values and applies the new crafting settings.
+        sim_config(sim, "crafting.craftableTome", "true")
+        s[0u64].custom = custom_load()
+        s[0u64].emc = emc_table_new()
+        s[0u64].emc_loaded = false
+        ensure_emc(mut s[0u64])
+        assert s[0u64].custom.rows.len() == 3u64 && emc_base(s[0u64].emc, mc_hash("diamond")) == 5u64
+        assert emc_base(s[0u64].emc, mc_hash("birch_log")) == 7u64 && emc_base(s[0u64].emc, mc_hash("stone")) == 0u64
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte resetemc diamond") == "Reset EMC value for minecraft:diamond."
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte resetemc") == "Reset EMC value for minecraft:stone."
+        assert run_command(mut s[0u64], 1u32, 2u8, "projecte resetemc #minecraft:logs").contains("Reset")
+        let i = 0u64
+        let t = emc_items(s[0u64].emc)
+        assert t.len() == EMC_DATA.len()
+        while i < t.len() {
+            assert (t[i], emc_base(s[0u64].emc, t[i])) == EMC_DATA[i]
+            i += 1u64
+        }
+    }
+    marrow.sim_close(move sim)
+}
+
+test "damaged custom values are kept and not used" {
+    let sim = marrow.sim_new()
+    provide { marrow.SimHost(sim) } {
+        let c = custom_new()
+        c.rows.push(CustomRow { name: "minecraft:diamond", value: 5u64 })
+        let raw = custom_encode(c)
+        assert custom_decode(mut c, raw.view_of()) && c.rows.len() == 1u64 && c.rows[0u64].name == "minecraft:diamond"
+        for i in 0u64..raw.len() {
+            let bad = raw.clone()
+            bad[i] = bad[i] ^ 1u8
+            assert !custom_decode(mut c, bad.view_of()) && !custom_decode(mut c, raw.view_of()[0u64..i])
+        }
+        assert marrow.Save.save_blob(pe_hash("custom_emc"), [1u8, 2u8, 3u8])
+        let anchor: ServerAnchor = server_anchor_new()
+        let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut anchor.inner)
+        s[0u64].custom = custom_load()
+        assert s[0u64].custom.failed
+        assert run_command(mut s[0u64], 0u32, 4u8, "projecte setemc 5 diamond").contains("could not be read")
+        let out: [u8; 8] = [0u8; 8]
+        assert marrow.Save.load_blob(pe_hash("custom_emc"), mut out) == 3i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "clients take whole value lists only" {
+    let c = client_state_new()
+    let raw = encode_s2c(.Emc { first: true, last: false, rows: [(1u64, 10u64), (2u64, 20u64)] })
+    let .Some(.Emc { first, last, rows }) = decode_s2c(raw.view_of()) else { return assert false }
+    assert first && !last && rows.len() == 2u64 && rows[1u64] == (2u64, 20u64)
+    for i in 0u64..raw.len() { assert decode_s2c(raw.view_of()[0u64..i]).is_none() }
+    raw.push(0u8)
+    assert decode_s2c(raw.view_of()).is_none()
+    let oversized = Vec.new<(u64, u64)>()
+    for i in 1u64..=KNOW_CHUNK + 1u64 { oversized.push((i, 1u64)) }
+    assert decode_s2c(encode_s2c(.Emc { first: true, last: true, rows: move oversized }).view_of()).is_none()
+    assert decode_s2c([10u8, 2u8, 0u8, 0u8]).is_none()
+    // The end without a start, a list out of order and a zero value change nothing.
+    client_emc_rows(mut c, false, true, [(1u64, 1u64)])
+    client_emc_rows(mut c, true, true, [(2u64, 1u64), (1u64, 1u64)])
+    client_emc_rows(mut c, true, true, [(1u64, 0u64)])
+    client_emc_rows(mut c, true, true, [(1u64, std.u64.MAX)])
+    client_emc_rows(mut c, true, false, [(5u64, 1u64)])
+    client_emc_rows(mut c, false, false, [(5u64, 1u64)])
+    client_emc_rows(mut c, false, true, [(6u64, 1u64)])
+    assert emc_base(c.emc, mc_hash("diamond")) == 8192u64 && !c.emc_loaded
+    client_emc_rows(mut c, true, false, [(1u64, 10u64)])
+    assert emc_base(c.emc, 1u64) == 0u64
+    client_emc_rows(mut c, false, true, [(3u64, 30u64)])
+    assert emc_base(c.emc, 1u64) == 10u64 && emc_base(c.emc, 3u64) == 30u64 && emc_base(c.emc, mc_hash("diamond")) == 0u64 && c.emc_loaded
+    let big = Vec.new<(u64, u64)>()
+    for i in 1u64..=EMC_MAX + 1u64 { big.push((i, 1u64)) }
+    client_emc_rows(mut c, true, true, big)
+    assert emc_base(c.emc, 3u64) == 30u64
+}
+
+test "uuids and the names of players who left" {
+    let id = (0x0123456789ABCDEFu64, 0xFEDCBA9876543210u64)
+    assert parse_uuid("01234567-89ab-cdef-fedc-ba9876543210") == .Some(id)
+    assert parse_uuid("0123456789ABCDEFfedcba9876543210") == .Some(id)
+    assert uuid_text(id) == "01234567-89ab-cdef-fedc-ba9876543210"
+    for bad in ["", "Alex", "01234567-89ab-cdef-fedc-ba987654321", "0123456789abcdeffedcba987654321g", "01234567089ab-cdef-fedc-ba9876543210"] { assert parse_uuid(bad).is_none() }
+}
+
+test "dump lists the items without EMC" {
+    assert dump_wanted("projecte dumpmissingemc") == .Some(false) && dump_wanted("projecte dumpmissingemc true") == .Some(true)
+    assert dump_wanted("projecte dumpmissingemc maybe").is_none() && dump_wanted("projecte emc get @s").is_none() && dump_wanted("say projecte dumpmissingemc").is_none()
+    let sim = marrow.sim_new()
+    marrow.sim_set_registry_ids(sim, mc_hash("item"), ["minecraft:air", "minecraft:stone", "minecraft:resin_clump", "minecraft:iron_ore", "minecraft:bedrock", "minecraft:elytra", "example:thing"])
+    marrow.sim_add_tag(sim, pe_hash("ignore_missing_emc"), resource.key_from_bits(mc_hash("elytra")))
+    provide { marrow.SimHost(sim) } {
+        let t = emc_table_new()
+        let all = missing_items(t, false)
+        assert all.len() == 5u64 && all[0u64] == "example:thing" && all[1u64] == "minecraft:bedrock"
+        let odd = missing_items(t, true)
+        assert odd.len() == 2u64 && odd[1u64] == "minecraft:resin_clump"
+        marrow.sim_set_command_text(sim, "projecte dumpmissingemc true")
+        on_client_command()
+    }
+    marrow.sim_close(move sim)
+}
+
+test "saved bags of absent players can only be looked at" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let dia = mc_hash("diamond")
+    let away = (7u64, 9u64)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        let rec = rec_new(0u32, away)
+        let b = bag_make(mut rec, 5u8)
+        rec.bags[b].slots[3u64] = plain(dia, 9i32)
+        rec.bags_dirty = true
+        bags_save(mut rec)
+        let _ = marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(plain(dia, 4i32)))
+        {
+            let .Some(lease) = claim_server() else { return assert false }
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            s[0u64].seen.list.push((away, "Bea"))
+            let id = uuid_text(away)
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag lime ${uuid_text((7u64, 8u64))}").contains("not found")
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag lime $id") == ""
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag lime bea") == ""
+            assert s[0u64].sessions.len() == 1u64 && s[0u64].sessions[0u64].cs.slots[3u64].count == 9i32
+        }
+        ticks(sim, 1u64)
+        assert menus() == 1u64
+        let hot = 104i32 + 27i32
+        for a in 0u8..=7u8 { click_as(sim, 1u32, 2u32, 3i32, a, 0i32) }
+        click_as(sim, 1u32, 2u32, hot, 2u8, 0i32)
+        click_as(sim, 1u32, 2u32, hot, 7u8, 0i32)
+        assert have(0u16) == (dia, 4i64)
+        // The own inventory still works, but nothing can be put into the bag.
+        click_as(sim, 1u32, 2u32, hot, 0u8, 0i32)
+        click_as(sim, 1u32, 2u32, 4i32, 0u8, 0i32)
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, encode_c2s(.Drag { sid: 2u32, mode: 0u8, slots: [4u16, (hot + 1i32).to_u16()] }).view_of())
+        on_net_c2s()
+        click_as(sim, 1u32, 2u32, hot + 2i32, 0u8, 0i32)
+        assert have(2u16) == (dia, 4i64)
+        let back = rec_new(0u32, away)
+        bags_load(mut back)
+        assert !back.bags_failed && back.bags[0u64].slots[3u64].count == 9i32 && st_is_empty(back.bags[0u64].slots[4u64])
+        // Names are kept with the world.
+        marrow.sim_set_player_name(sim, 1u32, "Alex")
+        ticks(sim, 20u64)
+        assert seen_find(seen_load(), "ALEX").is_some()
+    }
+    marrow.sim_close(move sim)
+}

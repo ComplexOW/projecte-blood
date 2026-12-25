@@ -4,6 +4,8 @@ namespace projecte_blood
 pub const KIND_BAG: u8 = 5u8
 /// Variant bit of a bag opened by command. It needs no bag in the hand.
 pub const BAG_SHOWN: u8 = 16u8
+/// Variant bit of a saved bag of an offline player. Nobody can change it.
+pub const BAG_SAVED: u8 = 32u8
 /// Slots of every bag.
 pub const BAG_SLOTS: u64 = 104u64
 priv const BAG_BLOB_MAX: i64 = 67108864i64
@@ -32,6 +34,7 @@ pub fn hand_menu(s: Session) -> bool { s.kind == KIND_GEM || (s.kind == KIND_BAG
 
 /// Whether the item that opened the menu is still in the same hand. `x` holds its inventory slot.
 pub fn hand_ok(s: Session) -> bool needs { marrow.WorldRead } {
+    if bag_locked(s) { return true }
     if s.kind == KIND_BAG && s.extra >= BAG_SHOWN {
         let .Some(v) = marrow.WorldRead.player_vitals(s.y.to_u32()) else { return false }
         return v.health > 0.0f32
@@ -41,6 +44,14 @@ pub fn hand_ok(s: Session) -> bool needs { marrow.WorldRead } {
     let item: u64 = marrow.WorldRead.player_slot_get(s.player_id, s.x.to_u16()).key.bits
     if s.kind == KIND_GEM { return is_gem(item) }
     bag_color(item) == .Some(s.extra)
+}
+
+/// Whether a menu shows a saved bag, which is a copy to look at.
+pub fn bag_locked(s: Session) -> bool { s.kind == KIND_BAG && s.extra >= BAG_SAVED }
+
+/// Whether a click could move something into or out of a saved bag.
+priv fn bag_refuses(s: Session, slot: i32, act: storage.SlotAction) -> bool {
+    bag_locked(s) && (act == .QuickMove || act == .PickupAll || (slot >= 0i32 && slot.to_u64() < s.own))
 }
 
 /// Menu index of the slot that holds the opened item.
@@ -82,8 +93,25 @@ pub fn bag_show(mut st: ServerState, viewer: u32, owner: u32, color: u8) -> bool
     open_menu(mut st, viewer, KIND_BAG, BAG_SHOWN + color, 0u64, 0i32, 0i32, owner.to_i32(), 0i32)
 }
 
+/// Shows a copy of the saved bag of a player who is not online.
+priv fn bag_show_saved(mut st: ServerState, viewer: u32, uuid: (u64, u64), color: u8) -> str needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let rec: PlayerRec = rec_new(0u32, uuid)
+    bags_load(mut rec)
+    if rec.bags_failed { return "§cThe saved bags of ${uuid_text(uuid)} could not be read." }
+    if !open_menu(mut st, viewer, KIND_BAG, BAG_SAVED + color, 0u64, 0i32, 0i32, 0i32, 0i32) { return "§cThe bag could not be opened." }
+    let .Some(si) = session_index(st, viewer) else { return "§cThe bag could not be opened." }
+    // The next tick sends the slots.
+    if bag_at(rec, color) is .Some(b) {
+        for j in 0u64..BAG_SLOTS { st.sessions[si].cs.slots[j] = rec.bags[b].slots[j] }
+    }
+    ""
+}
+
 /// Copies a bag into its menu. `false` when its owner is gone.
 priv fn bag_pull(mut s: Session, players: Vec<PlayerRec>) -> bool {
+    if bag_locked(s) { return true }
     let .Some(pi) = rec_of(players, s.y.to_u32()) else { return false }
     if players[pi].bags_failed { return false }
     let at: Option<u64> = bag_at(players[pi], s.extra % BAG_SHOWN)
@@ -93,6 +121,7 @@ priv fn bag_pull(mut s: Session, players: Vec<PlayerRec>) -> bool {
 
 /// Writes slots changed by a click back to the bag.
 priv fn bag_push(mut st: ServerState, si: u64, before: [storage.SlotStack]) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    if bag_locked(st.sessions[si]) { return }
     let .Some(pi) = rec_of(st.players, st.sessions[si].y.to_u32()) else { return }
     let b: u64 = bag_make(mut st.players[pi], st.sessions[si].extra % BAG_SHOWN)
     let changed: bool = false
@@ -210,7 +239,15 @@ priv fn bag_command(mut st: ServerState, sender: u32, color: str, who: str) -> s
 } {
     if sender == 0u32 { return "§cA player is required to run this command here." }
     let .Some(c) = bag_color(pe_hash("${color}_alchemical_bag")) else { return "§cUnknown color \"$color\"." }
-    let .Some(owner) = find_player(who, sender) else { return "§cNo player was found." }
+    let .Some(owner) = find_player(who, sender) else {
+        let .Some(uuid) = seen_find(st.seen, who) else {
+            return if parse_uuid(who).is_some() { "§cUUID $who not found in the saved players." } else { "§cNo player was found." }
+        }
+        if player_by_uuid(uuid) is .Some(live) {
+            return if bag_show(mut st, sender, live, c) { "" } else { "§cThe bag of $who could not be opened." }
+        }
+        return bag_show_saved(mut st, sender, uuid, c)
+    }
     if !bag_show(mut st, sender, owner, c) { return "§cThe bag of $who could not be opened." }
     ""
 }

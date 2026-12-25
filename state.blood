@@ -8,6 +8,10 @@ pub struct ServerState {
     pub emc_loaded: bool
     /// Crafting settings that `emc` was loaded with.
     pub gates: u32
+    /// Values set by command.
+    pub custom: CustomEmc
+    /// Players this world has seen.
+    pub seen: SeenPlayers
     /// Furnace recipes. Pack recipes are added together with `emc`.
     pub smelt: SmeltTable
     /// Items that exist in this pack. Empty when the host lists none.
@@ -58,6 +62,8 @@ pub fn server_anchor_new() -> ServerAnchor {
         emc: emc_table_new()
         emc_loaded: false
         gates: 0u32
+        custom: custom_new()
+        seen: seen_new()
         smelt: smelt_table_new()
         items: Set.new<u64>()
         machines: machines_new()
@@ -88,18 +94,23 @@ pub fn claim_server() -> Option<marrow.StateLease<ServerAnchor>> needs { marrow.
 pub fn ensure_emc(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.Save } {
     if st.emc_loaded { return }
     st.emc_loaded = true
-    emc_table_load(mut st.emc)
     st.gates = gate_bits()
-    gate_values(mut st.emc, st.gates)
     smelt_table_load(mut st.smelt)
-    smelt_fuels_load(mut st.smelt, item_ids().view_of())
-    st.items = registered_items()
+    let names = item_ids()
+    smelt_fuels_load(mut st.smelt, names.view_of())
+    st.items = item_hashes(names.view_of())
+    custom_start(mut st)
+    gate_values(mut st.emc, st.gates)
 }
 
 /// Every registered item ID hash.
 pub fn registered_items() -> Set<u64> needs { marrow.Data } {
+    item_hashes(item_ids().view_of())
+}
+
+priv fn item_hashes(names: [str]) -> Set<u64> {
     let out: Set<u64> = Set.new<u64>()
-    for id in item_ids() { let _ = out.insert(prim.id_hash_full(id)) }
+    for id in names { let _ = out.insert(prim.id_hash_full(id)) }
     out
 }
 

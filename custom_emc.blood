@@ -1,0 +1,269 @@
+namespace projecte_blood
+
+/// Most values an admin can set in one world.
+pub const CUSTOM_MAX: u64 = 4096u64
+priv const CUSTOM_VERSION: u8 = 1u8
+
+/// One value set by command.
+pub struct CustomRow {
+    /// Item ID, or a tag ID with a leading `#`.
+    pub name: str
+    /// EMC, zero for none.
+    pub value: u64
+}
+
+/// The values set by command, saved with the world. Later rows win over earlier ones.
+pub struct CustomEmc {
+    /// The rows in the order they were set.
+    pub rows: Vec<CustomRow>
+    /// Set when the save could not be read. It is never written back then.
+    pub failed: bool
+}
+
+/// No custom values.
+pub fn custom_new() -> CustomEmc { CustomEmc { rows: Vec.new<CustomRow>(), failed: false } }
+
+/// Reads the custom values of the world.
+pub fn custom_load() -> CustomEmc needs { marrow.Core, marrow.Save } {
+    let out = custom_new()
+    let probe: [u8; 0] = []
+    let n = marrow.Save.load_blob(pe_hash("custom_emc"), mut probe)
+    if n == -1i64 { return out }
+    if n > 0i64 && n <= 4000000i64 {
+        let raw = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.Save.load_blob(pe_hash("custom_emc"), mut raw.view_of_mut()) == n && custom_decode(mut out, raw.view_of()) { return out }
+    }
+    marrow.Core.log(.Error, "[ProjectE] Could not read the custom EMC values. They are left untouched and not used.")
+    CustomEmc { rows: Vec.new<CustomRow>(), failed: true }
+}
+
+/// Appends the checksum of `raw` to it.
+pub fn seal_bytes(mut raw: Vec<u8>) {
+    let sum = std.hash.xxh64(raw.view_of(), 0u64)
+    for j in 0u64..8u64 { raw.push(((sum >> (j * 8u64)) & 255u64).to_u8()) }
+}
+
+/// Length of the data in front of a correct checksum.
+pub fn sealed_len(raw: [u8]) -> Option<u64> {
+    if raw.len() < 8u64 { return .None }
+    let end = raw.len() - 8u64
+    if std.hash.xxh64(raw[0u64..end], 0u64) != wire.get_u64_le(raw, end) { return .None }
+    .Some(end)
+}
+
+priv fn custom_encode(c: CustomEmc) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_byte(CUSTOM_VERSION)
+    b.push_u32_le(c.rows.len().to_u32())
+    for r in c.rows {
+        b.push_u16_le(r.name.len().to_u16())
+        b.push_str(r.name)
+        b.push_u64_le(r.value)
+    }
+    let raw = std.bytes.Bytes.into_vec(move b)
+    seal_bytes(mut raw)
+    raw
+}
+
+priv fn custom_decode(mut c: CustomEmc, raw: [u8]) -> bool {
+    let .Some(end) = sealed_len(raw) else { return false }
+    let r = rd_new()
+    if rd_u8(mut r, raw) != CUSTOM_VERSION { return false }
+    let n = rd_u32(mut r, raw).to_u64()
+    if n > CUSTOM_MAX { return false }
+    let rows = Vec.new<CustomRow>()
+    for _i in 0u64..n {
+        let len = rd_u16(mut r, raw).to_u64()
+        let bytes = rd_bytes(mut r, raw, len)
+        let value = rd_u64(mut r, raw)
+        let .Ok { value: name } = (try std.text.from_utf8_slice(bytes.view_of())) else { return false }
+        if r.bad || value > std.i64.MAX.to_u64() { return false }
+        rows.push(CustomRow { name: move name, value })
+    }
+    if r.pos != end { return false }
+    c.rows = move rows
+    true
+}
+
+/// Item hash and value of every item the rows name. Tags cover their members of today.
+priv fn custom_items(rows: [CustomRow], items: Set<u64>, checked_tag: str, members: [u64]) -> Vec<(u64, u64)> needs { marrow.Data } {
+    let out = Map.new<u64, u64>()
+    for r in rows {
+        if r.name == checked_tag && !members.is_empty() {
+            for item in members { out.insert(item, r.value) }
+        } else if r.name.starts_with("#") {
+            for item in tag_items(r.name, items) { out.insert(item, r.value) }
+        } else {
+            let item = prim.id_hash_full(r.name)
+            if item_exists(items, item) { out.insert(item, r.value) }
+        }
+    }
+    let list = Vec.new<(u64, u64)>()
+    for k in out.keys_view() { list.push((k, out.get(k) ?? 0u64)) }
+    list
+}
+
+// Members of a tag written with its `#`.
+priv fn tag_items(name: str, items: Set<u64>) -> Vec<u64> needs { marrow.Data } {
+    let tag = prim.id_hash_full(name[1u64..name.len()])
+    let out = Vec.new<u64>()
+    for item in item_tag_members(tag) {
+        if items.contains(item) { out.push(item) }
+    }
+    out
+}
+
+/// Builds the item values of the world. Custom values that can no longer hold are kept but not used.
+pub fn custom_start(mut st: ServerState) needs { marrow.Core, marrow.Data } {
+    let list = custom_items(st.custom.rows.view_of(), st.items, "", [])
+    if emc_table_load(mut st.emc, list.view_of()) is .Some(clash) {
+        marrow.Core.log(.Error, "[ProjectE] The custom EMC values are not used, because they would create EMC. ${clash_text(clash)}")
+    }
+}
+
+priv fn item_name(item: u64) -> str needs { marrow.Data } {
+    for id in item_ids() {
+        if prim.id_hash_full(id) == item { return id.clone() }
+    }
+    "an item"
+}
+
+priv fn clash_text(c: EmcClash) -> str needs { marrow.Data } {
+    if c.item == 0u64 { return "The values never settle." }
+    "Recipes make ${item_name(c.item)} for ${emc_format(prim.U128.from_u64(c.cost))} EMC, so it cannot be worth more."
+}
+
+// The full ID a player means, or `.None` for text that is no ID.
+priv fn full_id(text: str) -> Option<str> {
+    let tag = text.starts_with("#")
+    let id = if tag { text[1u64..text.len()].clone() } else { text.clone() }
+    if !id.contains(":") { id = "minecraft:$id" }
+    if id.len() > 256u64 || id.split(":").len() != 2u64 || id.starts_with(":") || id.ends_with(":") { return .None }
+    let i = 0u64
+    while i < id.len() {
+        let ch = id.byte(i)
+        if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.' || ch == '/' || ch == ':') { return .None }
+        i += 1u64
+    }
+    .Some(if tag { "#$id" } else { id })
+}
+
+priv fn parse_emc(text: str) -> Option<u64> {
+    let .Some(v) = parse_u128(text) else { return .None }
+    if v.hi != 0u64 || v.lo > std.i64.MAX.to_u64() { return .None }
+    .Some(v.lo)
+}
+
+/// Runs `setemc`, `removeemc` and `resetemc`. New values count at once and reach everything made from the item.
+priv fn custom_command(mut st: ServerState, sender: u32, w: [str]) -> str needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let verb = w[1u64].clone()
+    let at = 2u64
+    let value = 0u64
+    if verb == "setemc" {
+        if w.len() < 3u64 { return "§cUsage: /projecte setemc <value> [item|#tag]" }
+        let .Some(v) = parse_emc(w[2u64]) else { return "§cThe value \"${w[2u64]}\" is invalid, it must be an integer from 0 through 9223372036854775807." }
+        value = v
+        at = 3u64
+    }
+    if w.len() > at + 1u64 { return "§cUsage: /projecte $verb ${if at == 3u64 { "<value> " } else { "" }}[item|#tag]" }
+    ensure_emc(mut st)
+    if st.custom.failed { return "§cThe saved custom EMC values could not be read, so they cannot be changed." }
+    let name = ""
+    if w.len() > at {
+        let .Some(id) = full_id(w[at]) else { return missing_text(w[at]) }
+        name = id
+    } else {
+        if sender == 0u32 { return "§cA player is required to run this command here." }
+        let slot = marrow.WorldRead.player_selected_slot(sender.to_u64()).to_u16()
+        let held = marrow.WorldRead.player_slot_get(sender, slot)
+        if marrow.stack_handle_is_empty(held) { held = marrow.WorldRead.player_slot_get(sender, 40u16) }
+        if marrow.stack_handle_is_empty(held) { return "§cPlease give an item or tag to change" }
+        name = item_name(held.key.bits)
+        if !name.contains(":") { return "§cPlease give an item or tag to change" }
+    }
+    let rows = Vec.new<CustomRow>()
+    let had = false
+    for r in st.custom.rows {
+        if r.name == name { had = true } else { rows.push(CustomRow { name: r.name.clone(), value: r.value }) }
+    }
+    let members = Vec.new<u64>()
+    if verb == "resetemc" {
+        if !had { return missing_text(name) }
+    } else {
+        let found = if name.starts_with("#") { members = tag_items(name, st.items); !members.is_empty() } else { name != "minecraft:air" && item_exists(st.items, prim.id_hash_full(name)) }
+        if !found { return missing_text(name) }
+        if rows.len() >= CUSTOM_MAX { return "§cThis world has too many custom EMC values." }
+        rows.push(CustomRow { name: name.clone(), value })
+    }
+    let next = CustomEmc { rows: move rows, failed: false }
+    let table = emc_table_new()
+    if emc_table_load(mut table, custom_items(next.rows.view_of(), st.items, name, members.view_of()).view_of()) is .Some(clash) {
+        return "§cNothing was changed, because this would create EMC. ${clash_text(clash)}"
+    }
+    if !marrow.Save.save_blob(pe_hash("custom_emc"), custom_encode(next).view_of()) { return "§cThe EMC value could not be saved, so nothing was changed." }
+    st.custom = move next
+    gate_values(mut table, st.gates)
+    st.emc = move table
+    emc_changed(mut st)
+    if verb == "setemc" { return "Set EMC value for $name to $value!" }
+    if verb == "removeemc" { return "Removed EMC value for $name." }
+    "Reset EMC value for $name."
+}
+
+priv fn missing_text(name: str) -> str { "§cError: The item or tag \"$name\" was not found!" }
+
+/// Tells every player about new values. Players who still join get them with their knowledge.
+priv fn emc_changed(mut st: ServerState) needs { marrow.Net } {
+    for i in 0u64..st.players.len() {
+        if !st.players[i].told { continue }
+        send_values(st.players[i].player_id, st.emc)
+        send_knowledge(st.players[i].player_id, st.players[i], st.emc, st.items)
+    }
+}
+
+/// Sends every item value to a client.
+pub fn send_values(player_id: u32, t: EmcTable) needs { marrow.Net } {
+    let keys = emc_items(t)
+    let at = 0u64
+    let first = true
+    while first || at < keys.len() {
+        let part = Vec.new<(u64, u64)>()
+        while at < keys.len() && part.len() < KNOW_CHUNK {
+            part.push((keys[at], emc_base(t, keys[at])))
+            at += 1u64
+        }
+        send_s2c(player_id, .Emc { first: first, last: at >= keys.len(), rows: move part })
+        first = false
+    }
+}
+
+/// Collects a value list from the server and uses it once it is complete. A broken list changes nothing.
+pub fn client_emc_rows(mut c: ClientState, first: bool, last: bool, rows: Vec<(u64, u64)>) {
+    let list = Vec.new<(u64, u64)>()
+    if !first {
+        let .Some(old) = std.mem.take(mut c.emc_wait) else { return }
+        list = move old
+    }
+    c.emc_wait = .None
+    if list.len() + rows.len() > EMC_MAX { return }
+    for row in rows {
+        let (item, value): (u64, u64) = row
+        if value == 0u64 || value > std.i64.MAX.to_u64() { return }
+        if list.len() > 0u64 {
+            let (before, _): (u64, u64) = list[list.len() - 1u64]
+            if item <= before { return }
+        }
+        list.push(row)
+    }
+    if !last {
+        c.emc_wait = .Some(move list)
+        return
+    }
+    c.emc = emc_table_of(list.view_of())
+    // The pack's own values must not replace the server's.
+    c.server_values = true
+    c.emc_loaded = true
+    c.stale = true
+}

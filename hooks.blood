@@ -37,6 +37,8 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     blasts_clear()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
+    s[0u64].custom = custom_load()
+    s[0u64].seen = seen_load()
     s[0u64].gear = gear_new()
 }
 
@@ -156,9 +158,9 @@ pub fn on_net_s2c() needs { marrow.Core, marrow.Net, marrow.Ui } {
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     for _i in 0u32..256u32 {
         let .Some((_, len)) = marrow.Net.recv(chan_s2c(), mut c[0u64].buf.view_of_mut()) else { break }
-        if len.to_u64() > MAX_S2C { continue }
+        if len.to_u64() > MAX_S2C { c[0u64].emc_wait = .None; continue }
         let p: Option<S2c> = decode_s2c(c[0u64].buf.view_of()[0u64..len.to_u64()])
-        if p is .Some(pkt) { client_apply(mut c[0u64], move pkt) }
+        if p is .Some(pkt) { client_apply(mut c[0u64], move pkt) } else { c[0u64].emc_wait = .None }
     }
 }
 
@@ -238,6 +240,16 @@ pub fn on_command_exec() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrit
     if ev.sender_id == 0u32 { marrow.Core.log(.Info, reply) } else {
         let _ = marrow.WorldWrite.send_player_message(ev.sender_id, marrow.MSG_KIND_SYSTEM, reply)
     }
+}
+
+/// Runs `/projecte dumpmissingemc` on the client. Every other command goes on to the server.
+pub fn on_client_command() needs { marrow.Core, marrow.Ui, marrow.Data, marrow.Save } {
+    let .Some(skip) = dump_wanted(marrow.Core.command_text()) else { return }
+    let .Some(lease) = claim_client() else { return }
+    defer marrow.state_release<ClientAnchor>(move lease)
+    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
+    marrow.Core.cancel_event()
+    dump_missing(mut c[0u64], skip)
 }
 
 /// Evaluate server crafting grids with reusable ingredients.

@@ -1,0 +1,326 @@
+namespace projecte_blood
+
+// A zero denominator means unknown. `x` is the value without the rounding that `n / d` went through.
+@derive(Copy)
+priv struct Cost {
+    priv n: i64
+    priv d: i64
+    priv x: f64
+}
+
+priv fn cost_none() -> Cost { Cost { n: 0i64, d: 0i64, x: 0.0f64 } }
+
+/// An item whose fixed value is higher than what one of its recipes costs.
+@derive(Copy)
+pub struct EmcClash {
+    /// Item ID hash.
+    pub item: u64
+    /// What the recipe costs per item.
+    pub cost: u64
+}
+
+/// Values solved from the built in conversions.
+pub struct EmcSolved {
+    /// Item hash and value in ascending hash order.
+    pub rows: Vec<(u64, u64)>
+    /// A custom value that cannot hold. There are no rows then. Item zero means the solver gave up.
+    pub clash: Option<EmcClash>
+}
+
+// Relative slack for the rounding of `f64`.
+priv const EXACT: f64 = 0.999999999f64
+
+priv struct Solve {
+    priv seeds: Vec<Cost>
+    priv values: Vec<Cost>
+    priv locked: Vec<bool>
+    // Set by a custom value. Such a value never gives way.
+    priv custom: Vec<bool>
+    // First term of each conversion, with the end in the last entry.
+    priv at: Vec<u32>
+    // Conversion plus one that gave each node its value.
+    priv source: Vec<u32>
+    priv seen: Vec<u32>
+    priv stamp: u32
+    // Conversions to try again, and the ones that use each node.
+    priv dirty: Vec<bool>
+    priv use_at: Vec<u32>
+    priv uses: Vec<u32>
+}
+
+priv fn edge_out(e: u64) -> u64 { (GRAPH_EDGES[e] & 0xFFFu32).to_u64() }
+// Whether a conversion only takes part in the loop check.
+priv fn edge_spare(e: u64) -> bool { (GRAPH_EDGES[e] >> 31u32) != 0u32 }
+priv fn term_node(t: u32) -> u64 { (GRAPH_TERMS[t.to_u64()] & 0xFFFFu32).to_u64() }
+
+priv fn solve_new() -> Solve {
+    let n = GRAPH_NODES.len()
+    let s = Solve {
+        seeds: Vec.filled<Cost>(n, cost_none()), values: Vec.filled<Cost>(n, cost_none()),
+        locked: Vec.filled<bool>(n, false), custom: Vec.filled<bool>(n, false),
+        at: Vec.with_capacity<u32>(GRAPH_EDGES.len() + 1u64), source: Vec.filled<u32>(n, 0u32),
+        seen: Vec.filled<u32>(n, 0u32), stamp: 0u32,
+        dirty: Vec.filled<bool>(GRAPH_EDGES.len(), true), use_at: Vec.filled<u32>(n + 1u64, 0u32),
+        uses: Vec.filled<u32>(GRAPH_TERMS.len(), 0u32),
+    }
+    let i = 0u64
+    while i < GRAPH_BLOCKED.len() {
+        s.locked[GRAPH_BLOCKED[i].to_u64()] = true
+        i += 1u64
+    }
+    i = 0u64
+    while i < GRAPH_SEEDS.len() {
+        let num = GRAPH_SEEDS[i + 1u64].to_i64()
+        let den = GRAPH_SEEDS[i + 2u64].to_i64()
+        s.seeds[GRAPH_SEEDS[i].to_u64()] = Cost { n: num, d: den, x: num.to_f64() / den.to_f64() }
+        i += 3u64
+    }
+    let at = 0u32
+    i = 0u64
+    while i < GRAPH_EDGES.len() {
+        s.at.push(at)
+        let end = at + ((GRAPH_EDGES[i] >> 26u32) & 31u32)
+        while at < end {
+            s.use_at[term_node(at) + 1u64] += 1u32
+            at += 1u32
+        }
+        i += 1u64
+    }
+    s.at.push(at)
+    i = 0u64
+    while i < n {
+        s.use_at[i + 1u64] += s.use_at[i]
+        i += 1u64
+    }
+    let fill = s.use_at.clone()
+    i = 0u64
+    while i < GRAPH_EDGES.len() {
+        at = s.at[i]
+        while at < s.at[i + 1u64] {
+            let id = term_node(at)
+            s.uses[fill[id].to_u64()] = i.to_u32()
+            fill[id] += 1u32
+            at += 1u32
+        }
+        i += 1u64
+    }
+    s
+}
+
+// Larger results lose their fraction, smaller ones keep it, as in ProjectE.
+priv fn cost_ratio(n: i64, d: i64, x: f64) -> Cost {
+    if n >= d { return Cost { n: n / d, d: 1i64, x: x } }
+    let a = if n < 0i64 { -n } else { n }
+    let b = d
+    while b > 0i64 {
+        let r = a % b
+        a = b
+        b = r
+    }
+    Cost { n: n / a, d: d / a, x: x }
+}
+
+// What one output of a conversion costs. A sum outside 64 bits counts as unknown.
+priv fn edge_cost(s: Solve, e: u64) -> Cost {
+    let n = 0i64
+    let d = 1i64
+    let x = 0.0f64
+    let t = s.at[e]
+    let end = s.at[e + 1u64]
+    while t < end {
+        let raw = GRAPH_TERMS[t.to_u64()]
+        let v = s.values[(raw & 0xFFFFu32).to_u64()]
+        if v.d == 0i64 { return v }
+        let amount = (raw >> 16u32).to_i64() - 32768i64
+        let .Some(add) = prim.checked_mul_i64(v.n, amount) else { return cost_none() }
+        if v.d != d {
+            let .Some(a) = prim.checked_mul_i64(n, v.d) else { return cost_none() }
+            let .Some(b) = prim.checked_mul_i64(add, d) else { return cost_none() }
+            let .Some(c) = prim.checked_mul_i64(d, v.d) else { return cost_none() }
+            n = a
+            add = b
+            d = c
+        }
+        let .Some(sum) = prim.checked_add_i64(n, add) else { return cost_none() }
+        n = sum
+        x += v.x * amount.to_f64()
+        t += 1u32
+    }
+    let count = ((GRAPH_EDGES[e] >> 12u32) & 0x3FFFu32).to_i64()
+    let .Some(den) = prim.checked_mul_i64(d, count) else { return cost_none() }
+    cost_ratio(n, den, x / count.to_f64())
+}
+
+priv fn cost_less(a: Cost, b: Cost) -> bool {
+    if a.d == 0i64 { return false }
+    if b.d == 0i64 { return true }
+    if a.d == b.d { return a.n < b.n }
+    if a.n <= 0i64 || b.n <= 0i64 { return a.n < b.n }
+    let l = prim.U128.mul_u64(a.n.to_u64(), b.d.to_u64())
+    let r = prim.U128.mul_u64(b.n.to_u64(), a.d.to_u64())
+    prim.U128.cmp(l, r) == Ordering.Less
+}
+
+// Whether the inputs of a conversion were themselves made from `dst`.
+priv fn solve_cyclic(mut s: Solve, e: u64, dst: u64) -> bool {
+    s.stamp += 1u32
+    let todo = Vec.new<u64>()
+    todo.push(e)
+    while !todo.is_empty() {
+        let cur = (try todo.pop()).ok() ?? e
+        let t = s.at[cur]
+        while t < s.at[cur + 1u64] {
+            let id = term_node(t)
+            if id == dst { return true }
+            if s.seen[id] != s.stamp {
+                s.seen[id] = s.stamp
+                if s.source[id] > 0u32 { todo.push((s.source[id] - 1u32).to_u64()) }
+            }
+            t += 1u32
+        }
+    }
+    false
+}
+
+priv fn solve_touch(mut s: Solve, id: u64) {
+    let i = s.use_at[id]
+    while i < s.use_at[id + 1u64] {
+        s.dirty[s.uses[i.to_u64()].to_u64()] = true
+        i += 1u32
+    }
+}
+
+// The cheapest value of every node with the current seeds. A conversion that gets cheaper
+// through its own output takes the value of that output away and starts over.
+priv fn solve_values(mut s: Solve) {
+    loop {
+        let i = 0u64
+        while i < s.values.len() {
+            s.values[i] = if s.locked[i] { cost_none() } else { s.seeds[i] }
+            s.source[i] = 0u32
+            i += 1u64
+        }
+        i = 0u64
+        while i < s.dirty.len() {
+            s.dirty[i] = true
+            i += 1u64
+        }
+        let restart = false
+        let changed = true
+        while changed && !restart {
+            changed = false
+            i = 0u64
+            while i < s.dirty.len() {
+                if s.dirty[i] {
+                    s.dirty[i] = false
+                    let dst = edge_out(i)
+                    if !s.locked[dst] && s.seeds[dst].d == 0i64 && !edge_spare(i) {
+                        let v = edge_cost(s, i)
+                        if cost_less(v, s.values[dst]) {
+                            if v.n <= 0i64 || (s.source[dst] > 0u32 && solve_cyclic(mut s, i, dst)) {
+                                s.locked[dst] = true
+                                restart = true
+                                break
+                            }
+                            s.source[dst] = i.to_u32() + 1u32
+                            s.values[dst] = v
+                            solve_touch(mut s, dst)
+                            changed = true
+                        }
+                    }
+                }
+                i += 1u64
+            }
+        }
+        if !restart { return }
+    }
+}
+
+// Conversions that already cost less than the default value of their output, with that cost.
+priv fn solve_known(s: Solve) -> Map<u64, f64> {
+    let out = Map.new<u64, f64>()
+    let i = 0u64
+    while i < GRAPH_EDGES.len() {
+        let dst = edge_out(i)
+        if !s.locked[dst] && (edge_spare(i) || s.seeds[dst].d > 0i64) {
+            let v = edge_cost(s, i)
+            if v.d > 0i64 && v.x < s.values[dst].x * EXACT { out.insert(i, v.x) }
+        }
+        i += 1u64
+    }
+    out
+}
+
+// Lowers fixed values that cost more than one of their own recipes, so nothing can be made for less than it
+// sells for. Returns whether one changed. Differences that only come from rounding stay, as in ProjectE, and so
+// do the `known` ones between ProjectE's own defaults until a custom value makes them cheaper.
+priv fn solve_seeds(mut s: Solve, known: Map<u64, f64>, mut clash: Option<EmcClash>) -> bool {
+    let changed = false
+    let i = 0u64
+    while i < GRAPH_EDGES.len() {
+        let dst = edge_out(i)
+        let have = if edge_spare(i) { s.values[dst] } else { s.seeds[dst] }
+        if have.d > 0i64 && have.n > 0i64 && !s.locked[dst] {
+            let v = edge_cost(s, i)
+            let limit = if s.custom[dst] { have.x } else { std.num.min(have.x, known.get(i) ?? have.x) }
+            if v.d > 0i64 && v.x < limit * EXACT {
+                if s.custom[dst] {
+                    clash = .Some(EmcClash { item: GRAPH_NODES[dst], cost: if v.n > 0i64 { (v.n / v.d).to_u64() } else { 0u64 } })
+                    return true
+                }
+                if v.n <= 0i64 { s.locked[dst] = true } else { s.seeds[dst] = v }
+                changed = true
+            }
+        }
+        i += 1u64
+    }
+    changed
+}
+
+/// Solves the built in conversions with custom values on top. A custom zero takes the value away.
+///
+/// Defaults give way to custom values: when a recipe can make an item for less than its default, the default drops.
+/// A custom value above the cost of a recipe is a clash, because crafting would then create EMC.
+pub fn emc_solve(custom: [(u64, u64)]) -> EmcSolved {
+    let s = solve_new()
+    let clash: Option<EmcClash> = .None
+    solve_values(mut s)
+    if custom.len() > 0u64 {
+        let known = solve_known(s)
+        let ids = Map.new<u64, u64>()
+        let i = 0u64
+        while i < GRAPH_NODES.len() {
+            if GRAPH_NODES[i] != 0u64 { ids.insert(GRAPH_NODES[i], i) }
+            i += 1u64
+        }
+        for row in custom {
+            let (item, value): (u64, u64) = row
+            let .Some(id) = ids.lookup(item) else { continue }
+            s.custom[id] = true
+            s.locked[id] = value == 0u64
+            s.seeds[id] = if value == 0u64 { cost_none() } else { Cost { n: value.to_i64(), d: 1i64, x: value.to_f64() } }
+        }
+        solve_values(mut s)
+        // A value can fall in many small steps when an item is made from itself, so the rounds are bounded.
+        let round = 0u32
+        while solve_seeds(mut s, known, mut clash) {
+            round += 1u32
+            if round > 400u32 { clash = .Some(EmcClash { item: 0u64, cost: 0u64 }) }
+            if clash.is_some() { return EmcSolved { rows: Vec.new<(u64, u64)>(), clash: clash } }
+            solve_values(mut s)
+        }
+    }
+    let rows = Vec.with_capacity<(u64, u64)>(EMC_DATA.len())
+    let i = 0u64
+    while i < GRAPH_NODES.len() {
+        let v = s.values[i]
+        if GRAPH_NODES[i] != 0u64 && v.d > 0i64 && v.n >= v.d { rows.push((GRAPH_NODES[i], (v.n / v.d).to_u64())) }
+        i += 1u64
+    }
+    rows.sort_by { a, b =>
+        let (ka, _): (u64, u64) = a
+        let (kb, _): (u64, u64) = b
+        if ka < kb { Ordering.Less } else if ka > kb { Ordering.Greater } else { Ordering.Equal }
+    }
+    EmcSolved { rows: move rows, clash: clash }
+}
