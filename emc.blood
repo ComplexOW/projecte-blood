@@ -45,11 +45,31 @@ pub fn emc_value(t: EmcTable, item_hash: u64, meta_id: u32) -> u64 needs { marro
 /// Default sell rate is one to one.
 pub fn emc_sell_value(v: u64) -> u64 { v }
 
-/// Whether a valued item belongs in the fuel ring.
-pub fn emc_is_fuel(t: EmcTable, item_hash: u64) -> bool {
-    item_hash == prim.id_hash_full("minecraft:coal") && emc_base(t, item_hash) > 0u64
+/// All valued hashes in ascending order for full knowledge.
+pub fn emc_items(t: EmcTable) -> Vec<u64> {
+    t.solver.keys.clone()
 }
 
+/// Whether a valued item belongs in the fuel ring.
+pub fn emc_is_fuel(t: EmcTable, item_hash: u64) -> bool {
+    if emc_base(t, item_hash) == 0u64 { return false }
+    if item_hash == prim.id_hash_full("minecraft:charcoal") { return true }
+    if item_hash == prim.id_hash_full("minecraft:redstone") { return true }
+    if item_hash == prim.id_hash_full("minecraft:redstone_block") { return true }
+    if item_hash == prim.id_hash_full("minecraft:coal") { return true }
+    if item_hash == prim.id_hash_full("minecraft:coal_block") { return true }
+    if item_hash == prim.id_hash_full("minecraft:gunpowder") { return true }
+    if item_hash == prim.id_hash_full("minecraft:glowstone_dust") { return true }
+    if item_hash == prim.id_hash_full("minecraft:blaze_powder") { return true }
+    if item_hash == prim.id_hash_full("minecraft:glowstone") { return true }
+    if item_hash == prim.id_hash_full("projecte:alchemical_coal") { return true }
+    if item_hash == prim.id_hash_full("projecte:alchemical_coal_block") { return true }
+    if item_hash == prim.id_hash_full("projecte:mobius_fuel") { return true }
+    if item_hash == prim.id_hash_full("projecte:mobius_fuel_block") { return true }
+    if item_hash == prim.id_hash_full("projecte:aeternalis_fuel") { return true }
+    if item_hash == prim.id_hash_full("projecte:aeternalis_fuel_block") { return true }
+    false
+}
 /// Group decimal digits in threes.
 pub fn emc_format(v: prim.U128) -> str {
     let .Some((q, tail)) = prim.U128.div_rem_u64(v, 1000u64) else { return "" }
@@ -66,5 +86,8 @@ pub fn emc_format_short(v: prim.U128) -> str {
     if q.is_zero() { return emc_format(v) }
     let whole = emc_format(q)
     let fraction = rem / 10000000000u64
+    if fraction < 10u64 { return "${whole}.0$fraction Trillion" }
     "${whole}.$fraction Trillion"
 }
+
+
