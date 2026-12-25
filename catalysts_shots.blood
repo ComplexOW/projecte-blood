@@ -42,6 +42,8 @@ pub struct Shot {
     pub target: ai.EntityId
     /// Ticks until a new target may be chosen.
     pub wait: u8
+    /// Ticks until a shot that hit is forgotten. Zero while it flies.
+    pub done: u8
 }
 
 /// `v` with six decimals and no exponent.
@@ -138,7 +140,7 @@ pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, v
     if kind == SHOT_SNOWBALL { return true }
     st.shots.push(Shot {
         id: id, kind: kind, charge: charge, owner: owner, dim: dim, pos: at, vel: vel, age: 0u32,
-        target: ai.EntityId.null(), wait: 0u8,
+        target: ai.EntityId.null(), wait: 0u8, done: 0u8,
     })
     true
 }
@@ -195,6 +197,18 @@ pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, ma
     let i = 0u64
     while i < st.shots.len() {
         let s = st.shots[i]
+        if s.done > 0u8 {
+            // The thrown entity removes itself when it hits. Clean up only if it did not.
+            s.done -= 1u8
+            if s.done > 0u8 {
+                st.shots[i] = s
+                i += 1u64
+                continue
+            }
+            if marrow.WorldRead.entity_get(s.id) is .Some(_) { let _ = marrow.WorldWrite.entity_despawn(s.id) }
+            let _ = try st.shots.remove(i)
+            continue
+        }
         s.age += 1u32
         let keep = if s.kind == SHOT_ARROW { arrow_tick(mut s) } else { shot_tick(mut st, mut s) }
         if keep && s.age <= SHOT_LIFE {
@@ -248,11 +262,13 @@ priv fn shot_tick(mut st: ServerState, mut s: Shot) -> bool needs { marrow.Core,
     s.pos = vec_add(s.pos, s.vel, best)
     if hit_ent is .Some((id, e)) {
         shot_hit_entity(mut st, s, id, e)
-        return false
+        s.done = 3u8
+        return true
     }
     if hit_block is .Some(b) {
         shot_hit_block(mut st, s, b)
-        return false
+        s.done = 3u8
+        return true
     }
     shot_fly(mut st, s)
 }
@@ -513,7 +529,7 @@ priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow
         if h < 0.0001f64 { return }
         let k = 5.0f64 * (1.0f64 - (marrow.WorldRead.entity_attr_value(id, mc_hash("knockback_resistance")) ?? 0.0f64))
         if k <= 0.0f64 { return }
-        if marrow.entity_player_id(id) is .Some(_) {
+        if player_of(id, e) is .Some(_) {
             let _ = marrow.WorldWrite.entity_knockback(id, 5.0f32, 0.0f64 - s.vel.x, 0.0f64 - s.vel.z)
             return
         }
@@ -522,9 +538,16 @@ priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow
     }
 }
 
+/// Player ID of an entity, or `.None` for anything else. In a real game the ID alone looks the same for mobs and items.
+@budget(max_heap_allocs: 0)
+pub fn player_of(id: ai.EntityId, e: marrow.EntityInfo) -> Option<u32> {
+    if e.type_hash != mc_hash("player") { return .None }
+    marrow.entity_player_id(id)
+}
+
 /// Adds `push * k` to an entity's velocity. Players are pushed through their own movement call.
 pub fn push_entity(id: ai.EntityId, e: marrow.EntityInfo, push: marrow.Vec3d, k: f64) needs { marrow.WorldWrite } {
-    if marrow.entity_player_id(id) is .Some(p) {
+    if player_of(id, e) is .Some(p) {
         let _ = marrow.WorldWrite.player_set_move(p, marrow.MOVE_ADD_IMPULSE, 0.0f32, 0.0f32, 0.0f32, (push.x * k).to_f32(), (push.y * k).to_f32(), (push.z * k).to_f32())
         return
     }

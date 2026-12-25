@@ -234,13 +234,13 @@ test "randomizer swaps a listed mob for EMC and leaves others alone" {
         let push = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 1.5f64 }
         // No fuel: the cow stays.
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
-        for _i in 0u32..4u32 { shots_tick(mut b[0u64]) }
+        for _i in 0u32..7u32 { shots_tick(mut b[0u64]) }
         assert b[0u64].shots.is_empty()
         assert marrow.WorldRead.entity_get(cow) is .Some(_)
         assert marrow.WorldWrite.set_player_slot(1u32, 9u16, st_to_handle(st_plain(mc_hash("coal"), 4i32)))
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 8.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
         assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
-        for _i in 0u32..4u32 { shots_tick(mut b[0u64]) }
+        for _i in 0u32..7u32 { shots_tick(mut b[0u64]) }
         assert marrow.WorldRead.entity_get(zombie) is .Some(_)
         assert marrow.WorldRead.entity_get(cow) is .None
         assert marrow.WorldRead.player_slot_get(1u32, 9u16).amount == 1i64
@@ -264,4 +264,18 @@ test "number text for entity data is exact and rejects bad values" {
     assert fixed6(1.5f64) == "1.500000" && fixed6(-0.25f64) == "-0.250000" && fixed6(0.0000001f64) == "0.000000"
     assert fixed6(std.f64.sqrt(-1.0f64)) == "0.0"
     assert snbt_uuid((0xFFFF_FFFF_0000_0001u64, 0x8000_0000_7FFF_FFFFu64)) == "[I;-1,1,-2147483648,2147483647]"
+}
+
+test "only players count as players, whatever their live ID looks like" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let cow = marrow.sim_add_entity(s, "minecraft:cow", 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 6.5f64 }, 0.45f32, 1.4f32, 10.0f32)
+    provide { marrow.SimHost(s) } {
+        let .Some(e) = marrow.WorldRead.entity_get(cow) else { assert false; return }
+        // Real games number every entity this way.
+        let live = ai.EntityId { bits: (1u64 << 32u64) | 77u64 }
+        assert player_of(live, e) is .None
+        e.type_hash = mc_hash("player")
+        assert player_of(live, e) == .Some(77u32)
+    }
 }
