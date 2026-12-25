@@ -1,0 +1,349 @@
+namespace projecte_blood
+
+/// Longest list of players or entities read at once.
+pub const NEAR_MAX: u64 = 256u64
+
+/// An item in a player's hand, checked against the live inventory.
+@derive(Copy)
+pub struct Held {
+    /// The player.
+    pub player: u32
+    /// Inventory slot, 0 to 8 or 40.
+    pub slot: u16
+    /// The item.
+    pub stack: storage.SlotStack
+    /// Whether the player is in creative mode.
+    pub creative: bool
+}
+
+/// Reads the single item in one inventory slot of a living player.
+pub fn held_slot(player: u32, slot: u16) -> Option<Held> needs { marrow.WorldRead } {
+    if player == 0u32 || (slot > 8u16 && slot != 40u16) { return .None }
+    let (ok, creative) = player_can_act(player)
+    if !ok { return .None }
+    let stack = st_from_handle(marrow.WorldRead.player_slot_get(player, slot))
+    if stack.count != 1i32 { return .None }
+    .Some(Held { player: player, slot: slot, stack: stack, creative: creative })
+}
+
+/// Reads the item that caused an item hook. Rejects other dimensions and swapped items.
+pub fn held_event(ev: marrow.EventContext) -> Option<Held> needs { marrow.WorldRead } {
+    if ev.player_id == 0u32 || ev.hand > 1u8 || ev.dim != marrow.WorldRead.player_dim(ev.player_id) { return .None }
+    let slot = if ev.hand == 1u8 { 40u32 } else { marrow.WorldRead.player_selected_slot(ev.player_id.to_u64()) }
+    if slot > 40u32 { return .None }
+    let .Some(h) = held_slot(ev.player_id, slot.to_u16()) else { return .None }
+    if h.stack.item_hash != ev.item_hash { return .None }
+    .Some(h)
+}
+
+/// Writes the changed components of a held item back.
+pub fn held_write(h: Held) -> bool needs { marrow.WorldWrite } {
+    marrow.WorldWrite.set_player_slot(h.player, h.slot, st_to_handle(h.stack))
+}
+
+/// Whether the player's eye is within `reach` blocks of a block.
+pub fn reach_ok(player: u32, x: i32, y: i32, z: i32, reach: f64) -> bool needs { marrow.WorldRead } {
+    let p = marrow.WorldRead.player_pos(player)
+    let eye = (marrow.WorldRead.player_eye_height(player) ?? 1.62f32).to_f64()
+    let dx = std.f64.max(0.0f64, std.f64.abs(p.x - x.to_f64() - 0.5f64) - 0.5f64)
+    let dy = std.f64.max(0.0f64, std.f64.abs(p.y + eye - y.to_f64() - 0.5f64) - 0.5f64)
+    let dz = std.f64.max(0.0f64, std.f64.abs(p.z - z.to_f64() - 0.5f64) - 0.5f64)
+    dx * dx + dy * dy + dz * dz <= reach * reach
+}
+
+/// Block reach of a held item, one block more than vanilla to allow for movement.
+pub fn held_reach(h: Held) -> f64 { if h.creative { 6.0f64 } else { 5.5f64 } }
+
+/// Whether a loaded block may be changed by the player.
+pub fn may_edit(player: u32, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead } {
+    marrow.WorldRead.is_loaded(dim, x >> 4i32, z >> 4i32) && marrow.WorldRead.player_may_interact(player, dim, x, y, z)
+}
+
+/// Pays `amount` from the item's own EMC, then from inventory fuel. The item keeps the change.
+/// With `spend` false the EMC is only made available. Nothing changes when it returns `false`.
+pub fn held_pay(t: EmcTable, mut h: Held, amount: u64, spend: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if amount == 0u64 || h.creative { return true }
+    let have = item_emc(h.stack.meta_id)
+    if have >= amount && !spend { return true }
+    let next = have
+    if have < amount {
+        let .Some(paid) = consume_player_fuel(t, h.player, amount - have) else { return false }
+        next = if paid > 0x7FFF_FFFF_FFFF_FFFFu64 - have { 0x7FFF_FFFF_FFFF_FFFFu64 } else { have + paid }
+    }
+    if spend { next -= amount }
+    let .Some(id) = item_with_emc(h.stack.meta_id, next) else { return false }
+    h.stack.meta_id = id
+    held_write(h)
+}
+
+/// Plays a ProjectE sound at a player.
+pub fn sound_at(player: u32, sound: u64, volume: f32, pitch: f32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    marrow.WorldWrite.play_sound(sound, 0u64, marrow.WorldRead.player_dim(player), marrow.WorldRead.player_pos(player), volume, pitch, 0u16)
+}
+
+/// Next pseudorandom number. Seeds itself on first use.
+pub fn rnd(mut r: u64) -> u64 needs { marrow.Core } {
+    if r == 0u64 { r = marrow.Core.rng_seed() ^ marrow.Core.tick() ^ 0x9E37_79B9_7F4A_7C15u64 }
+    if r == 0u64 { r = 1u64 }
+    r = r ^ (r << 13u64)
+    r = r ^ (r >> 7u64)
+    r = r ^ (r << 17u64)
+    r
+}
+
+/// Random number from zero up to, not including, one.
+pub fn rnd_unit(mut r: u64) -> f64 needs { marrow.Core } { (rnd(mut r) >> 11u64).to_f64() / 9007199254740992.0f64 }
+
+/// Random whole number below `n`.
+pub fn rnd_below(mut r: u64, n: u64) -> u64 needs { marrow.Core } { if n == 0u64 { 0u64 } else { (rnd(mut r) >> 16u64) % n } }
+
+/// Triangular random number with the given spread around zero, as vanilla projectiles use.
+pub fn rnd_spread(mut r: u64, spread: f64) -> f64 needs { marrow.Core } { spread * (rnd_unit(mut r) - rnd_unit(mut r)) }
+
+/// Unit step out of a block face.
+@budget(max_heap_allocs: 0)
+pub fn face_step(face: u8) -> (i32, i32, i32) {
+    if face == 0u8 { return (0i32, -1i32, 0i32) }
+    if face == 1u8 { return (0i32, 1i32, 0i32) }
+    if face == 2u8 { return (0i32, 0i32, -1i32) }
+    if face == 3u8 { return (0i32, 0i32, 1i32) }
+    if face == 4u8 { return (-1i32, 0i32, 0i32) }
+    if face == 5u8 { return (1i32, 0i32, 0i32) }
+    (0i32, 0i32, 0i32)
+}
+
+/// Inclusive box that is `2 * breadth + 1` wide on the clicked face and reaches `depth` blocks behind it.
+@budget(max_heap_allocs: 0)
+pub fn deep_box(x: i32, y: i32, z: i32, face: u8, breadth: i32, depth: i32) -> [i32; 6] {
+    let (sx, sy, sz) = face_step(face)
+    let bx = if sx == 0i32 { breadth } else { 0i32 }
+    let by = if sy == 0i32 { breadth } else { 0i32 }
+    let bz = if sz == 0i32 { breadth } else { 0i32 }
+    let ex = x - sx * depth
+    let ey = y - sy * depth
+    let ez = z - sz * depth
+    [
+        (if ex < x { ex } else { x }) - bx, (if ey < y { ey } else { y }) - by, (if ez < z { ez } else { z }) - bz,
+        (if ex > x { ex } else { x }) + bx, (if ey > y { ey } else { y }) + by, (if ez > z { ez } else { z }) + bz,
+    ]
+}
+
+/// Highest charge of a catalyst, ring or tool in this module, or zero.
+pub fn gear_charges(item: u64) -> u8 {
+    if item == pe_hash("philosophers_stone") || item == pe_hash("mercurial_eye") || item == pe_hash("zero_ring") { return 4u8 }
+    if item == pe_hash("destruction_catalyst") || item == pe_hash("hyperkinetic_lens") { return 3u8 }
+    if item == pe_hash("catalytic_lens") { return 7u8 }
+    if item == pe_hash("watch_of_flowing_time") { return 2u8 }
+    0u8
+}
+
+/// Number of modes the mode key cycles, or zero.
+pub fn gear_modes(item: u64) -> u8 {
+    if item == pe_hash("philosophers_stone") || item == pe_hash("divining_rod_3") { return 3u8 }
+    if item == pe_hash("divining_rod_2") { return 2u8 }
+    if item == pe_hash("divining_rod_1") { return 1u8 }
+    if item == pe_hash("mercurial_eye") { return 6u8 }
+    if item == pe_hash("arcana_ring") { return 4u8 }
+    if item == pe_hash("void_ring") { return 5u8 }
+    0u8
+}
+
+/// Language key of an item's mode name.
+pub fn gear_mode_key(item: u64, mode: u8) -> str {
+    let n = mode.to_u64() + 1u64
+    if item == pe_hash("philosophers_stone") { return "mode.projecte.philosopher.$n" }
+    if item == pe_hash("mercurial_eye") { return "mode.projecte.mercurial_eye.$n" }
+    if item == pe_hash("arcana_ring") { return "mode.projecte.arcana.$n" }
+    if item == pe_hash("void_ring") {
+        let names = ["item.minecraft.iron_ingot", "item.minecraft.gold_ingot", "item.minecraft.diamond", "item.projecte.dark_matter", "item.projecte.red_matter"]
+        return if n <= 5u64 { names[n - 1u64].clone() } else { "" }
+    }
+    let range = if mode == 0u8 { "3" } else if mode == 1u8 { "16" } else { "64" }
+    "divining_rod.projecte.range.$range"
+}
+
+/// Changes the charge. Sneaking lowers it.
+pub fn gear_charge(mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let limit = gear_charges(h.stack.item_hash)
+    let charge = item_charge(h.stack.meta_id)
+    if limit == 0u8 || charge > limit { return false }
+    let .Some(v) = marrow.WorldRead.player_vitals(h.player) else { return false }
+    let down = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
+    if (down && charge == 0u8) || (!down && charge == limit) { return false }
+    let .Some(id) = item_with_charge(h.stack.meta_id, if down { charge - 1u8 } else { charge + 1u8 }) else { return false }
+    h.stack.meta_id = id
+    if !held_write(h) { return false }
+    let pitch = 0.5f32 + 0.5f32 * charge.to_f32() / limit.to_f32()
+    sound_at(h.player, if down { pe_hash("uncharge") } else { pe_hash("charge") }, 1.0f32, pitch)
+    true
+}
+
+/// Cycles the mode and tells the player.
+pub fn gear_mode(mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let n = gear_modes(h.stack.item_hash)
+    let mode = item_mode(h.stack.meta_id)
+    if n < 2u8 || mode >= n { return false }
+    let next = (mode + 1u8) % n
+    let .Some(id) = item_with_mode(h.stack.meta_id, next) else { return false }
+    h.stack.meta_id = id
+    if !held_write(h) { return false }
+    let key = gear_mode_key(h.stack.item_hash, next)
+    say_json(h.player, "{\"translate\":\"mode.projecte.switch\",\"with\":[{\"translate\":\"$key\"}]}")
+    true
+}
+
+/// Sends a chat component. The text is built by the mod, never by a client.
+pub fn say_json(player: u32, json: str) needs { marrow.WorldWrite } {
+    let _ = marrow.WorldWrite.send_player_message(player, marrow.MSG_KIND_SYSTEM | marrow.MSG_FLAG_JSON, json)
+}
+
+/// Runs one gear key on the main hand, then the offhand.
+pub fn gear_key(mut st: ServerState, player: u32, key: u16) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let main = marrow.WorldRead.player_selected_slot(player.to_u64())
+    for i in 0u32..2u32 {
+        let slot = if i == 0u32 { main } else { 40u32 }
+        if slot > 8u32 && slot != 40u32 { continue }
+        let .Some(h) = held_slot(player, slot.to_u16()) else { continue }
+        if key == KEY_CHARGE {
+            if gear_charge(mut h) { return true }
+        } else if key == KEY_MODE {
+            if gear_mode(mut h) { return true }
+        } else if key == KEY_FIRE {
+            if gear_fire(mut st, mut h) { return true }
+        }
+    }
+    false
+}
+
+/// Uses a held item from this module. Returns whether the click was handled.
+pub fn gear_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let .Some(h) = held_event(ev) else { return false }
+    if ev.face <= 5u8 && !reach_ok(h.player, ev.x, ev.y, ev.z, held_reach(h)) { return false }
+    let item = h.stack.item_hash
+    if item == pe_hash("destruction_catalyst") || item == pe_hash("catalytic_lens") {
+        return ev.face <= 5u8 && catalyst_use(mut st, mut h, ev)
+    }
+    if item == pe_hash("hyperkinetic_lens") { return ev.face > 5u8 && gear_fire(mut st, mut h) }
+    false
+}
+
+/// Whether `gear_use` handles an item.
+pub fn is_gear(item: u64) -> bool {
+    for name in ["destruction_catalyst", "catalytic_lens", "hyperkinetic_lens"] {
+        if item == pe_hash(name) { return true }
+    }
+    false
+}
+
+/// Blocks a catalyst digs behind the clicked face.
+@budget(max_heap_allocs: 0)
+pub fn catalyst_depth(lens: bool, charge: u8) -> i32 {
+    if charge == 0u8 { return 1i32 }
+    if lens { 8i32 + 8i32 * charge.to_i32() } else { 1i32 << (1u32 + charge.to_u32()).to_i32() }
+}
+
+/// Block IDs that keep ProjectE storage. Area tools leave them alone so their contents stay safe.
+pub fn is_pe_storage(block: u64) -> bool {
+    for name in [
+        "alchemical_chest", "condenser_mk1", "condenser_mk2", "collector_mk1", "collector_mk2", "collector_mk3",
+        "relay_mk1", "relay_mk2", "relay_mk3", "dm_furnace", "rm_furnace", "dm_pedestal",
+    ] {
+        if block == pe_hash(name) { return true }
+    }
+    false
+}
+
+/// Facts about one block state.
+pub fn facts_of(state: u32) -> marrow.BlockFacts needs { marrow.WorldRead } {
+    let out = [marrow.block_facts_empty()]
+    if marrow.WorldRead.block_facts([state], mut out) == 0u32 { return marrow.block_facts_empty() }
+    out[0u64]
+}
+
+/// Removes a block and drops its loot as if mined with the item in `tool_slot`.
+pub fn break_block(player: u32, tool_slot: u16, dim: i32, x: i32, y: i32, z: i32, state: u32, facts: marrow.BlockFacts) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if (facts.flags & marrow.BLOCK_ENTITY) != 0u32 {
+        if !marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, player, tool_slot, 0u64, 0u32, marrow.DROP_LOOT_INCLUDE_BE) { return false }
+        return marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32)
+    }
+    if !marrow.WorldWrite.set_block_flags(dim, x, y, z, 0u32, 3u32) { return false }
+    marrow.WorldWrite.drop_block_loot(dim, x, y, z, state, player, tool_slot, 0u64, 0u32, 0u32)
+}
+
+priv fn catalyst_use(mut st: ServerState, mut h: Held, ev: marrow.EventContext) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data
+} {
+    let lens = h.stack.item_hash == pe_hash("catalytic_lens")
+    let charge = item_charge(h.stack.meta_id)
+    if charge > gear_charges(h.stack.item_hash) { return false }
+    ensure_emc(mut st)
+    let b = deep_box(ev.x, ev.y, ev.z, ev.face, 1i32, catalyst_depth(lens, charge) - 1i32)
+    let acted = false
+    // Work from the clicked face inward, so running out of EMC leaves no hollow behind solid blocks.
+    let (sx, sy, sz) = face_step(ev.face)
+    let depth = catalyst_depth(lens, charge)
+    let broke = false
+    for d in 0i32..depth {
+        let ox = 0i32 - sx * d
+        let oy = 0i32 - sy * d
+        let oz = 0i32 - sz * d
+        for u in -1i32..2i32 {
+            for w in -1i32..2i32 {
+                if broke { continue }
+                let x = ev.x + ox + (if sx == 0i32 { u } else { 0i32 })
+                let y = ev.y + oy + (if sy == 0i32 { if sx == 0i32 { w } else { u } } else { 0i32 })
+                let z = ev.z + oz + (if sz == 0i32 { w } else { 0i32 })
+                if x < b[0u64] || y < b[1u64] || z < b[2u64] || x > b[3u64] || y > b[4u64] || z > b[5u64] { continue }
+                if !may_edit(h.player, ev.dim, x, y, z) { continue }
+                let id = marrow.WorldRead.get_block(ev.dim, x, y, z)
+                if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
+                let f = facts_of(id)
+                if (f.flags & marrow.BLOCK_KNOWN) == 0u32 || f.hardness < 0.0f32 || f.hardness >= 50.0f32 { continue }
+                if is_pe_storage(marrow.WorldRead.block_to_item(id)) { continue }
+                if !held_pay(st.emc, mut h, 8u64, true) {
+                    broke = true
+                    continue
+                }
+                if !break_block(h.player, h.slot, ev.dim, x, y, z, id, f) { continue }
+                acted = true
+                if rnd_below(mut st.rng, 8u64) == 0u64 {
+                    let kind = if rnd_below(mut st.rng, 2u64) == 0u64 { mc_hash("poof") } else { mc_hash("large_smoke") }
+                    let at = marrow.Vec3d { x: x.to_f64(), y: y.to_f64(), z: z.to_f64() }
+                    let _ = marrow.WorldWrite.spawn_particle(ev.dim, kind, at, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.05f32, 2u32, 0u64, 0u32)
+                }
+            }
+        }
+    }
+    if acted { sound_at(h.player, pe_hash("destruct"), 1.0f32, 1.0f32) }
+    true
+}
+
+/// Blast radius and EMC cost of a lens charge.
+@budget(max_heap_allocs: 0)
+pub fn lens_blast(charge: u8) -> (u8, u64) {
+    if charge == 0u8 { return (4u8, 384u64) }
+    if charge == 1u8 { return (8u8, 768u64) }
+    if charge == 2u8 { return (12u8, 1536u64) }
+    (16u8, 2304u64)
+}
+
+/// Fires the projectile of a held item.
+pub fn gear_fire(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let item = h.stack.item_hash
+    if item == pe_hash("hyperkinetic_lens") || item == pe_hash("catalytic_lens") {
+        ensure_emc(mut st)
+        let (radius, cost) = lens_blast(item_charge(h.stack.meta_id))
+        if !held_pay(st.emc, mut h, cost, true) { return false }
+        sound_at(h.player, pe_hash("power"), 1.0f32, 1.0f32)
+        return shot_fire(mut st, h.player, SHOT_LENS, radius, 1.5f64, 1.0f64)
+    }
+    if item == pe_hash("philosophers_stone") {
+        sound_at(h.player, pe_hash("transmute"), 1.0f32, 1.0f32)
+        return shot_fire(mut st, h.player, SHOT_RANDOMIZER, 0u8, 1.5f64, 1.0f64)
+    }
+    false
+}

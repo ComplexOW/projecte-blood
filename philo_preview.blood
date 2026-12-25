@@ -14,11 +14,13 @@ pub fn on_world_render_instanced() needs { marrow.Gpu, marrow.WorldRead } {
     if v.target_kind != marrow.TARGET_BLOCK || v.health <= 0.0f32 { return }
     let .Some((_, yaw, _)) = marrow.WorldRead.player_pose(p) else { return }
     let meta = (h.aux_val & 0xFFFF_FFFFu64).to_u32()
-    let .Some((rx, ry, rz)) = philo_area(item_mode(meta), item_charge(meta), v.target_face, yaw) else { return }
+    let sneak = (v.flags & marrow.PLAYER_FLAG_SNEAKING) != 0u32
+    let (bx, by, bz, face) = philo_aim(p, marrow.WorldRead.player_dim(p), sneak, v.game_mode == marrow.GAME_MODE_CREATIVE, v.target_bx, v.target_by, v.target_bz, v.target_face)
+    let .Some((rx, ry, rz)) = philo_area(item_mode(meta), item_charge(meta), face, yaw) else { return }
     let cam = marrow.Gpu.camera_pose()
-    let low = [(v.target_bx.to_f64() - cam.x).to_f32() - rx.to_f32() - 0.003f32,
-               (v.target_by.to_f64() - cam.y).to_f32() - ry.to_f32() - 0.003f32,
-               (v.target_bz.to_f64() - cam.z).to_f32() - rz.to_f32() - 0.003f32]
+    let low = [(bx.to_f64() - cam.x).to_f32() - rx.to_f32() - 0.003f32,
+               (by.to_f64() - cam.y).to_f32() - ry.to_f32() - 0.003f32,
+               (bz.to_f64() - cam.z).to_f32() - rz.to_f32() - 0.003f32]
     let high = [low[0u64] + 2.0f32 * rx.to_f32() + 1.006f32,
                 low[1u64] + 2.0f32 * ry.to_f32() + 1.006f32,
                 low[2u64] + 2.0f32 * rz.to_f32() + 1.006f32]

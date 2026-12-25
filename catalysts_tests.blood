@@ -1,0 +1,265 @@
+namespace projecte_blood
+
+/// Block states the gear tests register, by ID.
+pub const T_STONE: u32 = 21u32
+/// Bedrock.
+pub const T_BEDROCK: u32 = 24u32
+/// Water source.
+pub const T_WATER: u32 = 30u32
+/// Lava source.
+pub const T_LAVA: u32 = 31u32
+/// Flowing lava.
+pub const T_LAVA_FLOW: u32 = 32u32
+
+/// A simulated world with one survival player at (2.5, 64, 2.5) in a loaded chunk and common blocks.
+pub fn gear_sim() -> std.sync.Shared<std.sync.Mutex<marrow.SimState>> {
+    let s = marrow.sim_new()
+    let _ = marrow.sim_add_player(s, 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 2.5f64 })
+    let v = marrow.player_vitals_empty()
+    v.health = 10.0f32
+    v.max_health = 20.0f32
+    v.food = 10u32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(s, 1u32, .Some(v))
+    for cx in -2i32..3i32 {
+        for cz in -2i32..3i32 { marrow.sim_set_chunk_loaded(s, 0i32, cx, cz, true) }
+    }
+    let cube = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32]
+    let full = marrow.BLOCK_FULL_CUBE | marrow.BLOCK_STURDY_UP | marrow.BLOCK_STURDY_DOWN | marrow.BLOCK_STURDY_NORTH | marrow.BLOCK_STURDY_SOUTH | marrow.BLOCK_STURDY_WEST | marrow.BLOCK_STURDY_EAST
+    let water = marrow.BLOCK_FLUID_WATER | marrow.BLOCK_REPLACEABLE
+    let lava = marrow.BLOCK_FLUID_LAVA | marrow.BLOCK_REPLACEABLE
+    marrow.sim_register_block_state(s, T_STONE, "minecraft:stone", true, full, 1.5f32, cube)
+    marrow.sim_register_block_state(s, T_BEDROCK, "minecraft:bedrock", true, full, -1.0f32, cube)
+    marrow.sim_register_block_state(s, 25u32, "minecraft:obsidian", true, full, 50.0f32, cube)
+    marrow.sim_register_block_state(s, 26u32, "minecraft:cobblestone", true, full, 2.0f32, cube)
+    marrow.sim_register_block_state(s, 27u32, "minecraft:sand", true, full, 0.5f32, cube)
+    marrow.sim_register_block_state(s, 28u32, "minecraft:glass", true, full, 0.3f32, cube)
+    marrow.sim_register_block_state(s, 29u32, "minecraft:fire", true, marrow.BLOCK_REPLACEABLE, 0.0f32, [])
+    marrow.sim_register_block_state(s, T_WATER, "minecraft:water[level=0]", true, water | marrow.BLOCK_FLUID_SOURCE, 100.0f32, [])
+    marrow.sim_register_block_state(s, T_LAVA, "minecraft:lava[level=0]", true, lava | marrow.BLOCK_FLUID_SOURCE, 100.0f32, [])
+    marrow.sim_register_block_state(s, T_LAVA_FLOW, "minecraft:lava[level=3]", false, lava, 100.0f32, [])
+    marrow.sim_register_block_state(s, 33u32, "minecraft:cauldron", true, 0u32, 2.0f32, cube)
+    marrow.sim_register_block_state(s, 34u32, "minecraft:water_cauldron[level=3]", true, 0u32, 2.0f32, cube)
+    marrow.sim_register_block_state(s, 35u32, "minecraft:oak_slab[type=bottom,waterlogged=false]", true, 0u32, 2.0f32, cube)
+    marrow.sim_register_block_state(s, 36u32, "minecraft:oak_slab[type=bottom,waterlogged=true]", false, marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_SOURCE, 2.0f32, cube)
+    marrow.sim_register_block_state(s, 37u32, "minecraft:ice", true, full, 0.5f32, cube)
+    marrow.sim_register_block_state(s, 38u32, "minecraft:snow[layers=1]", true, marrow.BLOCK_REPLACEABLE, 0.1f32, [])
+    marrow.sim_register_block_state(s, 39u32, "minecraft:snow[layers=2]", false, 0u32, 0.1f32, [])
+    s
+}
+
+/// Gives the test player an item with stored EMC, charge and mode.
+pub fn give_gear(slot: u16, item: str, emc: u64, charge: u8, mode: u8) -> marrow.EventContext needs { marrow.WorldRead, marrow.WorldWrite } {
+    let st = st_plain(prim.id_hash_full(item), 1i32)
+    let m = item_with_emc(0u32, emc) ?? 0u32
+    m = item_with_charge(m, charge) ?? 0u32
+    m = item_with_mode(m, mode) ?? 0u32
+    st.meta_id = m
+    assert marrow.WorldWrite.set_player_slot(1u32, slot, st_to_handle(st))
+    let ev = marrow.event_context_empty()
+    ev.player_id = 1u32
+    ev.item_hash = st.item_hash
+    ev.x = 2i32
+    ev.y = 63i32
+    ev.z = 2i32
+    ev.face = 1u8
+    ev.hand = if slot == 40u16 { 1u8 } else { 0u8 }
+    ev
+}
+
+/// Stored EMC of the item in a slot of the test player.
+pub fn slot_emc(slot: u16) -> u64 needs { marrow.WorldRead } {
+    item_emc(st_from_handle(marrow.WorldRead.player_slot_get(1u32, slot)).meta_id)
+}
+
+/// Fresh server state for a test.
+pub fn gear_state() -> ServerAnchor { server_anchor_new() }
+
+/// SNBT of the entities spawned so far with their type hashes.
+pub fn spawned(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> Vec<(u64, str)> {
+    std.sync.Shared.with_mutex<marrow.SimState, Vec<(u64, str)>>(s, |mut st: marrow.SimState| -> Vec<(u64, str)> {
+        let out = Vec.new<(u64, str)>()
+        for e in st.world_ops.spawned_nbt { out.push((e.type_hash, e.snbt.clone())) }
+        out
+    })
+}
+
+test "catalyst digs its box, charges per block and leaves protected and hard blocks" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_deny_interact(s, 0i32, 3i32, 63i32, 2i32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.fill_box(0i32, 0i32, 58i32, 0i32, 4i32, 63i32, 4i32, T_STONE)
+        marrow.WorldWrite.set_block(0i32, 1i32, 63i32, 1i32, T_BEDROCK)
+        marrow.WorldWrite.set_block(0i32, 1i32, 63i32, 2i32, 25u32)
+        let ev = give_gear(0u16, "projecte:destruction_catalyst", 100u64, 0u8, 0u8)
+        assert gear_use(mut b[0u64], ev)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 0u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 1i32) == T_BEDROCK
+        assert marrow.WorldRead.get_block(0i32, 1i32, 63i32, 2i32) == 25u32
+        assert marrow.WorldRead.get_block(0i32, 3i32, 63i32, 2i32) == T_STONE
+        assert marrow.WorldRead.get_block(0i32, 2i32, 62i32, 2i32) == T_STONE
+        // Six blocks at eight EMC.
+        assert slot_emc(0u16) == 52u64
+        // The next layer takes the last six payments, then the EMC is gone.
+        ev.y = 62i32
+        assert gear_use(mut b[0u64], ev)
+        assert slot_emc(0u16) == 4u64
+        ev.x = 40i32
+        assert !gear_use(mut b[0u64], ev)
+        ev.x = 2i32
+        ev.item_hash = pe_hash("catalytic_lens")
+        assert !gear_use(mut b[0u64], ev)
+        let bad = give_gear(0u16, "projecte:destruction_catalyst", 100u64, 9u8, 0u8)
+        bad.y = 61i32
+        assert !gear_use(mut b[0u64], bad)
+        assert slot_emc(0u16) == 100u64
+    }
+}
+
+test "catalyst depths and boxes match upstream" {
+    assert catalyst_depth(false, 0u8) == 1i32 && catalyst_depth(false, 1u8) == 4i32 && catalyst_depth(false, 3u8) == 16i32
+    assert catalyst_depth(true, 0u8) == 1i32 && catalyst_depth(true, 7u8) == 64i32
+    let down = deep_box(0i32, 10i32, 0i32, 1u8, 1i32, 3i32)
+    assert down == [-1i32, 7i32, -1i32, 1i32, 10i32, 1i32]
+    let east = deep_box(0i32, 10i32, 0i32, 4u8, 1i32, 3i32)
+    assert east == [0i32, 9i32, -1i32, 3i32, 11i32, 1i32]
+}
+
+test "charge and mode keys stay in range and use the right hand" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let _ = give_gear(40u16, "projecte:philosophers_stone", 0u64, 3u8, 2u8)
+        assert gear_key(mut b[0u64], 1u32, KEY_CHARGE)
+        assert !gear_key(mut b[0u64], 1u32, KEY_CHARGE)
+        assert gear_key(mut b[0u64], 1u32, KEY_MODE)
+        let st = st_from_handle(marrow.WorldRead.player_slot_get(1u32, 40u16))
+        assert item_charge(st.meta_id) == 4u8 && item_mode(st.meta_id) == 0u8
+        assert !gear_key(mut b[0u64], 1u32, 99u16)
+        assert !gear_key(mut b[0u64], 7u32, KEY_CHARGE)
+        let msgs = marrow.sim_player_messages(s)
+        assert msgs.len() == 1u64 && msgs[0u64].text.contains("mode.projecte.philosopher.1")
+        let _ = give_gear(0u16, "projecte:divining_rod_1", 0u64, 0u8, 0u8)
+        marrow.WorldWrite.set_player_slot(1u32, 40u16, marrow.stack_handle_empty())
+        assert !gear_key(mut b[0u64], 1u32, KEY_MODE)
+    }
+}
+
+test "lens costs its blast and explodes where it lands" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let ev = give_gear(0u16, "projecte:hyperkinetic_lens", 800u64, 1u8, 0u8)
+        ev.face = 255u8
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 8i32, 6i32, 70i32, 8i32, T_STONE)
+        assert gear_use(mut b[0u64], ev)
+        assert slot_emc(0u16) == 32u64
+        assert !gear_use(mut b[0u64], ev)
+        assert b[0u64].shots.len() == 1u64
+        for _i in 0u32..12u32 { shots_tick(mut b[0u64]) }
+        assert b[0u64].shots.is_empty()
+        let made = spawned(s)
+        assert made.len() == 2u64
+        let (kind, nbt) = made[1u64]
+        assert kind == mc_hash("tnt") && nbt.starts_with("{fuse:0s,explosion_power:8.0f")
+        assert marrow.WorldRead.get_block(0i32, 2i32, 65i32, 8i32) == T_STONE
+    }
+}
+
+test "water shots cool lava but not in protected blocks, and place water once" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_deny_interact(s, 0i32, 2i32, 64i32, 5i32)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 5i32, T_LAVA)
+        marrow.WorldWrite.set_block(0i32, 1i32, 64i32, 5i32, T_LAVA_FLOW)
+        marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 5i32, T_LAVA)
+        marrow.WorldWrite.fill_box(0i32, 0i32, 60i32, 9i32, 5i32, 70i32, 9i32, T_STONE)
+        let at = marrow.Vec3d { x: 2.5f64, y: 65.5f64, z: 3.5f64 }
+        assert shot_spawn(mut b[0u64], 1u32, 0i32, at, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 1.5f64 }, SHOT_WATER, 0u8)
+        for _i in 0u32..8u32 { shots_tick(mut b[0u64]) }
+        assert marrow.WorldRead.get_block(0i32, 3i32, 64i32, 5i32) == 25u32
+        assert marrow.WorldRead.get_block(0i32, 1i32, 64i32, 5i32) == 26u32
+        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 5i32) == T_LAVA
+        assert marrow.WorldRead.get_block(0i32, 2i32, 65i32, 8i32) == T_WATER
+        assert b[0u64].shots.is_empty()
+    }
+}
+
+test "fluids fill cauldrons and slabs, stop at solid blocks and never enter the Nether" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        marrow.WorldWrite.set_block(0i32, 2i32, 63i32, 2i32, 33u32)
+        assert place_fluid(1u32, 0i32, 2i32, 63i32, 2i32, 1u8, true)
+        assert marrow.WorldRead.get_block(0i32, 2i32, 63i32, 2i32) == 34u32
+        marrow.WorldWrite.set_block(0i32, 4i32, 63i32, 2i32, 35u32)
+        assert place_fluid(1u32, 0i32, 4i32, 63i32, 2i32, 1u8, true)
+        assert marrow.WorldRead.get_block(0i32, 4i32, 63i32, 2i32) == 36u32
+        marrow.WorldWrite.fill_box(0i32, 6i32, 63i32, 2i32, 6i32, 64i32, 2i32, T_STONE)
+        assert !place_fluid(1u32, 0i32, 6i32, 63i32, 2i32, 1u8, false)
+        assert !place_fluid(1u32, -1i32, 6i32, 64i32, 2i32, 1u8, true)
+        assert !place_fluid(1u32, 0i32, 6i32, 64i32, 2i32, 9u8, true)
+        assert (drained(36u32) ?? 0u32) == 35u32
+        assert (drained(T_WATER) ?? 9u32) == 0u32
+        assert drained(T_LAVA_FLOW) is .None
+    }
+}
+
+test "randomizer swaps a listed mob for EMC and leaves others alone" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    marrow.sim_set_registry_ids(s, mc_hash("entity_type"), ["minecraft:cow", "minecraft:pig", "minecraft:zombie"])
+    marrow.sim_add_tag(s, prim.id_hash_full("projecte:randomizer/peaceful"), resource.key_from_bits(mc_hash("cow")))
+    marrow.sim_add_tag(s, prim.id_hash_full("projecte:randomizer/peaceful"), resource.key_from_bits(mc_hash("pig")))
+    let cow = marrow.sim_add_entity(s, "minecraft:cow", 0i32, marrow.Vec3d { x: 2.5f64, y: 64.0f64, z: 6.5f64 }, 0.45f32, 1.4f32, 10.0f32)
+    let zombie = marrow.sim_add_entity(s, "minecraft:zombie", 0i32, marrow.Vec3d { x: 8.5f64, y: 64.0f64, z: 6.5f64 }, 0.3f32, 1.9f32, 20.0f32)
+    let flags = marrow.ENTITY_FLAG_LIVING | marrow.ENTITY_FLAG_MOB
+    marrow.sim_set_entity_flags(s, cow, flags)
+    marrow.sim_set_entity_flags(s, zombie, flags)
+    provide { marrow.SimHost(s) } {
+        let a = gear_state()
+        let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+        let push = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 1.5f64 }
+        // No fuel: the cow stays.
+        assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
+        for _i in 0u32..4u32 { shots_tick(mut b[0u64]) }
+        assert b[0u64].shots.is_empty()
+        assert marrow.WorldRead.entity_get(cow) is .Some(_)
+        assert marrow.WorldWrite.set_player_slot(1u32, 9u16, st_to_handle(st_plain(mc_hash("coal"), 4i32)))
+        assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 8.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
+        assert shot_spawn(mut b[0u64], 1u32, 0i32, marrow.Vec3d { x: 2.5f64, y: 65.0f64, z: 3.0f64 }, push, SHOT_RANDOMIZER, 0u8)
+        for _i in 0u32..4u32 { shots_tick(mut b[0u64]) }
+        assert marrow.WorldRead.entity_get(zombie) is .Some(_)
+        assert marrow.WorldRead.entity_get(cow) is .None
+        assert marrow.WorldRead.player_slot_get(1u32, 9u16).amount == 1i64
+        let made = spawned(s)
+        let (kind, _) = made[made.len() - 1u64]
+        assert kind == mc_hash("pig")
+    }
+}
+
+test "arrows steer toward the nearest mob by at most a quarter turn" {
+    let fwd = marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 2.0f64 }
+    let near = steer(fwd, marrow.Vec3d { x: 3.0f64, y: 0.0f64, z: 3.0f64 })
+    assert std.f64.abs(near.x - near.z) < 0.0001f64 && std.f64.abs(vec_len(near) - 1.0f64) < 0.0001f64
+    let back = steer(fwd, marrow.Vec3d { x: 1.0f64, y: 0.0f64, z: -5.0f64 })
+    assert back.x > 0.999f64 && std.f64.abs(back.z) < 0.0001f64
+    let same = steer(fwd, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 })
+    assert same.z == 2.0f64
+}
+
+test "number text for entity data is exact and rejects bad values" {
+    assert fixed6(1.5f64) == "1.500000" && fixed6(-0.25f64) == "-0.250000" && fixed6(0.0000001f64) == "0.000000"
+    assert fixed6(std.f64.sqrt(-1.0f64)) == "0.0"
+    assert snbt_uuid((0xFFFF_FFFF_0000_0001u64, 0x8000_0000_7FFF_FFFFu64)) == "[I;-1,1,-2147483648,2147483647]"
+}

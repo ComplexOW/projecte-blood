@@ -27,6 +27,7 @@ pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite,
     s[0u64].sessions = Vec.new<Session>()
     s[0u64].rates.clear()
     machine_load(mut s[0u64])
+    s[0u64].shots.clear()
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
 }
@@ -93,11 +94,16 @@ pub fn on_item_action() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite
         marrow.Core.cancel_event()
         return
     }
-    if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 || ev.face <= 5u8 { return }
-    if ev.item_hash != pe_hash("transmutation_tablet") { return }
+    if ev.player_id == 0u32 || (ev.flags & OTHER_USES) != 0u32 { return }
+    let gear: bool = is_gear(ev.item_hash)
+    if !gear && (ev.face <= 5u8 || ev.item_hash != pe_hash("transmutation_tablet")) { return }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if gear {
+        if gear_use(mut s[0u64], ev) { marrow.Core.cancel_event() }
+        return
+    }
     if open_menu(mut s[0u64], ev.player_id, KIND_TRANSMUTE, 1u8, 0u64, 0i32, 0i32, 0i32, 0i32) { marrow.Core.cancel_event() }
 }
 

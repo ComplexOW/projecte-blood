@@ -54,6 +54,19 @@ priv fn philo_area(mode: u8, charge: u8, face: u8, yaw: f32) -> Option<(i32, i32
     .Some((0i32, 0i32, d))
 }
 
+/// The block the stone works on: what the player clicked or, while sneaking, a fluid source in front of it.
+@budget(max_heap_allocs: 0)
+priv fn philo_aim(p: u32, dim: i32, sneak: bool, creative: bool, x: i32, y: i32, z: i32, face: u8) -> (i32, i32, i32, u8) needs { marrow.WorldRead } {
+    if !sneak { return (x, y, z, face) }
+    let .Some((pos, yaw, pitch)) = marrow.WorldRead.player_pose(p) else { return (x, y, z, face) }
+    let up = (marrow.WorldRead.player_eye_height(p) ?? 1.62f32).to_f64()
+    let eye = marrow.Vec3d { x: pos.x, y: pos.y + up, z: pos.z }
+    let flags = marrow.RAYCAST_OUTLINE | marrow.RAYCAST_HIT_FLUIDS | marrow.RAYCAST_FLUID_SOURCE_ONLY
+    let .Some(b) = marrow.WorldRead.raycast_shapes(dim, eye, look_dir(yaw, pitch), if creative { 5.0f32 } else { 4.5f32 }, flags) else { return (x, y, z, face) }
+    if (facts_of(b.block_id).flags & marrow.BLOCK_FLUID_SOURCE) == 0u32 { return (x, y, z, face) }
+    (b.x, b.y, b.z, if b.face <= 5u8 { b.face } else { 1u8 })
+}
+
 priv fn philo_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let p = ev.player_id
     if p == 0u32 || ev.face > 5u8 || ev.hand > 1u8 || ev.dim != marrow.WorldRead.player_dim(p) { return false }
@@ -64,22 +77,26 @@ priv fn philo_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.W
     let stack = st_from_handle(marrow.WorldRead.player_slot_get(p, slot.to_u16()))
     if stack.count != 1i32 || stack.item_hash != pe_hash("philosophers_stone") { return false }
     let .Some((pos, yaw, _)) = marrow.WorldRead.player_pose(p) else { return false }
+    let sneak = (ev.flags & FLAG_SNEAK) != 0u32
+    let (ax, ay, az, face) = philo_aim(p, ev.dim, sneak, creative, ev.x, ev.y, ev.z, ev.face)
+    if !marrow.WorldRead.player_may_interact(p, ev.dim, ax, ay, az) { return false }
     let eye = marrow.WorldRead.player_eye_height(p) ?? 1.62f32
-    let dx = std.f64.max(0.0f64, std.f64.abs(pos.x - ev.x.to_f64() - 0.5f64) - 0.5f64)
-    let dy = std.f64.max(0.0f64, std.f64.abs(pos.y + eye.to_f64() - ev.y.to_f64() - 0.5f64) - 0.5f64)
-    let dz = std.f64.max(0.0f64, std.f64.abs(pos.z - ev.z.to_f64() - 0.5f64) - 0.5f64)
+    let dx = std.f64.max(0.0f64, std.f64.abs(pos.x - ax.to_f64() - 0.5f64) - 0.5f64)
+    let dy = std.f64.max(0.0f64, std.f64.abs(pos.y + eye.to_f64() - ay.to_f64() - 0.5f64) - 0.5f64)
+    let dz = std.f64.max(0.0f64, std.f64.abs(pos.z - az.to_f64() - 0.5f64) - 0.5f64)
     let limit = if creative { 25.0f64 } else { 20.25f64 }
     if !(dx * dx + dy * dy + dz * dz <= limit) { return false }
-    let .Some((rx, ry, rz)) = philo_area(item_mode(stack.meta_id), item_charge(stack.meta_id), ev.face, yaw) else { return false }
-    let first = marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)
+    let .Some((rx, ry, rz)) = philo_area(item_mode(stack.meta_id), item_charge(stack.meta_id), face, yaw) else { return false }
+    let first = marrow.WorldRead.get_block(ev.dim, ax, ay, az)
     let name = philo_name(first)
-    let .Some((origin, target)) = philo_rule(name, (ev.flags & FLAG_SNEAK) != 0u32) else { return false }
+    let .Some((origin, target)) = philo_rule(name, sneak) else { return false }
     let .Some(result) = philo_result(name, origin, target) else { return false }
     let changed = false
-    for x in (ev.x - rx)..(ev.x + rx + 1i32) {
-        for z in (ev.z - rz)..(ev.z + rz + 1i32) {
+    let roll = marrow.Core.tick() * 6364136223846793005u64 + 1442695040888963407u64
+    for x in (ax - rx)..(ax + rx + 1i32) {
+        for z in (az - rz)..(az + rz + 1i32) {
             if !marrow.WorldRead.is_loaded(ev.dim, x >> 4i32, z >> 4i32) { continue }
-            for y in (ev.y - ry)..(ev.y + ry + 1i32) {
+            for y in (ay - ry)..(ay + ry + 1i32) {
                 let id = marrow.WorldRead.get_block(ev.dim, x, y, z)
                 if id == 0u32 { continue }
                 let dst = result
@@ -90,6 +107,9 @@ priv fn philo_use(ev: marrow.EventContext) -> bool needs { marrow.Core, marrow.W
                 if dst == 0u32 || !marrow.WorldRead.player_may_interact(p, ev.dim, x, y, z) { continue }
                 marrow.WorldWrite.set_block(ev.dim, x, y, z, dst)
                 changed = true
+                if rnd_below(mut roll, 8u64) == 0u64 {
+                    let _ = marrow.WorldWrite.spawn_particle(ev.dim, mc_hash("large_smoke"), marrow.Vec3d { x: x.to_f64(), y: y.to_f64() + 1.0f64, z: z.to_f64() }, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.0f32, 2u32, 0u64, 0u32)
+                }
             }
         }
     }

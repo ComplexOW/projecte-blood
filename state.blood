@@ -26,6 +26,10 @@ pub struct ServerState {
     pub rates: Vec<(u32, u64, u32)>
     /// Receive buffer.
     pub buf: Vec<u8>
+    /// Random number state of rings, shots and pedestals.
+    pub rng: u64
+    /// Projectiles in flight.
+    pub shots: Vec<Shot>
 }
 
 /// Boxed server state.
@@ -49,6 +53,8 @@ pub fn server_anchor_new() -> ServerAnchor {
         next_sid: 1u32
         rates: Vec.new<(u32, u64, u32)>()
         buf: Vec.filled<u8>(MAX_C2S, 0u8)
+        rng: 0u64
+        shots: Vec.new<Shot>()
     }) }
 }
 
@@ -74,21 +80,7 @@ pub fn registered_items() -> Set<u64> needs { marrow.Data } {
 }
 
 /// Every registered item ID.
-pub fn item_ids() -> Vec<str> needs { marrow.Data } {
-    let out: Vec<str> = Vec.new<str>()
-    let reg: u64 = mc_hash("item")
-    let probe: [u8; 0] = []
-    let n: i64 = marrow.Data.registry_ids(reg, mut probe)
-    if n <= 0i64 || n > 4000000i64 { return out }
-    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
-    if marrow.Data.registry_ids(reg, mut raw.view_of_mut()) != n { return out }
-    let .Ok { value: text } = (try std.text.from_utf8_slice(raw.view_of())) else { return out }
-    for line in text.lines() {
-        let id: str = line.trim()
-        if !id.is_empty() { out.push(move id) }
-    }
-    out
-}
+pub fn item_ids() -> Vec<str> needs { marrow.Data } { registry_names("item") }
 
 /// Whether an item exists in this pack.
 pub fn item_exists(items: Set<u64>, item: u64) -> bool { items.is_empty() || items.contains(item) }

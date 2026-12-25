@@ -1,0 +1,622 @@
+namespace projecte_blood
+
+/// Exploding lens shot. The charge field holds its blast radius.
+pub const SHOT_LENS: u8 = 1u8
+/// Turns a mob into another one.
+pub const SHOT_RANDOMIZER: u8 = 2u8
+/// Water shot of the evertide amulet.
+pub const SHOT_WATER: u8 = 3u8
+/// Lava shot of the volcanite amulet.
+pub const SHOT_LAVA: u8 = 4u8
+/// Fire shot. Charge 1 means the arcana ring fired it.
+pub const SHOT_FIRE: u8 = 5u8
+/// Lightning shot. Charge 1 means the arcana ring fired it.
+pub const SHOT_WIND: u8 = 6u8
+/// Vanilla arrow steered toward the nearest mob.
+pub const SHOT_ARROW: u8 = 7u8
+priv const SHOT_LIFE: u32 = 400u32
+priv const SHOT_MAX: u64 = 1024u64
+
+/// One projectile in flight. The server moves it and decides what it hits. The game entity shows it.
+@derive(Copy)
+pub struct Shot {
+    /// Game entity.
+    pub id: ai.EntityId
+    /// `SHOT_*`.
+    pub kind: u8
+    /// Meaning depends on the kind.
+    pub charge: u8
+    /// Player who fired it, or zero.
+    pub owner: u32
+    /// Dimension.
+    pub dim: i32
+    /// Position.
+    pub pos: marrow.Vec3d
+    /// Blocks per tick.
+    pub vel: marrow.Vec3d
+    /// Ticks since it was fired.
+    pub age: u32
+    /// Homing target.
+    pub target: ai.EntityId
+    /// Ticks until a new target may be chosen.
+    pub wait: u8
+}
+
+/// `v` with six decimals and no exponent.
+pub fn fixed6(v: f64) -> str {
+    if !std.f64.is_finite(v) || std.f64.abs(v) > 1000000000.0f64 { return "0.0" }
+    let n = (std.f64.abs(v) * 1000000.0f64 + 0.5f64).to_u64()
+    let frac = std.text.show<u64>(1000000u64 + n % 1000000u64)
+    let whole = n / 1000000u64
+    let sign = if v < 0.0f64 && n > 0u64 { "-" } else { "" }
+    "$sign$whole.${frac[1u64..7u64]}"
+}
+
+/// A UUID as an SNBT integer array.
+pub fn snbt_uuid(uuid: (u64, u64)) -> str {
+    let (hi, lo) = uuid
+    let s = "[I;"
+    let i = 0u64
+    for part in [hi >> 32u64, hi & 0xFFFF_FFFFu64, lo >> 32u64, lo & 0xFFFF_FFFFu64] {
+        if i > 0u64 { s.push(",") }
+        let v = if part > 0x7FFF_FFFFu64 { part.to_i64() - 0x1_0000_0000i64 } else { part.to_i64() }
+        std.text.push_i64(mut s, v)
+        i += 1u64
+    }
+    s.push("]")
+    s
+}
+
+/// Unit look direction.
+pub fn look_dir(yaw: f32, pitch: f32) -> marrow.Vec3d {
+    let y = yaw.to_f64() * 0.017453292519943295f64
+    let p = pitch.to_f64() * 0.017453292519943295f64
+    let c = std.f64.cos(p)
+    marrow.Vec3d { x: 0.0f64 - std.f64.sin(y) * c, y: 0.0f64 - std.f64.sin(p), z: std.f64.cos(y) * c }
+}
+
+/// `a + b * k`.
+pub fn vec_add(a: marrow.Vec3d, b: marrow.Vec3d, k: f64) -> marrow.Vec3d {
+    marrow.Vec3d { x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k }
+}
+
+/// Length of `v`.
+pub fn vec_len(v: marrow.Vec3d) -> f64 { std.f64.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) }
+
+/// Eye position of a player.
+pub fn eye_of(player: u32) -> marrow.Vec3d needs { marrow.WorldRead } {
+    let p = marrow.WorldRead.player_pos(player)
+    marrow.Vec3d { x: p.x, y: p.y + (marrow.WorldRead.player_eye_height(player) ?? 1.62f32).to_f64(), z: p.z }
+}
+
+priv fn shot_entity(kind: u8) -> u64 {
+    if kind == SHOT_LENS { return pe_hash("lens_projectile") }
+    if kind == SHOT_RANDOMIZER { return pe_hash("mob_randomizer") }
+    if kind == SHOT_WATER { return pe_hash("water_projectile") }
+    if kind == SHOT_LAVA { return pe_hash("lava_projectile") }
+    if kind == SHOT_FIRE { return pe_hash("fire_projectile") }
+    if kind == SHOT_WIND { return pe_hash("swrg_projectile") }
+    mc_hash("arrow")
+}
+
+/// Fires a shot from a player's eyes along their view.
+pub fn shot_fire(mut st: ServerState, player: u32, kind: u8, charge: u8, speed: f64, inaccuracy: f64) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite
+} {
+    let .Some((_, yaw, pitch)) = marrow.WorldRead.player_pose(player) else { return false }
+    let .Some(v) = marrow.WorldRead.player_vitals(player) else { return false }
+    let d = look_dir(yaw, pitch)
+    let spread = 0.0172275f64 * inaccuracy
+    let vel = marrow.Vec3d {
+        x: (d.x + rnd_spread(mut st.rng, spread)) * speed + v.vx,
+        y: (d.y + rnd_spread(mut st.rng, spread)) * speed + (if (v.flags & marrow.PLAYER_FLAG_ON_GROUND) != 0u32 { 0.0f64 } else { v.vy }),
+        z: (d.z + rnd_spread(mut st.rng, spread)) * speed + v.vz,
+    }
+    let eye = eye_of(player)
+    let at = marrow.Vec3d { x: eye.x, y: eye.y - 0.1f64, z: eye.z }
+    shot_spawn(mut st, player, marrow.WorldRead.player_dim(player), at, vel, kind, charge)
+}
+
+/// Adds a shot at a point. `owner` may be zero.
+pub fn shot_spawn(mut st: ServerState, owner: u32, dim: i32, at: marrow.Vec3d, vel: marrow.Vec3d, kind: u8, charge: u8) -> bool needs {
+    marrow.WorldRead, marrow.WorldWrite
+} {
+    if st.shots.len() >= SHOT_MAX { return false }
+    let nbt = "{Motion:[${fixed6(vel.x)}d,${fixed6(vel.y)}d,${fixed6(vel.z)}d]"
+    if owner != 0u32 {
+        if marrow.WorldRead.player_uuid(owner) is .Some(u) {
+            nbt.push(",Owner:")
+            nbt.push(snbt_uuid(u))
+        }
+    }
+    nbt.push(if kind == SHOT_ARROW { ",damage:2.0d,pickup:0b}" } else { ",NoGravity:1b}" })
+    let id = marrow.WorldWrite.spawn_entity_nbt(dim, at, shot_entity(kind), nbt)
+    if ai.EntityId.is_null(id) { return false }
+    st.shots.push(Shot {
+        id: id, kind: kind, charge: charge, owner: owner, dim: dim, pos: at, vel: vel, age: 0u32,
+        target: ai.EntityId.null(), wait: 0u8,
+    })
+    true
+}
+
+/// Distance along the segment `from + dir * [0, 1]` where it enters a box, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn seg_box(from: marrow.Vec3d, dir: marrow.Vec3d, lo: marrow.Vec3d, hi: marrow.Vec3d) -> Option<f64> {
+    let o = [from.x, from.y, from.z]
+    let d = [dir.x, dir.y, dir.z]
+    let a = [lo.x, lo.y, lo.z]
+    let b = [hi.x, hi.y, hi.z]
+    let t0 = 0.0f64
+    let t1 = 1.0f64
+    for i in 0u64..3u64 {
+        if std.f64.abs(d[i]) < 0.000000001f64 {
+            if o[i] < a[i] || o[i] > b[i] { return .None }
+        } else {
+            let p = (a[i] - o[i]) / d[i]
+            let q = (b[i] - o[i]) / d[i]
+            t0 = std.f64.max(t0, std.f64.min(p, q))
+            t1 = std.f64.min(t1, std.f64.max(p, q))
+        }
+    }
+    if t0 > t1 { return .None }
+    .Some(t0)
+}
+
+/// Live entities touching a box.
+pub fn near_entities(dim: i32, lo: marrow.Vec3d, hi: marrow.Vec3d) -> Vec<(ai.EntityId, marrow.EntityInfo)> needs { marrow.WorldRead } {
+    let ids: Vec<ai.EntityId> = Vec.filled<ai.EntityId>(NEAR_MAX, ai.EntityId.null())
+    let n = marrow.WorldRead.entity_query_box(dim, lo, hi, mut ids.view_of_mut()).to_u64()
+    let out = Vec.new<(ai.EntityId, marrow.EntityInfo)>()
+    let i = 0u64
+    while i < n && i < NEAR_MAX {
+        if marrow.WorldRead.entity_get(ids[i]) is .Some(e) {
+            if (e.flags & marrow.ENTITY_FLAG_SPECTATOR) == 0u32 && e.dim == dim { out.push((ids[i], e)) }
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Box around a point.
+pub fn box_around(p: marrow.Vec3d, r: f64) -> (marrow.Vec3d, marrow.Vec3d) {
+    (marrow.Vec3d { x: p.x - r, y: p.y - r, z: p.z - r }, marrow.Vec3d { x: p.x + r, y: p.y + r, z: p.z + r })
+}
+
+/// Whole block holding a coordinate.
+@budget(max_heap_allocs: 0)
+pub fn block_of(v: f64) -> i32 { std.f64.floor(v).to_i32() }
+
+/// Moves every shot by one tick.
+pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let i = 0u64
+    while i < st.shots.len() {
+        let s = st.shots[i]
+        s.age += 1u32
+        let keep = if s.kind == SHOT_ARROW { arrow_tick(mut s) } else { shot_tick(mut st, mut s) }
+        if keep && s.age <= SHOT_LIFE {
+            st.shots[i] = s
+            i += 1u64
+        } else {
+            if s.kind != SHOT_ARROW { let _ = marrow.WorldWrite.entity_despawn(s.id) }
+            let _ = try st.shots.remove(i)
+        }
+    }
+}
+
+priv fn shot_tick(mut st: ServerState, mut s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let bx = block_of(s.pos.x)
+    let by = block_of(s.pos.y)
+    let bz = block_of(s.pos.z)
+    if !marrow.WorldRead.is_loaded(s.dim, bx >> 4i32, bz >> 4i32) { return false }
+    let here = facts_of(marrow.WorldRead.get_block(s.dim, bx, by, bz))
+    if s.kind != SHOT_WIND {
+        let drag = if (here.flags & marrow.BLOCK_FLUID_WATER) != 0u32 { 0.8f64 } else { 0.99f64 }
+        s.vel = marrow.Vec3d { x: s.vel.x * drag, y: s.vel.y * drag, z: s.vel.z * drag }
+    }
+    let len = vec_len(s.vel)
+    if !(len > 0.0001f64) || len > 100.0f64 { return false }
+    let dir = marrow.Vec3d { x: s.vel.x / len, y: s.vel.y / len, z: s.vel.z / len }
+    let best = 1.0f64
+    let hit_block: Option<marrow.BlockHit> = .None
+    if marrow.WorldRead.raycast_shapes(s.dim, s.pos, dir, len.to_f32(), marrow.RAYCAST_COLLISION) is .Some(b) {
+        hit_block = .Some(b)
+        best = b.dist.to_f64() / len
+    }
+    let to = vec_add(s.pos, s.vel, 1.0f64)
+    let lo = marrow.Vec3d { x: std.f64.min(s.pos.x, to.x) - 1.0f64, y: std.f64.min(s.pos.y, to.y) - 1.0f64, z: std.f64.min(s.pos.z, to.z) - 1.0f64 }
+    let hi = marrow.Vec3d { x: std.f64.max(s.pos.x, to.x) + 1.0f64, y: std.f64.max(s.pos.y, to.y) + 1.0f64, z: std.f64.max(s.pos.z, to.z) + 1.0f64 }
+    let hit_ent: Option<(ai.EntityId, marrow.EntityInfo)> = .None
+    for pair in near_entities(s.dim, lo, hi) {
+        let (id, e) = pair
+        if id.bits == s.id.bits || (e.flags & marrow.ENTITY_FLAG_LIVING) == 0u32 || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+        if s.owner != 0u32 && marrow.entity_player_id(id) is .Some(pid) {
+            if pid == s.owner { continue }
+        }
+        let a = marrow.Vec3d { x: e.bb_min.x - 0.3f64, y: e.bb_min.y - 0.3f64, z: e.bb_min.z - 0.3f64 }
+        let b = marrow.Vec3d { x: e.bb_max.x + 0.3f64, y: e.bb_max.y + 0.3f64, z: e.bb_max.z + 0.3f64 }
+        if seg_box(s.pos, s.vel, a, b) is .Some(t) {
+            if t < best {
+                best = t
+                hit_ent = .Some((id, e))
+            }
+        }
+    }
+    s.pos = vec_add(s.pos, s.vel, best)
+    if hit_ent is .Some((id, e)) {
+        shot_hit_entity(mut st, s, id, e)
+        return false
+    }
+    if hit_block is .Some(b) {
+        shot_hit_block(mut st, s, b)
+        return false
+    }
+    shot_fly(mut st, s)
+}
+
+priv fn shot_fly(mut st: ServerState, s: Shot) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let x = block_of(s.pos.x)
+    let y = block_of(s.pos.y)
+    let z = block_of(s.pos.z)
+    let f = facts_of(marrow.WorldRead.get_block(s.dim, x, y, z))
+    if s.kind == SHOT_LENS && (f.flags & marrow.BLOCK_FLUID_WATER) != 0u32 {
+        marrow.WorldWrite.play_sound(mc_hash("entity.generic.burn"), 0u64, s.dim, s.pos, 0.7f32, 1.6f32 + rnd_spread(mut st.rng, 0.4f64).to_f32(), 0u16)
+        let _ = marrow.WorldWrite.spawn_particle(s.dim, mc_hash("large_smoke"), s.pos, marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.0f32, 2u32, 0u64, 0u32)
+        return false
+    }
+    if s.kind == SHOT_WATER || s.kind == SHOT_LAVA {
+        let own = if s.kind == SHOT_WATER { marrow.BLOCK_FLUID_WATER } else { marrow.BLOCK_FLUID_LAVA }
+        if (f.flags & own) != 0u32 { return false }
+        if player_online(s.owner) { shot_quench(mut st, s, x, y, z) }
+    }
+    let .Some(w) = marrow.WorldRead.world_info(s.dim) else { return true }
+    if s.pos.y > (w.min_y + w.height).to_f64() + 1.0f64 && s.kind != SHOT_LENS && s.kind != SHOT_RANDOMIZER && s.kind != SHOT_FIRE {
+        // Upstream changes the weather here. Marrow keeps that behind the Host capability.
+        return false
+    }
+    true
+}
+
+/// Whether a player is still in the game.
+pub fn player_online(player: u32) -> bool needs { marrow.WorldRead } {
+    player != 0u32 && marrow.WorldRead.player_vitals(player) is .Some(_)
+}
+
+// Cools lava around a water shot and dries water around a lava shot.
+priv fn shot_quench(mut st: ServerState, s: Shot, x: i32, y: i32, z: i32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let water = s.kind == SHOT_WATER
+    let want = if water { marrow.BLOCK_FLUID_LAVA } else { marrow.BLOCK_FLUID_WATER }
+    let cells: Vec<u32> = Vec.filled<u32>(343u64, 0u32)
+    if marrow.WorldRead.get_blocks(s.dim, x - 3i32, y - 3i32, z - 3i32, 7u32, 7u32, 7u32, mut cells.view_of_mut()) != 343u32 { return }
+    let seen = Vec.new<(u32, u32)>()
+    for i in 0u64..343u64 {
+        let id = cells[i]
+        if id == 0u32 || id == marrow.BLOCK_UNLOADED { continue }
+        let flags = cached_flags(mut seen, id)
+        if (flags & want) == 0u32 { continue }
+        let bx = x - 3i32 + (i % 7u64).to_i32()
+        let bz = z - 3i32 + ((i / 7u64) % 7u64).to_i32()
+        let by = y - 3i32 + (i / 49u64).to_i32()
+        if !may_edit(s.owner, s.dim, bx, by, bz) { continue }
+        let ok = false
+        if water {
+            let to = if (flags & marrow.BLOCK_FLUID_SOURCE) != 0u32 { "minecraft:obsidian" } else { "minecraft:cobblestone" }
+            if marrow.WorldRead.block_state_id(to) is .Some(dst) { ok = marrow.WorldWrite.set_block_flags(s.dim, bx, by, bz, dst, 3u32) }
+        } else if drained(id) is .Some(dst) {
+            ok = marrow.WorldWrite.set_block_flags(s.dim, bx, by, bz, dst, 3u32)
+        }
+        if !ok { continue }
+        let sound = if water { mc_hash("entity.generic.burn") } else { mc_hash("block.fire.extinguish") }
+        marrow.WorldWrite.play_sound(sound, 0u64, s.dim, center_of(bx, by, bz), 0.5f32, 2.6f32 + rnd_spread(mut st.rng, 0.8f64).to_f32(), 0u16)
+    }
+}
+
+/// Block flags of a state, remembered in `seen` for one scan.
+pub fn cached_flags(mut seen: Vec<(u32, u32)>, id: u32) -> u32 needs { marrow.WorldRead } {
+    for e in seen {
+        let (k, v) = e
+        if k == id { return v }
+    }
+    let f = facts_of(id).flags
+    seen.push((id, f))
+    f
+}
+
+/// Middle of a block.
+pub fn center_of(x: i32, y: i32, z: i32) -> marrow.Vec3d {
+    marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64() + 0.5f64, z: z.to_f64() + 0.5f64 }
+}
+
+/// State left after a bucket takes the source fluid out of a block, or `.None` when it holds none.
+pub fn drained(id: u32) -> Option<u32> needs { marrow.WorldRead } {
+    let name = philo_name(id)
+    let (base, props) = philo_split(name)
+    if base == "minecraft:water" || base == "minecraft:lava" { return if props == "" || props == "[level=0]" { .Some(0u32) } else { .None } }
+    if base == "minecraft:bubble_column" { return .Some(0u32) }
+    if !props.contains("waterlogged=true") { return .None }
+    marrow.WorldRead.block_state_id(name.replace("waterlogged=true", "waterlogged=false"))
+}
+
+/// Hash of the block a state belongs to.
+pub fn block_hash_of(id: u32) -> u64 needs { marrow.WorldRead } {
+    if marrow.WorldRead.block_meta(id) is .Some(m) { return m.block_hash }
+    let (base, _) = philo_split(philo_name(id))
+    if base.is_empty() { 0u64 } else { prim.id_hash_full(base) }
+}
+
+/// Whether a block or item hash is in a tag.
+pub fn in_tag(tag: str, key: u64) -> bool needs { marrow.Data } {
+    key != 0u64 && marrow.Data.tag_has(prim.id_hash_full(tag), resource.key_from_bits(key))
+}
+
+/// Places a source of water or lava in the clicked block or in front of it.
+pub fn place_fluid(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8, water: bool) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if face > 5u8 || (water && dim == -1i32) { return false }
+    let fluid = if water { "minecraft:water" } else { "minecraft:lava" }
+    let name = philo_name(marrow.WorldRead.get_block(dim, x, y, z))
+    if name == "minecraft:cauldron" && may_edit(player, dim, x, y, z) {
+        let full = if water { "minecraft:water_cauldron[level=3]" } else { "minecraft:lava_cauldron" }
+        let .Some(id) = marrow.WorldRead.block_state_id(full) else { return false }
+        return marrow.WorldWrite.set_block_flags(dim, x, y, z, id, 3u32)
+    }
+    let (sx, sy, sz) = face_step(face)
+    for i in 0i32..2i32 {
+        let px = x + sx * i
+        let py = y + sy * i
+        let pz = z + sz * i
+        if !may_edit(player, dim, px, py, pz) { continue }
+        let id = marrow.WorldRead.get_block(dim, px, py, pz)
+        if id == marrow.BLOCK_UNLOADED { continue }
+        let at = philo_name(id)
+        if water && at.contains("waterlogged=false") {
+            let .Some(wet) = marrow.WorldRead.block_state_id(at.replace("waterlogged=false", "waterlogged=true")) else { continue }
+            return marrow.WorldWrite.set_block_flags(dim, px, py, pz, wet, 3u32)
+        }
+        if i == 0i32 { continue }
+        let f = facts_of(id)
+        let liquid = (f.flags & (marrow.BLOCK_FLUID_WATER | marrow.BLOCK_FLUID_LAVA)) != 0u32
+        if id != 0u32 && !liquid && (f.box_count > 0u32 && (f.flags & marrow.BLOCK_REPLACEABLE) == 0u32) { return false }
+        let .Some(dst) = marrow.WorldRead.block_state_id(fluid) else { return false }
+        if id != 0u32 && !liquid && !break_block(player, 40u16, dim, px, py, pz, id, f) { return false }
+        return marrow.WorldWrite.set_block_flags(dim, px, py, pz, dst, 3u32)
+    }
+    false
+}
+
+/// First stack of an item in a player's inventory, for paying a shot that landed.
+pub fn find_item(player: u32, item: u64) -> Option<Held> needs { marrow.WorldRead } {
+    let (ok, creative) = player_can_act(player)
+    if !ok { return .None }
+    for slot in 0u16..41u16 {
+        let h = marrow.WorldRead.player_slot_get(player, slot)
+        if h.key.bits == item && h.amount == 1i64 {
+            return .Some(Held { player: player, slot: slot, stack: st_from_handle(h), creative: creative })
+        }
+    }
+    .None
+}
+
+priv fn shot_pay(mut st: ServerState, s: Shot, item: str, cost: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    ensure_emc(mut st)
+    let .Some(h) = find_item(s.owner, pe_hash(if s.charge == 1u8 { "arcana_ring" } else { item })) else { return false }
+    held_pay(st.emc, mut h, cost, true)
+}
+
+/// Sets fire to a block space if fire can stay there.
+pub fn place_fire(player: u32, dim: i32, x: i32, y: i32, z: i32) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if marrow.WorldRead.get_block(dim, x, y, z) != 0u32 || !may_edit(player, dim, x, y, z) { return false }
+    let below = philo_split(philo_name(marrow.WorldRead.get_block(dim, x, y - 1i32, z)))
+    let (base, _) = below
+    let name = if base == "minecraft:soul_sand" || base == "minecraft:soul_soil" { "minecraft:soul_fire" } else { "minecraft:fire" }
+    let .Some(id) = marrow.WorldRead.block_state_id(name) else { return false }
+    marrow.WorldWrite.place_block_as(player, dim, x, y, z, id, 0u64)
+}
+
+/// Strikes lightning at a point.
+pub fn lightning(dim: i32, at: marrow.Vec3d) -> bool needs { marrow.WorldWrite } {
+    !ai.EntityId.is_null(marrow.WorldWrite.spawn_entity_nbt(dim, at, mc_hash("lightning_bolt"), ""))
+}
+
+priv fn shot_hit_block(mut st: ServerState, s: Shot, b: marrow.BlockHit) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    if s.kind == SHOT_LENS {
+        lens_explode(s)
+        return
+    }
+    if s.kind == SHOT_RANDOMIZER {
+        randomizer_puff(s)
+        return
+    }
+    if !player_online(s.owner) { return }
+    if s.kind == SHOT_WATER {
+        let _ = place_fluid(s.owner, s.dim, b.x, b.y, b.z, b.face, true)
+    } else if s.kind == SHOT_LAVA {
+        if shot_pay(mut st, s, "volcanite_amulet", 32u64) { let _ = place_fluid(s.owner, s.dim, b.x, b.y, b.z, b.face, false) }
+    } else if s.kind == SHOT_FIRE {
+        let id = marrow.WorldRead.get_block(s.dim, b.x, b.y, b.z)
+        let block = block_hash_of(id)
+        if block == mc_hash("obsidian") {
+            if may_edit(s.owner, s.dim, b.x, b.y, b.z) && marrow.WorldRead.block_state_id("minecraft:lava") is .Some(dst) {
+                let _ = marrow.WorldWrite.set_block_flags(s.dim, b.x, b.y, b.z, dst, 3u32)
+            }
+            return
+        }
+        let sand = in_tag("minecraft:sand", block)
+        let r = if sand { 2i32 } else { 1i32 }
+        for y in (b.y - r)..(b.y + r + 1i32) {
+            for x in (b.x - r)..(b.x + r + 1i32) {
+                for z in (b.z - r)..(b.z + r + 1i32) {
+                    if !sand {
+                        let _ = place_fire(s.owner, s.dim, x, y, z)
+                        continue
+                    }
+                    if !may_edit(s.owner, s.dim, x, y, z) { continue }
+                    let at = marrow.WorldRead.get_block(s.dim, x, y, z)
+                    if at == 0u32 || at == marrow.BLOCK_UNLOADED || !in_tag("minecraft:sand", block_hash_of(at)) { continue }
+                    if marrow.WorldRead.block_state_id("minecraft:glass") is .Some(dst) {
+                        let _ = marrow.WorldWrite.set_block_flags(s.dim, x, y, z, dst, 3u32)
+                    }
+                }
+            }
+        }
+    } else if s.kind == SHOT_WIND && shot_pay(mut st, s, "swiftwolf_rending_gale", 768u64) {
+        let at = center_of(b.x, b.y, b.z)
+        let _ = lightning(s.dim, at)
+        let .Some(w) = marrow.WorldRead.world_info(s.dim) else { return }
+        if w.thunder > 0.9f32 {
+            for _i in 0u32..3u32 {
+                let _ = lightning(s.dim, marrow.Vec3d { x: at.x + rnd_spread(mut st.rng, 2.0f64), y: at.y + rnd_spread(mut st.rng, 2.0f64), z: at.z + rnd_spread(mut st.rng, 2.0f64) })
+            }
+        }
+    }
+}
+
+// Vanilla TNT with a zero fuse and a set power gives the blast, drops and game rules.
+priv fn lens_explode(s: Shot) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let nbt = "{fuse:0s,explosion_power:${s.charge}.0f"
+    if marrow.WorldRead.player_uuid(s.owner) is .Some(u) {
+        nbt.push(",owner:")
+        nbt.push(snbt_uuid(u))
+    }
+    nbt.push("}")
+    let _ = marrow.WorldWrite.spawn_entity_nbt(s.dim, s.pos, mc_hash("tnt"), nbt)
+}
+
+priv fn randomizer_puff(s: Shot) needs { marrow.WorldWrite } {
+    let at = marrow.Vec3d { x: s.pos.x, y: s.pos.y + 1.0f64, z: s.pos.z }
+    let _ = marrow.WorldWrite.spawn_particle(s.dim, mc_hash("portal"), at, marrow.Vec3d { x: 0.0f64, y: 0.5f64, z: 0.0f64 }, 1.0f32, 8u32, 0u64, 0u32)
+}
+
+priv fn shot_hit_entity(mut st: ServerState, s: Shot, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    if s.kind == SHOT_LENS {
+        lens_explode(s)
+        return
+    }
+    if s.kind == SHOT_RANDOMIZER { randomizer_puff(s) }
+    if !player_online(s.owner) { return }
+    let from = marrow.player_entity(s.owner)
+    if s.kind == SHOT_RANDOMIZER {
+        if (e.flags & marrow.ENTITY_FLAG_MOB) != 0u32 { randomize_mob(mut st, s.owner, id, e) }
+    } else if s.kind == SHOT_WATER {
+        if (e.flags & marrow.ENTITY_FLAG_ON_FIRE) != 0u32 { let _ = marrow.WorldWrite.entity_set_fire(id, 0i32) }
+        push_entity(id, e, s.vel, 2.0f64)
+    } else if s.kind == SHOT_LAVA || s.kind == SHOT_FIRE {
+        if shot_pay(mut st, s, if s.kind == SHOT_LAVA { "volcanite_amulet" } else { "ignition_ring" }, 32u64) {
+            let ev = marrow.WorldWrite.apply_damage(id, mc_hash("in_fire"), 5.0f32, from)
+            if !ev.cancelled { let _ = marrow.WorldWrite.entity_set_fire(id, 100i32) }
+        }
+    } else if s.kind == SHOT_WIND && shot_pay(mut st, s, "swiftwolf_rending_gale", 64u64) {
+        let _ = marrow.WorldWrite.apply_damage(id, mc_hash("player_attack"), 1.0f32, from)
+        let h = std.f64.sqrt(s.vel.x * s.vel.x + s.vel.z * s.vel.z)
+        if h < 0.0001f64 { return }
+        let k = 5.0f64 * (1.0f64 - (marrow.WorldRead.entity_attr_value(id, mc_hash("knockback_resistance")) ?? 0.0f64))
+        if k <= 0.0f64 { return }
+        if marrow.entity_player_id(id) is .Some(_) {
+            let _ = marrow.WorldWrite.entity_knockback(id, 5.0f32, 0.0f64 - s.vel.x, 0.0f64 - s.vel.z)
+            return
+        }
+        let vy = 3.0f64 * std.f64.min(0.4f64, e.vel.y * 0.5f64 + k)
+        let _ = marrow.WorldWrite.entity_set_velocity(id, (e.vel.x * 0.5f64 + s.vel.x / h * k).to_f32(), vy.to_f32(), (e.vel.z * 0.5f64 + s.vel.z / h * k).to_f32())
+    }
+}
+
+/// Adds `push * k` to an entity's velocity. Players are pushed through their own movement call.
+pub fn push_entity(id: ai.EntityId, e: marrow.EntityInfo, push: marrow.Vec3d, k: f64) needs { marrow.WorldWrite } {
+    if marrow.entity_player_id(id) is .Some(p) {
+        let _ = marrow.WorldWrite.player_set_move(p, marrow.MOVE_ADD_IMPULSE, 0.0f32, 0.0f32, 0.0f32, (push.x * k).to_f32(), (push.y * k).to_f32(), (push.z * k).to_f32())
+        return
+    }
+    let v = vec_add(e.vel, push, k)
+    let _ = marrow.WorldWrite.entity_set_velocity(id, v.x.to_f32(), v.y.to_f32(), v.z.to_f32())
+}
+
+// Swaps a mob for another type from the same upstream list, for 384 EMC.
+priv fn randomize_mob(mut st: ServerState, player: u32, id: ai.EntityId, e: marrow.EntityInfo) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data } {
+    let tag = if in_tag("projecte:randomizer/peaceful", e.type_hash) { "projecte:randomizer/peaceful" } else { "projecte:randomizer/hostile" }
+    if !in_tag(tag, e.type_hash) { return }
+    let list = Vec.new<str>()
+    for name in registry_names("entity_type") {
+        let h = prim.id_hash_full(name)
+        if h != e.type_hash && in_tag(tag, h) { list.push(name.clone()) }
+    }
+    if list.is_empty() { return }
+    let name = list[rnd_below(mut st.rng, list.len())].clone()
+    ensure_emc(mut st)
+    if consume_player_fuel(st.emc, player, 384u64) is .None { return }
+    let nbt = if name == "minecraft:rabbit" && tag.ends_with("hostile") { "{RabbitType:99}" } else { "" }
+    let fresh = marrow.WorldWrite.spawn_entity_nbt(e.dim, e.pos, prim.id_hash_full(name), nbt)
+    if ai.EntityId.is_null(fresh) { return }
+    let _ = marrow.WorldWrite.entity_despawn(id)
+}
+
+/// Every ID in a vanilla registry, as `ns:path`.
+pub fn registry_names(registry: str) -> Vec<str> needs { marrow.Data } {
+    let out = Vec.new<str>()
+    let probe: [u8; 0] = []
+    let n = marrow.Data.registry_ids(mc_hash(registry), mut probe)
+    if n <= 0i64 || n > 4000000i64 { return out }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.Data.registry_ids(mc_hash(registry), mut raw.view_of_mut()) != n { return out }
+    let .Ok { value: text } = (try std.text.from_utf8_slice(raw.view_of())) else { return out }
+    for line in text.lines() {
+        let id = line.trim()
+        if !id.is_empty() { out.push(move id) }
+    }
+    out
+}
+
+/// Turns `motion` toward `want` by at most a quarter turn. The result has length one.
+@budget(max_heap_allocs: 0)
+pub fn steer(motion: marrow.Vec3d, want: marrow.Vec3d) -> marrow.Vec3d {
+    let m = vec_len(motion)
+    let w = vec_len(want)
+    if !(m > 0.000001f64) || !(w > 0.000001f64) { return motion }
+    let a = marrow.Vec3d { x: motion.x / m, y: motion.y / m, z: motion.z / m }
+    let b = marrow.Vec3d { x: want.x / w, y: want.y / w, z: want.z / w }
+    let dot = a.x * b.x + a.y * b.y + a.z * b.z
+    if dot >= 0.0f64 { return b }
+    let p = vec_add(b, a, 0.0f64 - dot)
+    let l = vec_len(p)
+    if l < 0.000001f64 { return a }
+    marrow.Vec3d { x: p.x / l, y: p.y / l, z: p.z / l }
+}
+
+priv fn arrow_tick(mut s: Shot) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(e) = marrow.WorldRead.entity_get(s.id) else { return s.age < 5u32 }
+    if (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { return false }
+    if s.age > 3u32 && ((e.flags & marrow.ENTITY_FLAG_ON_GROUND) != 0u32 || vec_len(e.vel) < 0.01f64) { return false }
+    s.pos = e.pos
+    s.vel = e.vel
+    if s.age <= 3u32 { return true }
+    let goal: Option<marrow.EntityInfo> = .None
+    if !ai.EntityId.is_null(s.target) {
+        if marrow.WorldRead.entity_get(s.target) is .Some(t) {
+            if (t.flags & marrow.ENTITY_FLAG_DEAD) == 0u32 && t.dim == s.dim { goal = .Some(t) }
+        }
+    }
+    if goal is .None {
+        s.target = ai.EntityId.null()
+        if s.wait > 0u8 {
+            s.wait -= 1u8
+            return true
+        }
+        s.wait = 5u8
+        let (lo, hi) = box_around(s.pos, 8.25f64)
+        let best = 1000000.0f64
+        for pair in near_entities(s.dim, lo, hi) {
+            let (id, t) = pair
+            if (t.flags & marrow.ENTITY_FLAG_MOB) == 0u32 || (t.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
+            let d = vec_len(vec_add(t.pos, s.pos, -1.0f64))
+            if d < best {
+                best = d
+                s.target = id
+                goal = .Some(t)
+            }
+        }
+    }
+    let .Some(t) = goal else { return true }
+    let mid = marrow.Vec3d { x: t.pos.x, y: (t.bb_min.y + t.bb_max.y) * 0.5f64, z: t.pos.z }
+    let v = steer(s.vel, vec_add(mid, s.pos, -1.0f64))
+    let _ = marrow.WorldWrite.entity_set_velocity(s.id, v.x.to_f32(), v.y.to_f32(), v.z.to_f32())
+    let _ = marrow.WorldWrite.spawn_particle(s.dim, mc_hash("flame"), vec_add(s.pos, s.vel, 0.25f64), marrow.Vec3d { x: 0.0f64, y: 0.0f64, z: 0.0f64 }, 0.02f32, 2u32, 0u64, 0u32)
+    s.vel = v
+    true
+}

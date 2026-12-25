@@ -109,7 +109,7 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
         },
         .Key { id } => {
             if session_index(st, player_id) is .Some(_) { return }
-            let _ = tool_key(player_id, id)
+            if !tool_key(player_id, id) { let _ = gear_key(mut st, player_id, id) }
         },
     }
 }
@@ -158,6 +158,7 @@ pub fn server_tick(mut st: ServerState) needs {
 } {
     let tick: u64 = marrow.Core.tick()
     machines_tick(mut st)
+    shots_tick(mut st)
     let gone: Vec<u32> = Vec.new<u32>()
     let i: u64 = 0u64
     while i < st.sessions.len() {
