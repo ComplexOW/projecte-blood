@@ -41,7 +41,8 @@ pub fn run_command(mut st: ServerState, sender: u32, perm: u8, text: str) -> str
     for part in text.split(" ") {
         if !part.is_empty() { w.push(part.clone()) }
     }
-    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item]" }
+    if w.len() < 4u64 { return "§cUsage: /projecte emc|knowledge <action> <player> [value|item], or showbag <color> <player>" }
+    if w[1u64] == "showbag" { return bag_command(mut st, sender, w[2u64], w[3u64]) }
     let who: str = w[3u64].clone()
     let .Some(pid) = find_player(who, sender) else { return "§cNo player was found." }
     ensure_emc(mut st)

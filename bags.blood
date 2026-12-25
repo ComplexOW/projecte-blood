@@ -1,0 +1,216 @@
+namespace projecte_blood
+
+/// Menu for an alchemical bag. The variant is the color, plus `BAG_SHOWN` for another player's bag.
+pub const KIND_BAG: u8 = 5u8
+/// Variant bit of a bag opened by command. It needs no bag in the hand.
+pub const BAG_SHOWN: u8 = 16u8
+/// Slots of every bag.
+pub const BAG_SLOTS: u64 = 104u64
+priv const BAG_BLOB_MAX: i64 = 67108864i64
+
+/// Color of an alchemical bag in dye order.
+@budget(max_heap_allocs: 0)
+pub fn bag_color(item: u64) -> Option<u8> {
+    let all: [u64; 16] = [
+        prim.id_hash_full("projecte:white_alchemical_bag"), prim.id_hash_full("projecte:orange_alchemical_bag"),
+        prim.id_hash_full("projecte:magenta_alchemical_bag"), prim.id_hash_full("projecte:light_blue_alchemical_bag"),
+        prim.id_hash_full("projecte:yellow_alchemical_bag"), prim.id_hash_full("projecte:lime_alchemical_bag"),
+        prim.id_hash_full("projecte:pink_alchemical_bag"), prim.id_hash_full("projecte:gray_alchemical_bag"),
+        prim.id_hash_full("projecte:light_gray_alchemical_bag"), prim.id_hash_full("projecte:cyan_alchemical_bag"),
+        prim.id_hash_full("projecte:purple_alchemical_bag"), prim.id_hash_full("projecte:blue_alchemical_bag"),
+        prim.id_hash_full("projecte:brown_alchemical_bag"), prim.id_hash_full("projecte:green_alchemical_bag"),
+        prim.id_hash_full("projecte:red_alchemical_bag"), prim.id_hash_full("projecte:black_alchemical_bag"),
+    ]
+    for i in 0u64..16u64 {
+        if all[i] == item { return .Some(i.to_u8()) }
+    }
+    .None
+}
+
+/// Whether a menu belongs to an item in the player's hand.
+pub fn hand_menu(s: Session) -> bool { s.kind == KIND_GEM || (s.kind == KIND_BAG && s.extra < BAG_SHOWN) }
+
+/// Whether the item that opened the menu is still in the same hand. `x` holds its inventory slot.
+pub fn hand_ok(s: Session) -> bool needs { marrow.WorldRead } {
+    if s.kind == KIND_BAG && s.extra >= BAG_SHOWN {
+        let .Some(v) = marrow.WorldRead.player_vitals(s.y.to_u32()) else { return false }
+        return v.health > 0.0f32
+    }
+    if !hand_menu(s) { return true }
+    if s.x != 40i32 && marrow.WorldRead.player_selected_slot(s.player_id.to_u64()).to_i32() != s.x { return false }
+    let item: u64 = marrow.WorldRead.player_slot_get(s.player_id, s.x.to_u16()).key.bits
+    if s.kind == KIND_GEM { return item == gem_item() }
+    bag_color(item) == .Some(s.extra)
+}
+
+/// Menu index of the slot that holds the opened item.
+priv fn hand_index(s: Session) -> u64 { s.own + (if s.x == 40i32 { 36u64 } else { 27u64 + s.x.to_u64() }) }
+
+/// Whether a click would take the opened item out of its slot.
+priv fn hand_blocked(s: Session, slot: i32, act: storage.SlotAction, param: i32) -> bool {
+    hand_menu(s) && ((slot >= 0i32 && slot.to_u64() == hand_index(s)) || (act == .SwapHotbar && param == s.x))
+}
+
+priv fn rec_of(players: Vec<PlayerRec>, player_id: u32) -> Option<u64> {
+    for i in 0u64..players.len() {
+        if players[i].player_id == player_id { return .Some(i) }
+    }
+    .None
+}
+
+/// Opens the bag in a player's hand.
+pub fn bag_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let .Some(h) = held_event(ev) else { return false }
+    let .Some(color) = bag_color(h.stack.item_hash) else { return false }
+    let .Some(pi) = player_index(mut st, h.player) else { return false }
+    if st.players[pi].bags_failed {
+        let _ = marrow.WorldWrite.send_player_message(h.player, marrow.MSG_KIND_SYSTEM, "ProjectE could not read your saved bags. See the log.")
+        return false
+    }
+    open_menu(mut st, h.player, KIND_BAG, color, 0u64, 0i32, h.slot.to_i32(), h.player.to_i32(), 0i32)
+}
+
+/// Shows an online player's bag to another player, who may change it.
+pub fn bag_show(mut st: ServerState, viewer: u32, owner: u32, color: u8) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    if color >= BAG_SHOWN { return false }
+    let .Some(pi) = player_index(mut st, owner) else { return false }
+    if st.players[pi].bags_failed { return false }
+    open_menu(mut st, viewer, KIND_BAG, BAG_SHOWN + color, 0u64, 0i32, 0i32, owner.to_i32(), 0i32)
+}
+
+/// Copies a bag into its menu. `false` when its owner is gone.
+priv fn bag_pull(mut s: Session, players: Vec<PlayerRec>) -> bool {
+    let .Some(pi) = rec_of(players, s.y.to_u32()) else { return false }
+    if players[pi].bags_failed { return false }
+    let at: Option<u64> = bag_at(players[pi], s.extra % BAG_SHOWN)
+    for j in 0u64..BAG_SLOTS { s.cs.slots[j] = if at is .Some(b) { players[pi].bags[b].slots[j] } else { st_empty() } }
+    true
+}
+
+/// Writes slots changed by a click back to the bag.
+priv fn bag_push(mut st: ServerState, si: u64, before: [storage.SlotStack]) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(pi) = rec_of(st.players, st.sessions[si].y.to_u32()) else { return }
+    let b: u64 = bag_make(mut st.players[pi], st.sessions[si].extra % BAG_SHOWN)
+    let changed: bool = false
+    for j in 0u64..BAG_SLOTS {
+        let a: storage.SlotStack = st.sessions[si].cs.slots[j]
+        if !st_eq(before[j], a) {
+            st_pin(a)
+            st.players[pi].bags[b].slots[j] = a
+            changed = true
+        }
+    }
+    if changed { bags_changed(mut st.players[pi]) }
+}
+
+/// Contents of one color.
+pub struct Bag {
+    /// Dye color, 0 to 15.
+    pub color: u8
+    /// 104 slots.
+    pub slots: Vec<storage.SlotStack>
+}
+
+/// Index of a color in a player's bags.
+pub fn bag_at(rec: PlayerRec, color: u8) -> Option<u64> {
+    for i in 0u64..rec.bags.len() {
+        if rec.bags[i].color == color { return .Some(i) }
+    }
+    .None
+}
+
+priv fn bag_make(mut rec: PlayerRec, color: u8) -> u64 {
+    if bag_at(rec, color) is .Some(i) { return i }
+    rec.bags.push(Bag { color: color, slots: Vec.filled<storage.SlotStack>(BAG_SLOTS, st_empty()) })
+    rec.bags.len() - 1u64
+}
+
+/// Marks bags for the next world save, so they stay in step with the vanilla inventory.
+priv fn bags_changed(mut rec: PlayerRec) needs { marrow.Save } {
+    rec.bags_dirty = true
+    marrow.Save.mark_dirty()
+}
+
+priv fn bags_key(uuid: (u64, u64)) -> u64 {
+    let (hi, lo): (u64, u64) = uuid
+    pe_hash("bags/$hi/$lo")
+}
+
+priv fn bags_encode(rec: PlayerRec) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(1u8)
+    b.push_byte(rec.bags.len().to_u8())
+    for bag in rec.bags {
+        b.push_byte(bag.color)
+        for a in bag.slots {
+            if !st_encode(mut b, a) { return .None }
+        }
+    }
+    let raw: Vec<u8> = std.bytes.Bytes.into_vec(move b)
+    let sum: u64 = std.hash.xxh64(raw.view_of(), 0u64)
+    for j in 0u64..8u64 { raw.push(((sum >> (j * 8u64)) & 255u64).to_u8()) }
+    .Some(move raw)
+}
+
+priv fn bags_decode(mut rec: PlayerRec, raw: [u8]) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if raw.len() < 10u64 { return false }
+    let end: u64 = raw.len() - 8u64
+    if std.hash.xxh64(raw[0u64..end], 0u64) != wire.get_u64_le(raw, end) { return false }
+    let r: Rd = rd_new()
+    if rd_u8(mut r, raw) != 1u8 { return false }
+    let n: u8 = rd_u8(mut r, raw)
+    let fresh: PlayerRec = rec_new(rec.player_id, rec.uuid)
+    for _i in 0u8..n {
+        let color: u8 = rd_u8(mut r, raw)
+        if r.bad || color >= BAG_SHOWN || bag_at(fresh, color).is_some() { return false }
+        let b: u64 = bag_make(mut fresh, color)
+        for j in 0u64..BAG_SLOTS {
+            let a: storage.SlotStack = st_decode(mut r, raw)
+            if r.bad || a.count > a.max_stack { return false }
+            fresh.bags[b].slots[j] = a
+        }
+    }
+    if r.pos != end { return false }
+    rec.bags = std.mem.take(mut fresh.bags)
+    true
+}
+
+/// Loads a player's bags. An unreadable save closes the bags and is never overwritten.
+pub fn bags_load(mut rec: PlayerRec) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Save.load_blob(bags_key(rec.uuid), mut probe)
+    if n == -1i64 { return }
+    if n > 0i64 && n <= BAG_BLOB_MAX {
+        let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.Save.load_blob(bags_key(rec.uuid), mut raw.view_of_mut()) == n && bags_decode(mut rec, raw.view_of()) { return }
+    }
+    rec.bags_failed = true
+    marrow.Core.log(.Error, "[ProjectE] Could not read the saved bags of player ${rec.player_id}. They are left untouched.")
+}
+
+/// Saves changed bags.
+pub fn bags_save(mut rec: PlayerRec) needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    if !rec.bags_dirty || rec.bags_failed { return }
+    if bags_encode(rec) is .Some(raw) {
+        if marrow.Save.save_blob(bags_key(rec.uuid), raw.view_of()) {
+            rec.bags_dirty = false
+            return
+        }
+    }
+    marrow.Core.log(.Error, "[ProjectE] Could not save the bags of player ${rec.player_id}.")
+}
+
+/// Runs `/projecte showbag`. Success answers nothing, as the bag opens.
+priv fn bag_command(mut st: ServerState, sender: u32, color: str, who: str) -> str needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    if sender == 0u32 { return "§cA player is required to run this command here." }
+    let .Some(c) = bag_color(pe_hash("${color}_alchemical_bag")) else { return "§cUnknown color \"$color\"." }
+    let .Some(owner) = find_player(who, sender) else { return "§cNo player was found." }
+    if !bag_show(mut st, sender, owner, c) { return "§cThe bag of $who could not be opened." }
+    ""
+}

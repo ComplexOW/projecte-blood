@@ -41,9 +41,9 @@ pub struct Session {
     pub block: u64
     /// Dimension.
     pub dim: i32
-    /// Block X.
+    /// Block X, or the inventory slot of the item behind a bag or gem menu.
     pub x: i32
-    /// Block Y.
+    /// Block Y, or the player ID of a bag's owner.
     pub y: i32
     /// Block Z.
     pub z: i32
@@ -97,6 +97,8 @@ pub fn build_menu(kind: u8, extra: u8) -> (storage.ContainerSession, u64) {
     }
     if kind == KIND_MACHINE { own = machine_layout(mut cs, extra) }
     if kind == KIND_EYE { own = eye_layout(mut cs) }
+    if kind == KIND_BAG { own = machine_layout(mut cs, M_CHEST) }
+    if kind == KIND_GEM { own = gem_layout(mut cs) }
     (move cs, own)
 }
 
@@ -112,7 +114,7 @@ pub fn session_valid(s: Session) -> bool needs { marrow.WorldRead } {
     let (ok, _): (bool, bool) = player_can_act(s.player_id)
     if !ok { return false }
     if marrow.WorldRead.player_dim(s.player_id) != s.dim { return false }
-    if !s.has_block { return true }
+    if !s.has_block { return hand_ok(s) }
     let p: marrow.Vec3d = marrow.WorldRead.player_pos(s.player_id)
     storage.is_within_reach(p.x, p.y, p.z, s.x, s.y, s.z)
         && marrow.WorldRead.player_may_interact(s.player_id, s.dim, s.x, s.y, s.z)

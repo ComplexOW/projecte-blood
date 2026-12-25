@@ -361,4 +361,5 @@ pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.Save } {
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
     machine_save(mut s[0u64])
     save_all(mut s[0u64])
+    for i in 0u64..s[0u64].players.len() { bags_save(mut s[0u64].players[i]) }
 }

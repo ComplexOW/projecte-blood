@@ -1,0 +1,131 @@
+namespace projecte_blood
+
+priv fn gem_of(mode: u8, emc: u64, active: bool) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let m: u32 = item_with_mode(0u32, mode) ?? 0u32
+    m = item_with_emc(m, emc) ?? 0u32
+    item_with_active(m, active) ?? 0u32
+}
+
+priv fn gem_state(slot: u16) -> (bool, u64, u64) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let h: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, slot)
+    let meta: u32 = h.aux_val.to_u32()
+    let .Some(d) = gem_read(meta) else { return (false, 0u64, 999u64) }
+    (item_active(meta), item_emc(meta), d.eaten.len())
+}
+
+test "gem_eats_cheaper_stacks_and_makes_its_target" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let gem: u64 = gem_item()
+    let cob: u64 = mc_hash("cobblestone")
+    let dia: u64 = mc_hash("diamond")
+    let iron: u64 = mc_hash("iron_ingot")
+    let t: EmcTable = emc_table_new()
+    assert emc_base(t, cob) == 1u64 && emc_base(t, iron) == 256u64
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, gem, 1i32, gem_of(0u8, 0u64, false))
+        give(5u16, cob, 64i32, NO_META)
+        give(6u16, dia, 3i32, NO_META)
+        ticks(sim, 3u64)
+        assert have(5u16) == (cob, 64i64)
+        // Sneaking switches it on. It takes half a stack each tick and never dearer items.
+        use_item(sim, 1u32, gem, 0u8, 1u32)
+        ticks(sim, 1u64)
+        assert have(5u16) == (cob, 32i64)
+        assert gem_state(0u16) == (true, 32u64, 1u64)
+        ticks(sim, 1u64)
+        assert have(5u16) == (cob, 16i64) && gem_state(0u16) == (true, 48u64, 1u64)
+        // Switching off gives everything back.
+        use_item(sim, 1u32, gem, 0u8, 1u32)
+        assert gem_state(0u16) == (false, 0u64, 0u64)
+        assert dropped(sim, cob) == 48i64
+        assert have(6u16) == (dia, 3i64)
+        // Stored EMC becomes products in one tick and the rest is kept.
+        give(0u16, gem, 1i32, gem_of(0u8, 256u64 * 70u64 + 5u64, true))
+        give(5u16, 0u64, 0i32, NO_META)
+        ticks(sim, 1u64)
+        assert have(1u16) == (iron, 64i64) && have(2u16) == (iron, 6i64)
+        assert gem_state(0u16) == (true, 5u64, 0u64)
+    }
+    marrow.sim_close(move sim)
+}
+
+test "gem_filter_menu_copies_and_never_takes" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let gem: u64 = gem_item()
+    let cob: u64 = mc_hash("cobblestone")
+    let dirt: u64 = mc_hash("dirt")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, gem, 1i32, gem_of(0u8, 0u64, true))
+        give(1u16, cob, 8i32, NO_META)
+        give(2u16, dirt, 8i32, NO_META)
+        use_item(sim, 1u32, gem, 0u8, 0u32)
+        assert menus() == 1u64
+        let hot: i32 = 9i32 + 27i32
+        // List cobblestone by cursor and by shift. The second copy is refused.
+        click_as(sim, 1u32, 1u32, hot + 1i32, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, 4i32, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, 0i32, 0u8, 0i32)
+        // A double click cannot collect the listed copy.
+        click_as(sim, 1u32, 1u32, hot + 1i32, 7u8, 0i32)
+        click_as(sim, 1u32, 1u32, hot + 1i32, 0u8, 0i32)
+        assert have(1u16) == (cob, 8i64)
+        click_as(sim, 1u32, 1u32, hot + 1i32, 2u8, 0i32)
+        let .Some(d) = gem_read(marrow.WorldRead.player_slot_get(1u32, 0u16).aux_val.to_u32()) else {
+            assert false
+            return
+        }
+        assert d.filter.len() == 1u64 && d.filter[0u64].item_hash == cob && d.filter[0u64].count == 1i32 && !d.whitelist
+        // A blacklist spares cobblestone. A whitelist takes only cobblestone.
+        ticks(sim, 1u64)
+        assert have(1u16) == (cob, 8i64) && have(2u16) == (dirt, 4i64)
+        for id in [7u16, 1u16] {
+            let raw: Vec<u8> = encode_c2s(.Button { sid: 1u32, id: id })
+            marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+            on_net_c2s()
+        }
+        ticks(sim, 1u64)
+        assert have(1u16) == (cob, 4i64) && have(2u16) == (dirt, 4i64)
+        // Any click clears an entry. The gem itself cannot be moved while open.
+        click_as(sim, 1u32, 1u32, 0i32, 2u8, 0i32)
+        click_as(sim, 1u32, 1u32, hot, 6u8, 0i32)
+        assert have(0u16).0 == gem
+        ticks(sim, 2u64)
+        assert have(1u16) == (cob, 4i64) && have(2u16) == (dirt, 4i64)
+        let _ = marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.stack_handle_empty())
+        ticks(sim, 1u64)
+        assert menus() == 0u64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "gem_works_in_bags_and_chests" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let gem: u64 = gem_item()
+    let cob: u64 = mc_hash("cobblestone")
+    let gold: u64 = mc_hash("gold_ingot")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        let stack: storage.SlotStack = storage.SlotStack { item_hash: gem, count: 1i32, max_stack: 1i32, meta_id: gem_of(1u8, 2040u64, true) }
+        put_bag(1u32, 0u8, 0u64, stack)
+        put_bag(1u32, 0u8, 1u64, plain(cob, 16i32))
+        // A bag that is not carried rests.
+        ticks(sim, 2u64)
+        assert in_bag(1u32, 0u8, 1u64) == (cob, 16i32)
+        give(9u16, pe_hash("white_alchemical_bag"), 1i32, NO_META)
+        ticks(sim, 1u64)
+        assert in_bag(1u32, 0u8, 1u64) == (cob, 8i32) && in_bag(1u32, 0u8, 2u64) == (gold, 1i32)
+
+        place(sim, M_CHEST, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 0u64, stack)
+        put(1i32, 64i32, 2i32, 1u64, plain(cob, 16i32))
+        ticks(sim, 1u64)
+        assert count_in(1i32, 64i32, 2i32, cob) == 8i32 && count_in(1i32, 64i32, 2i32, gold) == 1i32
+    }
+    marrow.sim_close(move sim)
+}

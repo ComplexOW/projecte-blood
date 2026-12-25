@@ -24,6 +24,12 @@ pub struct PlayerRec {
     pub dirty: bool
     /// Set when the saved record could not be read. Such a record is never written back.
     pub read_only: bool
+    /// Alchemical bags that were opened at least once.
+    pub bags: Vec<Bag>
+    /// Whether the bags differ from the save.
+    pub bags_dirty: bool
+    /// Set when the saved bags could not be read. They are never written back.
+    pub bags_failed: bool
 }
 
 /// A new player record.
@@ -31,6 +37,7 @@ pub fn rec_new(player_id: u32, uuid: (u64, u64)) -> PlayerRec {
     PlayerRec {
         player_id: player_id, uuid: uuid, emc: prim.U128.zero(), full: false, known: Set.new<u64>(),
         locks: Vec.filled<storage.SlotStack>(9u64, st_empty()), dirty: false, read_only: false,
+        bags: Vec.new<Bag>(), bags_dirty: false, bags_failed: false,
     }
 }
 
@@ -206,6 +213,7 @@ pub fn rec_decode(mut rec: PlayerRec, raw: [u8]) -> bool needs { marrow.WorldRea
 pub fn rec_load(player_id: u32) -> Option<PlayerRec> needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let .Some(uuid) = marrow.WorldRead.player_uuid(player_id) else { return .None }
     let rec: PlayerRec = rec_new(player_id, uuid)
+    bags_load(mut rec)
     let probe: [u8; 0] = []
     let n: i64 = marrow.Save.load_blob(rec_key(uuid), mut probe)
     if n == -1i64 { return .Some(move rec) }

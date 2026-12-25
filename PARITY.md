@@ -185,8 +185,8 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |---|---|
 |Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|todo|
 |Alchemical chest: contents, viewers, quick moves, hoppers, comparator, save and drops|done|
-|Alchemical chest ticks active items inside it|todo|
-|16 bag colors, stored per player|todo|
+|Alchemical chest and carried bags run an active Gem of Eternal Density inside them|done|
+|16 bag colors, stored per player and color, opened from either hand|done|
 |Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
 |Three collectors and three relays: light, fuel, stars, target, EMC sharing, bonus, sided hoppers, comparator, save and drops|done|
 |Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
@@ -251,7 +251,7 @@ Homing logic and exact lighting are todo.
 |Command under /projecte|Status|
 |---|---|
 |setemc value, removeemc and resetemc with held item, item or tag, level 2. Not implemented: vanilla values are solved ahead of time by tools/emcgen, so a changed value would not reach the items crafted from it and would open EMC loops. Needs the full solver at runtime|todo|
-|showbag color with target or UUID, level 2|todo|
+|showbag color with an online target, level 2 (offline UUIDs are missing)|partial|
 |emc add, remove, set, test and get with player and value, level 2|done|
 |knowledge learn, unlearn, test and clear with one player and item, level 2|done|
 |Client dumpmissingemc with optional skip_expected|todo|

@@ -1,0 +1,200 @@
+namespace projecte_blood
+
+priv fn use_item(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, player: u32, item: u64, hand: u8, flags: u32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let ev: marrow.EventContext = marrow.event_context_empty()
+    ev.player_id = player
+    ev.face = 255u8
+    ev.item_hash = item
+    ev.hand = hand
+    ev.flags = flags
+    marrow.sim_set_event_context(sim, ev)
+    on_item_action()
+}
+
+/// `(item, count)` in a player's bag, or zeros.
+priv fn in_bag(player: u32, color: u8, slot: u64) -> (u64, i32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(lease) = claim_server() else { return (0u64, 0i32) }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(pi) = player_index(mut s[0u64], player) else { return (0u64, 0i32) }
+    let .Some(b) = bag_at(s[0u64].players[pi], color) else { return (0u64, 0i32) }
+    let a: storage.SlotStack = s[0u64].players[pi].bags[b].slots[slot]
+    (a.item_hash, a.count)
+}
+
+priv fn put_bag(player: u32, color: u8, slot: u64, a: storage.SlotStack) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(pi) = player_index(mut s[0u64], player) else { return }
+    let b: u64 = bag_make(mut s[0u64].players[pi], color)
+    s[0u64].players[pi].bags[b].slots[slot] = a
+}
+
+priv fn menus() -> u64 needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return 99u64 }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    s[0u64].sessions.len()
+}
+
+priv fn have(slot: u16) -> (u64, i64) needs { marrow.WorldRead } {
+    let h: marrow.StackHandle = marrow.WorldRead.player_slot_get(1u32, slot)
+    if marrow.stack_handle_is_empty(h) { return (0u64, 0i64) }
+    (h.key.bits, h.amount)
+}
+
+test "bags_keep_contents_by_player_and_color" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let _ = marrow.sim_add_player(sim, 2u32, 0i32, marrow.Vec3d { x: 1.5f64, y: 64.0f64, z: 0.5f64 })
+    let v: marrow.PlayerVitals = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    marrow.sim_set_player_vitals(sim, 2u32, .Some(v))
+    let red: u64 = pe_hash("red_alchemical_bag")
+    let blue: u64 = pe_hash("blue_alchemical_bag")
+    let dia: u64 = mc_hash("diamond")
+    assert bag_color(red) == .Some(14u8) && bag_color(blue) == .Some(11u8) && bag_color(dia) is .None
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, red, 1i32, NO_META)
+        give(1u16, dia, 40i32, NO_META)
+        give(40u16, blue, 1i32, NO_META)
+        let _ = marrow.WorldWrite.set_player_slot(2u32, 0u16, st_to_handle(plain(red, 1i32)))
+        use_item(sim, 1u32, red, 0u8, 0u32)
+        assert marrow.sim_event_cancelled(sim)
+        let hot: i32 = 104i32 + 27i32
+        click_as(sim, 1u32, 1u32, hot + 1i32, 2u8, 0i32)
+        assert in_bag(1u32, 14u8, 0u64) == (dia, 40i32)
+        // The open bag stays in its slot: pick up, shift, swap, throw and drag all leave it.
+        for a in [0u8, 1u8, 2u8, 5u8, 6u8, 7u8] { click_as(sim, 1u32, 1u32, hot, a, 0i32) }
+        click_as(sim, 1u32, 1u32, 0i32, 3u8, 0i32)
+        click_as(sim, 1u32, 1u32, hot, 3u8, 5i32)
+        let raw: Vec<u8> = encode_c2s(.Drag { sid: 1u32, mode: 0u8, slots: [hot.to_u16()] })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+        on_net_c2s()
+        assert have(0u16) == (red, 1i64)
+        assert in_bag(1u32, 14u8, 0u64) == (dia, 40i32)
+        // A swap with another hotbar slot works, and so does a drag inside the bag.
+        click_as(sim, 1u32, 1u32, 0i32, 3u8, 3i32)
+        assert have(3u16) == (dia, 40i64) && in_bag(1u32, 14u8, 0u64) == (0u64, 0i32)
+        click_as(sim, 1u32, 1u32, hot + 3i32, 0u8, 0i32)
+        raw = encode_c2s(.Drag { sid: 1u32, mode: 0u8, slots: [4u16, 5u16] })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+        on_net_c2s()
+        assert in_bag(1u32, 14u8, 4u64) == (dia, 20i32) && in_bag(1u32, 14u8, 5u64) == (dia, 20i32)
+
+        // The blue bag in the offhand and another player's red bag are separate.
+        use_item(sim, 1u32, blue, 1u8, 0u32)
+        click_as(sim, 1u32, 2u32, 104i32 + 36i32, 0u8, 0i32)
+        click_as(sim, 1u32, 2u32, 0i32, 3u8, 40i32)
+        assert have(40u16) == (blue, 1i64) && in_bag(1u32, 11u8, 0u64) == (0u64, 0i32)
+        use_item(sim, 2u32, red, 0u8, 0u32)
+        click_as(sim, 2u32, 3u32, 4i32, 2u8, 0i32)
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(2u32, 1u16))
+        assert in_bag(2u32, 14u8, 4u64) == (0u64, 0i32)
+
+        // Contents and the old knowledge record survive a reload.
+        on_world_save()
+        on_world_load()
+        assert in_bag(1u32, 14u8, 4u64) == (dia, 20i32) && in_bag(1u32, 14u8, 5u64) == (dia, 20i32)
+    }
+    marrow.sim_close(move sim)
+}
+
+test "bag_closes_when_the_item_leaves_the_hand" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let red: u64 = pe_hash("red_alchemical_bag")
+    let dia: u64 = mc_hash("diamond")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        // An event for an item the player does not hold opens nothing.
+        use_item(sim, 1u32, red, 0u8, 0u32)
+        assert menus() == 0u64
+        give(0u16, red, 1i32, NO_META)
+        give(1u16, dia, 5i32, NO_META)
+        use_item(sim, 1u32, red, 0u8, 0u32)
+        assert menus() == 1u64
+        click_as(sim, 1u32, 1u32, 104i32 + 28i32, 0u8, 0i32)
+        assert have(1u16) == (0u64, 0i64)
+        let _ = marrow.WorldWrite.set_player_slot(1u32, 0u16, marrow.stack_handle_empty())
+        // Clicks no longer count. Closing returns the cursor.
+        click_as(sim, 1u32, 1u32, 0i32, 0u8, 0i32)
+        assert in_bag(1u32, 14u8, 0u64) == (0u64, 0i32)
+        ticks(sim, 1u64)
+        assert menus() == 0u64
+        assert have(0u16) == (dia, 5i64)
+    }
+    marrow.sim_close(move sim)
+}
+
+test "damaged_bags_stay_untouched_and_knowledge_still_loads" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let red: u64 = pe_hash("red_alchemical_bag")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        give(0u16, red, 1i32, NO_META)
+        let uuid: (u64, u64) = marrow.WorldRead.player_uuid(1u32) ?? (0u64, 0u64)
+        assert marrow.Save.save_blob(bags_key(uuid), [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8])
+        use_item(sim, 1u32, red, 0u8, 0u32)
+        assert menus() == 0u64
+        on_world_save()
+        let raw: [u8; 32] = [0u8; 32]
+        assert marrow.Save.load_blob(bags_key(uuid), mut raw) == 12i64 && raw[11u64] == 12u8
+        let rec: PlayerRec = rec_new(1u32, uuid)
+        rec.bags.push(Bag { color: 3u8, slots: Vec.filled<storage.SlotStack>(BAG_SLOTS, plain(mc_hash("dirt"), 64i32)) })
+        let .Some(good) = bags_encode(rec) else {
+            assert false
+            return
+        }
+        let back: PlayerRec = rec_new(1u32, uuid)
+        assert bags_decode(mut back, good.view_of()) && back.bags.len() == 1u64 && back.bags[0u64].slots[103u64].count == 64i32
+        for cut in [0u64, 9u64, 10u64, good.len() - 1u64] { assert !bags_decode(mut back, good.view_of()[0u64..cut]) }
+        good[30u64] = good[30u64] ^ 1u8
+        assert !bags_decode(mut back, good.view_of())
+    }
+    marrow.sim_close(move sim)
+}
+
+test "shown_bag_moves_items_between_players" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    let _ = marrow.sim_add_player(sim, 2u32, 0i32, marrow.Vec3d { x: 1.5f64, y: 64.0f64, z: 0.5f64 })
+    let v: marrow.PlayerVitals = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    marrow.sim_set_player_vitals(sim, 2u32, .Some(v))
+    let dia: u64 = mc_hash("diamond")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        put_bag(2u32, 5u8, 7u64, plain(dia, 9i32))
+        {
+            let .Some(lease) = claim_server() else {
+                assert false
+                return
+            }
+            defer marrow.state_release<ServerAnchor>(move lease)
+            let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+            assert !bag_show(mut s[0u64], 1u32, 2u32, 16u8)
+            assert !bag_show(mut s[0u64], 1u32, 9u32, 5u8)
+            assert run_command(mut s[0u64], 1u32, 1u8, "projecte showbag lime @s").contains("permission")
+            assert run_command(mut s[0u64], 0u32, 4u8, "projecte showbag lime @s").contains("player is required")
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag mauve @s").contains("mauve")
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag lime nobody").contains("No player")
+            assert run_command(mut s[0u64], 1u32, 2u8, "projecte showbag lime @s") == ""
+            assert bag_show(mut s[0u64], 1u32, 2u32, 5u8)
+        }
+        click_as(sim, 1u32, 2u32, 7i32, 2u8, 0i32)
+        assert have(0u16) == (dia, 9i64) && in_bag(2u32, 5u8, 7u64) == (0u64, 0i32)
+        let ev: marrow.EventContext = marrow.event_context_empty()
+        ev.player_id = 2u32
+        marrow.sim_set_event_context(sim, ev)
+        on_player_leave()
+        ticks(sim, 1u64)
+        assert menus() == 0u64
+    }
+    marrow.sim_close(move sim)
+}

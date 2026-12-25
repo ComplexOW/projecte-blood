@@ -23,6 +23,8 @@ pub fn sheet(name: str, u: f32, v: f32, dst: marrow.Rect) -> bool needs { marrow
 /// Panel size of a menu.
 pub fn panel_size(kind: u8, extra: u8) -> (f32, f32) {
     if kind == KIND_MACHINE { return machine_panel(extra) }
+    if kind == KIND_BAG { return machine_panel(M_CHEST) }
+    if kind == KIND_GEM { return (180.0f32, 180.0f32) }
     if kind == KIND_TRANSMUTE { return (228.0f32, 196.0f32) }
     if kind == KIND_EYE { return (171.0f32, 134.0f32) }
     (176.0f32, 166.0f32)
@@ -56,6 +58,8 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
     if c.kind == KIND_TRANSMUTE { draw_transmute(mut c, ox, oy) }
     if c.kind == KIND_MACHINE { machine_draw(c, ox, oy) }
     if c.kind == KIND_EYE { eye_draw(ox, oy) }
+    if c.kind == KIND_BAG { let _ = sheet("alchchest", 0.0f32, 0.0f32, panel) }
+    if c.kind == KIND_GEM { gem_draw(mut c, ox, oy) }
 
     let buttons: u32 = marrow.Input.mouse_buttons()
     let carrying: bool = c.carried.item != 0u64
@@ -78,7 +82,7 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
         if inside(mx, my, r) {
             hover = .Some(i)
             hover_w = shown
-            if carrying && (buttons & 3u32) != 0u32 && (i >= c.own || c.kind == KIND_MACHINE) && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
+            if carrying && (buttons & 3u32) != 0u32 && (i >= c.own || c.kind == KIND_MACHINE || c.kind == KIND_BAG) && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
         }
         if act is .QuickCraft { drag_mode, slot_count: _ } {
             if !dragged && c.drag.len() > 0u64 {

@@ -158,13 +158,12 @@ priv fn shift_into(mut cs: storage.ContainerSession, from: u64, to: u64, a: stor
 }
 
 /// Shift click with the upstream slot order: hotbar before main, stacks before empty slots.
-priv fn machine_shift(mut s: Session, emc: EmcTable, slot: u64) needs { marrow.WorldRead } {
+priv fn machine_shift(mut s: Session, k: u8, emc: EmcTable, slot: u64) needs { marrow.WorldRead } {
     let a: storage.SlotStack = s.cs.slots[slot]
     if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
     let own: u64 = s.own
     let hot: u64 = own + 27u64
     let left: storage.SlotStack = a
-    let k: u8 = s.extra
     let fits: Vec<SlotRole> = Vec.new<SlotRole>()
     if slot < own {
         for merge in [true, false] {
@@ -172,7 +171,7 @@ priv fn machine_shift(mut s: Session, emc: EmcTable, slot: u64) needs { marrow.W
             left = shift_into(mut s.cs, own, hot, left, merge, k, own, fits)
         }
     } else {
-        let lock: u64 = if machine_ghost(s.extra) { s.cs.slots[0u64].item_hash } else { 0u64 }
+        let lock: u64 = if machine_ghost(k) { s.cs.slots[0u64].item_hash } else { 0u64 }
         for role in [SlotRole.Any, SlotRole.Input, SlotRole.Star] {
             if machine_accept(k, role, lock, emc, a) { fits.push(role) }
         }
@@ -202,7 +201,7 @@ priv fn machine_click(mut s: Session, emc: EmcTable, slot: i32, act: storage.Slo
         return
     }
     if act == .QuickMove {
-        if slot >= 0i32 && slot.to_u64() < s.cs.slots.len() { machine_shift(mut s, emc, slot.to_u64()) }
+        if slot >= 0i32 && slot.to_u64() < s.cs.slots.len() { machine_shift(mut s, s.extra, emc, slot.to_u64()) }
         return
     }
     machine_tags(mut s, emc)

@@ -55,6 +55,11 @@ Mod {
                     ]
                 },
                 Literal {
+                    name: "showbag"
+                    perm_level: 2
+                    children: [Arg { name: "color", kind: .Word, children: [Arg { name: "target", kind: .Player, executable: true }] }]
+                },
+                Literal {
                     name: "knowledge"
                     perm_level: 2
                     children: [

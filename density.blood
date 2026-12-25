@@ -1,0 +1,389 @@
+namespace projecte_blood
+
+/// Menu for the Gem of Eternal Density.
+pub const KIND_GEM: u8 = 4u8
+/// Filter slots of the gem.
+pub const GEM_SLOTS: u64 = 9u64
+priv const GEM_DATA_MAX: u64 = 30000u64
+priv const GEM_EMC_MAX: u64 = 9223372036854775807u64
+priv const GEM_COUNT_MAX: i32 = 1000000i32
+
+/// Filter and consumed items of a gem.
+pub struct GemData {
+    /// Whether only listed items are condensed.
+    pub whitelist: bool
+    /// Up to nine different items.
+    pub filter: Vec<storage.SlotStack>
+    /// Items eaten since the last product, one entry per kind. Counts exceed the stack size.
+    pub eaten: Vec<storage.SlotStack>
+}
+
+/// The gem's item ID hash.
+@budget(max_heap_allocs: 0)
+pub fn gem_item() -> u64 { prim.id_hash_full("projecte:gem_of_eternal_density") }
+
+/// Product of a mode.
+pub fn gem_target(mode: u8) -> u64 {
+    match mode {
+        0u8 => mc_hash("iron_ingot"),
+        1u8 => mc_hash("gold_ingot"),
+        2u8 => mc_hash("diamond"),
+        3u8 => pe_hash("dark_matter"),
+        4u8 => pe_hash("red_matter"),
+        _ => 0u64,
+    }
+}
+
+/// Reads a gem's data. `.None` when it is damaged.
+pub fn gem_read(meta: u32) -> Option<GemData> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let d: GemData = GemData { whitelist: false, filter: Vec.new<storage.SlotStack>(), eaten: Vec.new<storage.SlotStack>() }
+    let key: u64 = prim.id_hash_full("projecte:gem_data")
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.WorldRead.component_read(meta, key, mut probe)
+    if n == -1i64 { return .Some(move d) }
+    if n < 3i64 || n.to_u64() > GEM_DATA_MAX { return .None }
+    let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+    if marrow.WorldRead.component_read(meta, key, mut raw.view_of_mut()) != n { return .None }
+    let r: Rd = rd_new()
+    if rd_u8(mut r, raw.view_of()) != 1u8 { return .None }
+    d.whitelist = rd_u8(mut r, raw.view_of()) == 1u8
+    let nf: u8 = rd_u8(mut r, raw.view_of())
+    if nf.to_u64() > GEM_SLOTS { return .None }
+    for _i in 0u8..nf { d.filter.push(st_decode(mut r, raw.view_of())) }
+    while !r.bad && r.pos < raw.len() { d.eaten.push(st_decode(mut r, raw.view_of())) }
+    if r.bad { return .None }
+    .Some(move d)
+}
+
+/// Component ID with new data and EMC. `.None` when the data is too large or unreadable.
+pub fn gem_write(meta: u32, d: GemData, emc: u64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(1u8)
+    b.push_byte(if d.whitelist { 1u8 } else { 0u8 })
+    b.push_byte(d.filter.len().to_u8())
+    for a in d.filter {
+        if !st_encode(mut b, a) { return .None }
+    }
+    for a in d.eaten {
+        if !st_encode(mut b, a) { return .None }
+    }
+    if b.len() > GEM_DATA_MAX { return .None }
+    let held: [u8; 8] = [0u8; 8]
+    wire.put_u64_le(mut held, 0u64, emc)
+    let overlay = component.ComponentPatch.new()
+    overlay.set_key("projecte:stored_emc", held)
+    overlay.set_key("projecte:gem_data", b.view_of())
+    let .Some(patch) = component.encode_patch_checked(overlay) else { return .None }
+    let id: u32 = marrow.WorldWrite.component_merge(meta, patch.view_of())
+    if id == 0u32 || id == marrow.META_ID_INVALID { return .None }
+    .Some(id)
+}
+
+priv fn gem_lists(d: GemData, a: storage.SlotStack) -> bool {
+    for f in d.filter {
+        if st_same(f, a) { return true }
+    }
+    false
+}
+
+/// Records eaten items. `false` when there are too many of one kind to count.
+priv fn gem_note(mut d: GemData, a: storage.SlotStack) -> bool {
+    for i in 0u64..d.eaten.len() {
+        let e: storage.SlotStack = d.eaten[i]
+        if !st_same(e, a) { continue }
+        if e.count > GEM_COUNT_MAX - a.count { return false }
+        d.eaten[i] = st_with_count(e, e.count + a.count)
+        return true
+    }
+    d.eaten.push(a)
+    true
+}
+
+/// Puts up to `n` of a plain item into an inventory, equal stacks first. Returns how many fit.
+priv fn inv_fill(mut inv: Vec<storage.SlotStack>, item: storage.SlotStack, n: u64) -> u64 {
+    let left: u64 = n
+    for merge in [true, false] {
+        for i in 0u64..inv.len() {
+            let a: storage.SlotStack = inv[i]
+            if left == 0u64 { return n }
+            if merge == st_is_empty(a) || (merge && !st_same(a, item)) || a.count >= item.max_stack { continue }
+            let room: u64 = (item.max_stack - a.count).to_u64()
+            let put: u64 = if left < room { left } else { room }
+            inv[i] = st_with_count(item, a.count + put.to_i32())
+            left -= put
+        }
+    }
+    n - left
+}
+
+/// One tick of an active gem: eats half of the first cheaper stack, then makes what its EMC pays for.
+/// `own` is the gem's own slot in `inv`. Returns whether anything changed.
+pub fn gem_condense(mut gem: storage.SlotStack, mut inv: Vec<storage.SlotStack>, own: Option<u64>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    if gem.item_hash != gem_item() || gem.count != 1i32 || !item_active(gem.meta_id) { return false }
+    let target: u64 = gem_target(item_mode(gem.meta_id))
+    let cost: u64 = emc_base(emc, target)
+    if cost == 0u64 { return false }
+    let have: u64 = item_emc(gem.meta_id)
+    if have > GEM_EMC_MAX { return false }
+    let .Some(d) = gem_read(gem.meta_id) else { return false }
+    let before: Vec<storage.SlotStack> = inv.clone()
+    let changed: bool = false
+    for i in 0u64..inv.len() {
+        let a: storage.SlotStack = inv[i]
+        if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID || own == .Some(i) { continue }
+        // Items that do not stack are only eaten when listed.
+        if a.max_stack <= 1i32 && !d.whitelist { continue }
+        if d.whitelist != gem_lists(d, a) { continue }
+        let v: u64 = emc_value(emc, a.item_hash, a.meta_id)
+        if v == 0u64 || v >= cost || v > GEM_EMC_MAX - have { continue }
+        let half: u64 = if a.count == 1i32 { 1u64 } else { (a.count / 2i32).to_u64() }
+        let most: u64 = (GEM_EMC_MAX - have) / v
+        let n: i32 = (if half < most { half } else { most }).to_i32()
+        if !gem_note(mut d, st_with_count(a, n)) { continue }
+        have += v * n.to_u64()
+        inv[i] = st_with_count(a, a.count - n)
+        changed = true
+        break
+    }
+    if have >= cost {
+        let made: u64 = inv_fill(mut inv, st_plain(target, 1i32), have / cost)
+        if made > 0u64 {
+            have -= made * cost
+            d.eaten.clear()
+            changed = true
+        }
+    }
+    if !changed { return false }
+    let .Some(id) = gem_write(gem.meta_id, d, have) else {
+        inv = move before
+        return false
+    }
+    gem.meta_id = id
+    true
+}
+
+/// Runs the active gems inside a chest or bag.
+pub fn gems_tick(mut slots: Vec<storage.SlotStack>, emc: EmcTable) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let changed: bool = false
+    for i in 0u64..slots.len() {
+        if slots[i].item_hash != gem_item() { continue }
+        let gem: storage.SlotStack = slots[i]
+        if gem_condense(mut gem, mut slots, .Some(i), emc) {
+            st_pin(gem)
+            slots[i] = gem
+            changed = true
+        }
+    }
+    changed
+}
+
+/// Writes changed inventory slots. Restores the old ones when the host refuses any.
+priv fn player_store(player: u32, before: [storage.SlotStack], after: [storage.SlotStack]) -> bool needs { marrow.WorldWrite } {
+    for i in 0u64..after.len() {
+        if st_eq(before[i], after[i]) { continue }
+        if !marrow.WorldWrite.set_player_slot(player, i.to_u16(), st_to_handle(after[i])) {
+            for j in 0u64..i {
+                if !st_eq(before[j], after[j]) { let _ = marrow.WorldWrite.set_player_slot(player, j.to_u16(), st_to_handle(before[j])) }
+            }
+            return false
+        }
+    }
+    true
+}
+
+priv fn density_player(player: u32, slot: u64, emc: EmcTable) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let gem: storage.SlotStack = st_from_handle(marrow.WorldRead.player_slot_get(player, slot.to_u16()))
+    if !item_active(gem.meta_id) { return }
+    let inv: Vec<storage.SlotStack> = Vec.with_capacity<storage.SlotStack>(41u64)
+    for i in 0u16..36u16 { inv.push(st_from_handle(marrow.WorldRead.player_slot_get(player, i))) }
+    let before: Vec<storage.SlotStack> = inv.clone()
+    let was: storage.SlotStack = gem
+    if !gem_condense(mut gem, mut inv, if slot < 36u64 { .Some(slot) } else { .None }, emc) { return }
+    if slot < 36u64 {
+        inv[slot] = gem
+    } else {
+        while inv.len() < slot {
+            inv.push(st_empty())
+            before.push(st_empty())
+        }
+        inv.push(gem)
+        before.push(was)
+    }
+    let _ = player_store(player, before.view_of(), inv.view_of())
+}
+
+/// Runs active gems in player inventories and in the bags players carry.
+pub fn gem_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let ids: [u32; 256] = [0u32; 256]
+    let n: u64 = marrow.WorldRead.player_list(mut ids).to_u64()
+    for p in 0u64..(if n < 256u64 { n } else { 256u64 }) {
+        let player: u32 = ids[p]
+        let (ok, _): (bool, bool) = player_can_act(player)
+        if !ok { continue }
+        let colors: u32 = 0u32
+        for i in 0u64..37u64 {
+            let slot: u64 = if i == 36u64 { 40u64 } else { i }
+            let item: u64 = marrow.WorldRead.player_slot_get(player, slot.to_u16()).key.bits
+            if item == 0u64 { continue }
+            if item == gem_item() {
+                ensure_emc(mut st)
+                density_player(player, slot, st.emc)
+            } else if bag_color(item) is .Some(c) { colors = colors | (1u32 << c.to_u32()) }
+        }
+        if colors == 0u32 { continue }
+        ensure_emc(mut st)
+        let .Some(pi) = player_index(mut st, player) else { continue }
+        for b in 0u64..st.players[pi].bags.len() {
+            if (colors >> st.players[pi].bags[b].color.to_u32()) & 1u32 == 0u32 { continue }
+            if gems_tick(mut st.players[pi].bags[b].slots, st.emc) { bags_changed(mut st.players[pi]) }
+        }
+    }
+}
+
+/// Opens the filter, or switches the gem on or off when sneaking.
+pub fn gem_use(mut st: ServerState, ev: marrow.EventContext) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let .Some(h) = held_event(ev) else { return false }
+    if h.stack.item_hash != gem_item() { return false }
+    if (ev.flags & FLAG_SNEAK) != 0u32 { return gem_toggle(mut st, mut h) }
+    open_menu(mut st, h.player, KIND_GEM, 0u8, 0u64, 0i32, h.slot.to_i32(), 0i32, 0i32)
+}
+
+/// Switches a gem. Switching off gives back what it ate since its last product.
+priv fn gem_toggle(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite } {
+    let on: bool = item_active(h.stack.meta_id)
+    let meta: u32 = h.stack.meta_id
+    if on {
+        let .Some(d) = gem_read(meta) else { return false }
+        if !d.eaten.is_empty() {
+            // The gem forgets the items before they drop, so a refused write cannot copy them.
+            let out: Vec<storage.SlotStack> = std.mem.take(mut d.eaten)
+            let .Some(cleared) = gem_write(meta, d, 0u64) else { return false }
+            let .Some(off) = item_with_active(cleared, false) else { return false }
+            h.stack.meta_id = off
+            if !held_write(h) { return false }
+            let dim: i32 = marrow.WorldRead.player_dim(h.player)
+            let at: marrow.Vec3d = marrow.WorldRead.player_pos(h.player)
+            let lost: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+            for a in out {
+                let left: i32 = a.count
+                while left > 0i32 {
+                    let n: i32 = if left < a.max_stack { left } else { a.max_stack }
+                    if !marrow.WorldWrite.drop_item_ex(dim, at, marrow.Vec3d { x: 0.0f64, y: 0.1f64, z: 0.0f64 }, st_to_handle(st_with_count(a, n)), 10i32) { break }
+                    left -= n
+                }
+                if left > 0i32 { lost.push(st_with_count(a, left)) }
+            }
+            if lost.is_empty() { return true }
+            // Keep what the host refused to drop, with its EMC, and stay on.
+            ensure_emc(mut st)
+            let worth: u64 = 0u64
+            for a in lost { worth = worth.saturating_add(emc_value(st.emc, a.item_hash, a.meta_id).saturating_mul(a.count.to_u64())) }
+            let had: u64 = item_emc(meta)
+            d.eaten = move lost
+            let .Some(kept) = gem_write(meta, d, if worth < had { worth } else { had }) else { return true }
+            h.stack.meta_id = kept
+            return held_write(h)
+        }
+    }
+    let .Some(id) = item_with_active(meta, !on) else { return false }
+    h.stack.meta_id = id
+    held_write(h)
+}
+
+/// Lays out the nine filter slots.
+priv fn gem_layout(mut cs: storage.ContainerSession) -> u64 {
+    for i in 0i16..9i16 { let _ = cs.add_slot(.GhostFilter, 0u8, 62i16 + i % 3i16 * 18i16, 26i16 + i / 3i16 * 18i16, 1i32, 0u64) }
+    add_player_slots(mut cs, 8i16, 93i16)
+    GEM_SLOTS
+}
+
+/// Shows the filter of the gem in the player's hand.
+priv fn gem_pull(mut s: Session) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(d) = gem_read(s.cs.slots[hand_index(s)].meta_id) else { return false }
+    for i in 0u64..GEM_SLOTS { s.cs.slots[i] = if i < d.filter.len() { d.filter[i] } else { st_empty() } }
+    true
+}
+
+/// Stores the shown filter in the gem.
+priv fn gem_push(mut s: Session, before: [storage.SlotStack]) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let changed: bool = false
+    for i in 0u64..GEM_SLOTS {
+        if !st_eq(before[i], s.cs.slots[i]) { changed = true }
+    }
+    let at: u64 = hand_index(s)
+    if !changed || s.cs.slots[at].item_hash != gem_item() { return }
+    let .Some(d) = gem_read(s.cs.slots[at].meta_id) else { return }
+    d.filter.clear()
+    for i in 0u64..GEM_SLOTS {
+        if !st_is_empty(s.cs.slots[i]) { d.filter.push(s.cs.slots[i]) }
+    }
+    if gem_write(s.cs.slots[at].meta_id, d, item_emc(s.cs.slots[at].meta_id)) is .Some(id) { s.cs.slots[at].meta_id = id }
+}
+
+priv fn gem_list_item(mut s: Session, i: u64, a: storage.SlotStack) {
+    if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
+    for j in 0u64..GEM_SLOTS {
+        if st_same(s.cs.slots[j], a) { return }
+    }
+    s.cs.slots[i] = st_with_count(a, 1i32)
+}
+
+/// Clicks in the filter copy items without taking them.
+priv fn gem_click(mut s: Session, emc: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead } {
+    if slot >= 0i32 && slot.to_u64() < GEM_SLOTS {
+        let i: u64 = slot.to_u64()
+        if !st_is_empty(s.cs.slots[i]) {
+            s.cs.slots[i] = st_empty()
+            return
+        }
+        let a: storage.SlotStack = st_empty()
+        if act == .PickupLeft || act == .PickupRight { a = s.cs.carried }
+        if act == .SwapHotbar && param >= 0i32 && param < 9i32 { a = s.cs.slots[s.own + 27u64 + param.to_u64()] }
+        if act == .SwapHotbar && param == 40i32 { a = s.cs.slots[s.own + 36u64] }
+        if !st_is_empty(a) && emc_value(emc, a.item_hash, a.meta_id) > 0u64 { gem_list_item(mut s, i, a) }
+        return
+    }
+    if act == .QuickMove {
+        if slot < 0i32 { return }
+        for i in 0u64..GEM_SLOTS {
+            if st_is_empty(s.cs.slots[i]) {
+                gem_list_item(mut s, i, s.cs.slots[slot.to_u64()])
+                return
+            }
+        }
+        return
+    }
+    session_click(mut s, slot, act, param, creative)
+}
+
+/// Sets the filter mode from the screen button: 1 for a whitelist, 0 for a blacklist.
+pub fn gem_button(mut s: Session, id: u16, tick: u64) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    if id > 1u16 { return }
+    session_pull_player(mut s, tick)
+    let at: u64 = hand_index(s)
+    let before: Vec<storage.SlotStack> = s.cs.slots.clone()
+    let .Some(d) = gem_read(s.cs.slots[at].meta_id) else { return }
+    d.whitelist = id == 1u16
+    let .Some(meta) = gem_write(s.cs.slots[at].meta_id, d, item_emc(s.cs.slots[at].meta_id)) else { return }
+    s.cs.slots[at].meta_id = meta
+    session_push_player(mut s, before.view_of(), tick)
+}
+
+/// The number the screen shows: 1 for a whitelist.
+priv fn gem_menu_data(s: Session) -> Vec<u64> needs { marrow.WorldRead, marrow.WorldWrite } {
+    let vals: Vec<u64> = Vec.new<u64>()
+    if gem_read(s.cs.slots[hand_index(s)].meta_id) is .Some(d) { vals.push(if d.whitelist { 1u64 } else { 0u64 }) }
+    vals
+}
+
+priv fn gem_draw(mut c: ClientState, x: f32, y: f32) needs { marrow.Ui, marrow.Assets } {
+    let _ = sheet("eternal_density", 0.0f32, 0.0f32, marrow.rect(x, y, 180.0f32, 180.0f32))
+    if c.data.is_empty() { return }
+    let white: bool = c.data[0u64] == 1u64
+    let text: str = if white { tr("misc.projecte.whitelist", "Whitelist") } else { tr("misc.projecte.blacklist", "Blacklist") }
+    if kit_vanilla.mc_button_sdk(kit_vanilla.VanillaTheme.light(), "projecte.gem.mode", text, true, marrow.rect(x + 62.0f32, y + 4.0f32, 52.0f32, 20.0f32)) {
+        c.out.push(.Button { sid: c.sid, id: if white { 0u16 } else { 1u16 } })
+    }
+}

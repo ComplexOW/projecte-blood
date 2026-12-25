@@ -144,7 +144,7 @@ pub fn gear_modes(item: u64) -> u8 {
     if item == pe_hash("divining_rod_1") { return 1u8 }
     if item == pe_hash("mercurial_eye") { return 6u8 }
     if item == pe_hash("arcana_ring") { return 4u8 }
-    if item == pe_hash("void_ring") { return 5u8 }
+    if item == pe_hash("void_ring") || item == gem_item() { return 5u8 }
     0u8
 }
 
@@ -154,7 +154,7 @@ pub fn gear_mode_key(item: u64, mode: u8) -> str {
     if item == pe_hash("philosophers_stone") { return "mode.projecte.philosopher.$n" }
     if item == pe_hash("mercurial_eye") { return "mode.projecte.mercurial_eye.$n" }
     if item == pe_hash("arcana_ring") { return "mode.projecte.arcana.$n" }
-    if item == pe_hash("void_ring") {
+    if item == pe_hash("void_ring") || item == gem_item() {
         let names = ["item.minecraft.iron_ingot", "item.minecraft.gold_ingot", "item.minecraft.diamond", "item.projecte.dark_matter", "item.projecte.red_matter"]
         return if n <= 5u64 { names[n - 1u64].clone() } else { "" }
     }
@@ -188,7 +188,8 @@ pub fn gear_mode(mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrit
     h.stack.meta_id = id
     if !held_write(h) { return false }
     let key = gear_mode_key(h.stack.item_hash, next)
-    say_json(h.player, "{\"translate\":\"mode.projecte.switch\",\"with\":[{\"translate\":\"$key\"}]}")
+    let text = if h.stack.item_hash == gem_item() || h.stack.item_hash == pe_hash("void_ring") { "misc.projecte.mode_switch" } else { "mode.projecte.switch" }
+    say_json(h.player, "{\"translate\":\"$text\",\"with\":[{\"translate\":\"$key\"}]}")
     true
 }
 
