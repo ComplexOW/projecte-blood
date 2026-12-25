@@ -10,5 +10,7 @@ First version of the port, for Minecraft 26.4.1.
 - Philosopher's stone, catalysts, lenses, divining rods, mercurial eye, rings, amulets and the dark matter pedestal.
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch.
 - `/projecte emc`, `/projecte knowledge` and `/projecte showbag`.
+- Rings, stones, the watch and the gem show when they are on, and Arcana and Swiftwolf show their mode.
+- Slots light up under the pointer in every ProjectE screen.
 
 [PARITY.md](PARITY.md) lists what is missing or different.

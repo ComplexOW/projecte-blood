@@ -42,3 +42,28 @@ test "fuel prefers stars and never spends partial payment" {
         assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 0u16))
     }
 }
+
+/// Model named by a stack, without the three bytes of NBT framing.
+pub fn shown_model(meta: u32) -> str needs { marrow.WorldRead } {
+    let buf: [u8; 80] = [0u8; 80]
+    let n = marrow.WorldRead.component_read(meta, prim.id_hash_full("minecraft:item_model"), mut buf)
+    if n < 3i64 || buf[0u64] != 8u8 || buf[1u64] != 0u8 || buf[2u64].to_i64() != n - 3i64 { return "" }
+    std.text.from_utf8_slice(buf[3u64..n.to_u64()]) catch { std.Malformed { .. } => "" }
+}
+
+test "the item model follows the active flag and the mode" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        let on = item_with_active(item_with_emc(0u32, 300u64) ?? 0u32, true) ?? 0u32
+        for name in ["black_hole_band", "body_stone", "gem_of_eternal_density", "ignition_ring", "zero_ring"] {
+            let m = item_with_look(pe_hash(name), on)
+            assert shown_model(m) == "projecte:${name}_on" && item_emc(m) == 300u64
+            let off = item_with_active(m, false) ?? 0u32
+            assert shown_model(item_with_look(pe_hash(name), off)) == "projecte:$name"
+        }
+        let harvest = item_with_mode(on, 2u8) ?? 0u32
+        assert shown_model(item_with_look(pe_hash("arcana_ring"), harvest)) == "projecte:arcana_harv_on"
+        assert item_with_look(pe_hash("archangel_smite"), on) == on
+    }
+}

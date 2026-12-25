@@ -119,9 +119,9 @@ test "wind ring grants flight while paid for, and takes only its own flight away
         assert moves(s) == marrow.MOVE_ALLOW_FLIGHT && slot_emc(0u16) == 72u64
         tune(s, 20u32, 20.0f32, marrow.PLAYER_FLAG_FLYING)
         rings_tick(mut b[0u64])
-        assert item_mode(meta_at(0u16)) == 1u8
+        assert item_mode(meta_at(0u16)) == 1u8 && shown_model(meta_at(0u16)) == "projecte:swiftwolf_rending_gale_fly"
         assert gear_use(mut b[0u64], ev)
-        assert item_mode(meta_at(0u16)) == 3u8
+        assert item_mode(meta_at(0u16)) == 3u8 && shown_model(meta_at(0u16)) == "projecte:swiftwolf_rending_gale_fly_repel"
         rings_tick(mut b[0u64])
         let e = marrow.WorldRead.entity_get(zombie)
         assert e is .Some(_)

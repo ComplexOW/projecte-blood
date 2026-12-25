@@ -87,7 +87,7 @@ priv fn ring_toggles(k: u8) -> bool { (k >= R_ARCHANGEL && k <= R_ZERO) || k == 
 
 priv fn ring_set(mut h: Held, on: bool) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     let .Some(id) = item_with_active(h.stack.meta_id, on) else { return false }
-    h.stack.meta_id = id
+    h.stack.meta_id = item_with_look(h.stack.item_hash, id)
     held_write(h)
 }
 
@@ -294,7 +294,7 @@ priv fn wind_tick(mut st: ServerState, mut h: Held, b: Bearer) -> bool needs { m
 priv fn wind_set(mut h: Held, old: u8, new: u8) -> bool needs { marrow.WorldRead, marrow.WorldWrite } {
     if old == new { return false }
     let .Some(id) = item_with_mode(h.stack.meta_id, new) else { return false }
-    h.stack.meta_id = id
+    h.stack.meta_id = item_with_look(h.stack.item_hash, id)
     if !held_write(h) { return false }
     if new == WIND_OFF || old == WIND_BOTH { sound_at(h.player, pe_hash("uncharge"), 0.8f32, 1.0f32) }
     else if old == WIND_OFF || new == WIND_BOTH { sound_at(h.player, pe_hash("heal"), 0.8f32, 1.0f32) }

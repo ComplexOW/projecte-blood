@@ -185,7 +185,7 @@ pub fn gear_mode(mut h: Held) -> bool needs { marrow.WorldRead, marrow.WorldWrit
     if n < 2u8 || mode >= n { return false }
     let next = (mode + 1u8) % n
     let .Some(id) = item_with_mode(h.stack.meta_id, next) else { return false }
-    h.stack.meta_id = id
+    h.stack.meta_id = item_with_look(h.stack.item_hash, id)
     if !held_write(h) { return false }
     let key = gear_mode_key(h.stack.item_hash, next)
     let text = if is_gem(h.stack.item_hash) { "misc.projecte.mode_switch" } else { "mode.projecte.switch" }

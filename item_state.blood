@@ -59,6 +59,41 @@ pub fn item_with_charge(meta: u32, value: u8) -> Option<u32> needs { marrow.Worl
 pub fn item_with_mode(meta: u32, value: u8) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch(meta, "projecte:mode", value) }
 /// Replace only the active flag.
 pub fn item_with_active(meta: u32, value: bool) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { item_patch(meta, "projecte:active", if value { 1u8 } else { 0u8 }) }
+/// Item definition that shows a state, or `""` for items that always look the same. Arcana and Swiftwolf also show their mode.
+pub fn item_look(item: u64, mode: u8, active: bool) -> str {
+    if item == pe_hash("swiftwolf_rending_gale") {
+        if mode == 1u8 { return "projecte:swiftwolf_rending_gale_fly" }
+        if mode == 2u8 { return "projecte:swiftwolf_rending_gale_repel" }
+        if mode == 3u8 { return "projecte:swiftwolf_rending_gale_fly_repel" }
+        return "projecte:swiftwolf_rending_gale"
+    }
+    if item == pe_hash("arcana_ring") {
+        let kind = if mode == 1u8 { "ignition" } else if mode == 2u8 { "harv" } else if mode == 3u8 { "swrg" } else { "zero" }
+        let end = if active { "on" } else { "off" }
+        return "projecte:arcana_${kind}_$end"
+    }
+    for name in [
+        "black_hole_band", "body_stone", "gem_of_eternal_density", "harvest_goddess_band", "ignition_ring", "life_stone",
+        "mind_stone", "soul_stone", "void_ring", "watch_of_flowing_time", "zero_ring",
+    ] {
+        if item == pe_hash(name) { return if active { "projecte:${name}_on" } else { "projecte:$name" } }
+    }
+    ""
+}
+
+/// Points the stack's `minecraft:item_model` at its current state. Returns the old meta ID when nothing changes.
+pub fn item_with_look(item: u64, meta: u32) -> u32 needs { marrow.WorldRead, marrow.WorldWrite } {
+    let look = item_look(item, item_mode(meta), item_active(meta))
+    if look.len() == 0u64 { return meta }
+    // An unnamed NBT string: tag 8, a big endian length and the text.
+    let raw = std.bytes.Bytes.new()
+    raw.push_byte(8u8)
+    raw.push_byte(0u8)
+    raw.push_byte(look.len().to_u8())
+    raw.push_str(look)
+    item_patch_bytes(meta, "minecraft:item_model", raw.view_of()) ?? meta
+}
+
 /// Replace only stored EMC.
 pub fn item_with_emc(meta: u32, value: u64) -> Option<u32> needs { marrow.WorldRead, marrow.WorldWrite } { star_with_stored(meta, value) }
 

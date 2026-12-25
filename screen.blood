@@ -83,6 +83,8 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
         if inside(mx, my, r) {
             hover = .Some(i)
             hover_w = shown
+            // The sheet already has the slot frames, so only the hover veil is drawn.
+            kit_vanilla.mc_slot_overlay_sdk(r, kit_vanilla.SLOT_HIGHLIGHT_HOVER)
             if carrying && (buttons & 3u32) != 0u32 && (i >= c.own || c.kind == KIND_MACHINE || c.kind == KIND_BAG || (c.kind == KIND_CRAFT && i < CRAFT_GRID)) && !c.drag.contains(i.to_u16()) { c.drag.push(i.to_u16()) }
         }
         if act is .QuickCraft { drag_mode, slot_count: _ } {

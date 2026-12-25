@@ -265,7 +265,7 @@ priv fn gem_toggle(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core
             let out: Vec<storage.SlotStack> = std.mem.take(mut d.eaten)
             let .Some(cleared) = gem_write(meta, d, 0u64) else { return false }
             let .Some(off) = item_with_active(cleared, false) else { return false }
-            h.stack.meta_id = off
+            h.stack.meta_id = item_with_look(h.stack.item_hash, off)
             if !held_write(h) { return false }
             let dim: i32 = marrow.WorldRead.player_dim(h.player)
             let at: marrow.Vec3d = marrow.WorldRead.player_pos(h.player)
@@ -292,7 +292,7 @@ priv fn gem_toggle(mut st: ServerState, mut h: Held) -> bool needs { marrow.Core
         }
     }
     let .Some(id) = item_with_active(meta, !on) else { return false }
-    h.stack.meta_id = id
+    h.stack.meta_id = item_with_look(h.stack.item_hash, id)
     held_write(h)
 }
 
