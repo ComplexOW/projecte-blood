@@ -1,0 +1,48 @@
+namespace projecte_blood
+
+test "all 10 item IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 10] = [
+        "philosophers_stone",
+        "tome",
+        "transmutation_tablet",
+        "transmutation_table",
+        "klein_star_ein",
+        "klein_star_zwei",
+        "klein_star_drei",
+        "klein_star_vier",
+        "klein_star_sphere",
+        "klein_star_omega",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_item(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.item_at(bytes.view_of(), 10u32) is .None
+}
+
+test "all 1 block IDs resolve once in the serialized pack" {
+    let bytes: Vec<u8> = build_content_defs()
+    let paths: [str; 1] = [
+        "transmutation_table",
+    ]
+    let i: u64 = 0u64
+    while i < paths.len() {
+        let h: u64 = pe_hash(paths[i])
+        assert content.find_block(bytes.view_of(), h) is .Some(_)
+        let j: u64 = 0u64
+        while j < i {
+            assert pe_hash(paths[j]) != h
+            j += 1u64
+        }
+        i += 1u64
+    }
+    assert content.block_at(bytes.view_of(), 1u32) is .None
+}
