@@ -1,0 +1,91 @@
+namespace projecte_blood
+
+/// Whether a pipe on `face` may insert into or take from slot `i`.
+priv fn port_slot(m: Machine, i: u64, face: u8, insert: bool) -> bool {
+    match machine_role(m.kind, i) {
+        .Ghost => false,
+        .Any => true,
+        .Output => !insert,
+        // The MK1 condenser gives out only what it makes.
+        .Input => insert || (m.kind == M_CONDENSER && m.slots[i].item_hash == m.slots[0u64].item_hash),
+    }
+}
+
+/// Moves items between a pipe and a machine. Returns the amount moved, or what would move when simulated.
+pub fn machine_port(mut m: Machine, emc: EmcTable, req: marrow.PortIoRequest) -> i64 needs { marrow.WorldRead, marrow.WorldWrite } {
+    if m.gone || req.amount <= 0i64 || req.resource_hash == 0u64 || req.meta_id == marrow.META_ID_INVALID { return 0i64 }
+    let insert: bool = req.op == marrow.PORT_IO_OP_INSERT
+    if !insert && req.op != marrow.PORT_IO_OP_EXTRACT { return 0i64 }
+    let item: storage.SlotStack = storage.SlotStack {
+        item_hash: req.resource_hash, meta_id: req.meta_id, count: 1i32, max_stack: item_max_stack(req.resource_hash, req.meta_id),
+    }
+    if insert {
+        let lock: u64 = if machine_ghost(m.kind) { m.slots[0u64].item_hash } else { 0u64 }
+        // Components that cannot be read back could not be saved.
+        if !machine_accept(m.kind, lock, emc, item) || meta_bytes(item.meta_id).is_none() { return 0i64 }
+        if !req.simulate { st_pin(item) }
+    }
+    let moved: i64 = 0i64
+    for pass in 0u8..2u8 {
+        for i in 0u64..m.slots.len() {
+            if moved == req.amount { return moved }
+            if req.slot_start != marrow.PORT_IO_SLOT_ANY && req.slot_start.to_u64() != i { continue }
+            if !port_slot(m, i, req.query_face, insert) { continue }
+            let a: storage.SlotStack = m.slots[i]
+            // Fill equal stacks before empty slots. Extraction needs one pass.
+            if if pass == 0u8 { !st_same(a, item) } else { !insert || !st_is_empty(a) } { continue }
+            let n: i64 = if insert { (item.max_stack - a.count).to_i64() } else { a.count.to_i64() }
+            if n > req.amount - moved { n = req.amount - moved }
+            if n <= 0i64 { continue }
+            if !req.simulate {
+                m.slots[i] = if insert { st_with_count(item, a.count + n.to_i32()) } else { st_with_count(a, a.count - n.to_i32()) }
+            }
+            moved += n
+        }
+    }
+    moved
+}
+
+priv fn port_page(m: Machine, req: marrow.PortIoRequest) -> bool needs { marrow.WorldWrite } {
+    let page: Vec<marrow.PortSlotView> = Vec.new<marrow.PortSlotView>()
+    let i: u64 = req.slot_start.to_u64()
+    while i < m.slots.len() && page.len().to_i64() < req.amount && page.len() < marrow.PORT_IO_MAX_SLOTS {
+        let a: storage.SlotStack = m.slots[i]
+        let shown: bool = !st_is_empty(a) && port_slot(m, i, req.query_face, false)
+        page.push(marrow.PortSlotView {
+            resource_hash: if shown { a.item_hash } else { 0u64 }, amount: if shown { a.count.to_i64() } else { 0i64 },
+            capacity: if shown { a.max_stack.to_i64() } else { 64i64 }, meta_id: if shown { a.meta_id } else { 0u32 }, flags: 0u32,
+        })
+        i += 1u64
+    }
+    marrow.port_io_reply_slots(m.slots.len().to_u32(), page.view_of())
+}
+
+priv fn port_move(mut st: ServerState, i: u64, req: marrow.PortIoRequest) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save, marrow.Data } {
+    ensure_emc(mut st)
+    let moved: i64 = machine_port(mut st.machines.list[i], st.emc, req)
+    let _ = marrow.port_io_reply_amount(moved)
+    if moved > 0i64 && !req.simulate { machine_changed(mut st) }
+}
+
+/// Answers hoppers and pipes from the same slots that open menus use.
+pub fn on_port_io() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save, marrow.Data } {
+    let .Some(req) = marrow.WorldWrite.port_io_request() else { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let found: Option<u64> = machine_find(s[0u64].machines, block_at(req.dim, req.x, req.y, req.z))
+    let .Some(i) = found else {
+        let _ = marrow.port_io_reply_amount(0i64)
+        return
+    }
+    if req.domain != marrow.PORT_DOMAIN_ITEM {
+        let _ = marrow.port_io_reply_amount(0i64)
+        return
+    }
+    if req.op == marrow.PORT_IO_OP_QUERY {
+        let _ = port_page(s[0u64].machines.list[i], req)
+        return
+    }
+    port_move(mut s[0u64], i, req)
+}

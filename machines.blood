@@ -1,0 +1,331 @@
+namespace projecte_blood
+
+/// Menu for a world inventory. The variant is the machine kind.
+pub const KIND_MACHINE: u8 = 2u8
+
+/// Alchemical Chest.
+pub const M_CHEST: u8 = 1u8
+/// Energy Condenser MK1.
+pub const M_CONDENSER: u8 = 2u8
+/// Energy Condenser MK2.
+pub const M_CONDENSER2: u8 = 3u8
+/// First collector. MK2 and MK3 follow.
+pub const M_COLLECTOR: u8 = 4u8
+/// First relay. MK2 and MK3 follow.
+pub const M_RELAY: u8 = 7u8
+/// Dark Matter Furnace. The Red Matter Furnace follows.
+pub const M_FURNACE: u8 = 10u8
+
+/// Block position in a dimension.
+@derive(Copy, Eq, Hash)
+pub struct BlockAt {
+    /// Dimension.
+    pub dim: i32
+    /// Block X.
+    pub x: i32
+    /// Block Y.
+    pub y: i32
+    /// Block Z.
+    pub z: i32
+}
+
+/// A block position.
+pub fn block_at(dim: i32, x: i32, y: i32, z: i32) -> BlockAt { BlockAt { dim: dim, x: x, y: y, z: z } }
+
+/// A block with contents.
+pub struct Machine {
+    /// Dimension and coordinates.
+    pub pos: BlockAt
+    /// UUID of the placing player, or zeros.
+    pub owner: (u64, u64)
+    /// `M_*` plus tier.
+    pub kind: u8
+    /// Block ID hash of `kind`.
+    pub block: u64
+    /// Stored whole EMC.
+    pub energy: u64
+    /// Fraction of one EMC: unprocessed light in collectors, bonus in relays.
+    pub part: f64
+    /// Fuel ticks left, fuel ticks at ignition, cook ticks done and cook ticks needed.
+    pub burn: [u32; 4]
+    /// Experience earned by smelting and not yet collected.
+    pub xp: f64
+    /// Slots in menu order. A template slot holds no item.
+    pub slots: Vec<storage.SlotStack>
+    /// Last comparator signal sent, or 255 for none.
+    pub signal: u8
+    /// The block is gone, but contents still wait to drop.
+    pub gone: bool
+}
+
+/// Every machine in the world, with an index by position.
+pub struct Machines {
+    /// The machines.
+    pub list: Vec<Machine>
+    /// Index in `list` by position.
+    pub at: Map<BlockAt, u64>
+}
+
+priv const MACHINE_LIMIT: u64 = 9223372036854775807u64
+priv const MACHINE_BLOB_MAX: i64 = 268435456i64
+
+/// No machines.
+pub fn machines_new() -> Machines { Machines { list: Vec.new<Machine>(), at: Map.new<BlockAt, u64>() } }
+
+/// Upstream path of a machine block.
+pub fn machine_path(k: u8) -> str {
+    match k {
+        1u8 => "alchemical_chest",
+        2u8 => "condenser_mk1",
+        3u8 => "condenser_mk2",
+        _ => "",
+    }
+}
+
+/// Kind of a machine block, or zero.
+pub fn machine_kind(block: u64) -> u8 {
+    for k in 1u8..12u8 {
+        let path: str = machine_path(k)
+        if !path.is_empty() && pe_hash(path) == block { return k }
+    }
+    0u8
+}
+
+/// Slot count of a kind, or zero.
+pub fn machine_size(k: u8) -> u64 {
+    match k {
+        1u8 => 104u64,
+        2u8 => 92u64,
+        3u8 => 85u64,
+        _ => 0u64,
+    }
+}
+
+/// Largest stored EMC of a kind.
+pub fn machine_capacity(k: u8) -> u64 { MACHINE_LIMIT }
+
+/// Whether slot 0 is a template without a real item.
+pub fn machine_ghost(k: u8) -> bool { k == M_CONDENSER || k == M_CONDENSER2 }
+
+priv fn machine_new(k: u8, pos: BlockAt, owner: (u64, u64)) -> Machine {
+    Machine {
+        pos: pos, owner: owner, kind: k, block: pe_hash(machine_path(k)), energy: 0u64, part: 0.0f64, burn: [0u32; 4],
+        xp: 0.0f64, slots: Vec.filled<storage.SlotStack>(machine_size(k), st_empty()), signal: 255u8, gone: false,
+    }
+}
+
+/// Index of the machine at `pos`.
+pub fn machine_find(ms: Machines, pos: BlockAt) -> Option<u64> { ms.at.lookup(pos) }
+
+priv fn machine_add(mut ms: Machines, move m: Machine) {
+    let _ = ms.at.insert(m.pos, ms.list.len())
+    ms.list.push(move m)
+}
+
+priv fn machine_remove(mut ms: Machines, i: u64) {
+    let _ = ms.at.remove(ms.list[i].pos)
+    let _ = try ms.list.remove(i)
+    for j in i..ms.list.len() { let _ = ms.at.insert(ms.list[j].pos, j) }
+}
+
+/// Adds at most `v` EMC and returns what fit.
+pub fn machine_fill(mut m: Machine, v: u64) -> u64 {
+    let cap: u64 = machine_capacity(m.kind)
+    let room: u64 = if m.energy < cap { cap - m.energy } else { 0u64 }
+    let put: u64 = if v < room { v } else { room }
+    m.energy += put
+    put
+}
+
+priv fn machine_encode(ms: Machines) -> Option<Vec<u8>> needs { marrow.WorldRead } {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_byte(1u8)
+    b.push_u32_le(ms.list.len().to_u32())
+    for m in ms.list {
+        let (hi, lo): (u64, u64) = m.owner
+        for v in [m.pos.dim, m.pos.x, m.pos.y, m.pos.z] { b.push_u32_le((v.to_i64() + 2147483648i64).to_u32()) }
+        b.push_u64_le(hi)
+        b.push_u64_le(lo)
+        b.push_byte(m.kind)
+        b.push_byte(if m.gone { 1u8 } else { 0u8 })
+        b.push_u64_le(m.energy)
+        b.push_u64_le(std.f64.to_bits(m.part))
+        b.push_u64_le(std.f64.to_bits(m.xp))
+        for v in m.burn { b.push_u32_le(v) }
+        for a in m.slots {
+            if !st_encode(mut b, a) { return .None }
+        }
+    }
+    let raw: Vec<u8> = std.bytes.Bytes.into_vec(move b)
+    let sum: u64 = std.hash.xxh64(raw.view_of(), 0u64)
+    for j in 0u64..8u64 { raw.push(((sum >> (j * 8u64)) & 255u64).to_u8()) }
+    .Some(move raw)
+}
+
+priv fn rd_i32(mut r: Rd, raw: [u8]) -> i32 { (rd_u32(mut r, raw).to_i64() - 2147483648i64).to_i32() }
+
+/// Reads a small non-negative number. Anything else marks the input as bad.
+priv fn rd_part(mut r: Rd, raw: [u8], max: f64) -> f64 {
+    let v: f64 = std.f64.from_bits(rd_u64(mut r, raw))
+    if v >= 0.0f64 && v <= max { return v }
+    r.bad = true
+    0.0f64
+}
+
+priv fn machine_decode(raw: [u8]) -> Option<Machines> needs { marrow.WorldRead, marrow.WorldWrite } {
+    if raw.len() < 13u64 { return .None }
+    let end: u64 = raw.len() - 8u64
+    if std.hash.xxh64(raw[0u64..end], 0u64) != wire.get_u64_le(raw, end) { return .None }
+    let r: Rd = rd_new()
+    if rd_u8(mut r, raw) != 1u8 { return .None }
+    let n: u64 = rd_u32(mut r, raw).to_u64()
+    let ms: Machines = machines_new()
+    for _i in 0u64..n {
+        let d: i32 = rd_i32(mut r, raw)
+        let x: i32 = rd_i32(mut r, raw)
+        let y: i32 = rd_i32(mut r, raw)
+        let z: i32 = rd_i32(mut r, raw)
+        let hi: u64 = rd_u64(mut r, raw)
+        let lo: u64 = rd_u64(mut r, raw)
+        let k: u8 = rd_u8(mut r, raw)
+        if r.bad || machine_size(k) == 0u64 || machine_find(ms, block_at(d, x, y, z)).is_some() { return .None }
+        let m: Machine = machine_new(k, block_at(d, x, y, z), (hi, lo))
+        m.gone = rd_u8(mut r, raw) == 1u8
+        m.energy = rd_u64(mut r, raw)
+        if m.energy > machine_capacity(k) { return .None }
+        m.part = rd_part(mut r, raw, 1000000.0f64)
+        m.xp = rd_part(mut r, raw, 1000000000.0f64)
+        for j in 0u64..4u64 { m.burn[j] = rd_u32(mut r, raw) }
+        for j in 0u64..m.slots.len() {
+            let a: storage.SlotStack = st_decode(mut r, raw)
+            if r.bad || a.count > a.max_stack { return .None }
+            m.slots[j] = a
+        }
+        machine_add(mut ms, move m)
+    }
+    if r.bad || r.pos != end { return .None }
+    .Some(move ms)
+}
+
+/// Writes changed machines. Runs with the world save, so machines and player inventories stay in step after a crash.
+pub fn machine_save(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    if !st.machine_dirty || st.machine_failed { return }
+    if machine_encode(st.machines) is .Some(raw) {
+        if marrow.Save.save_blob(pe_hash("machines"), raw.view_of()) {
+            st.machine_dirty = false
+            return
+        }
+    }
+    marrow.Core.log(.Error, "[ProjectE] Could not save machines.")
+}
+
+/// Loads machines. An unreadable save turns machines off and is never overwritten.
+pub fn machine_load(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    st.machines = machines_new()
+    st.machine_dirty = false
+    st.machine_failed = false
+    let probe: [u8; 0] = []
+    let n: i64 = marrow.Save.load_blob(pe_hash("machines"), mut probe)
+    if n == -1i64 { return }
+    if n >= 13i64 && n <= MACHINE_BLOB_MAX {
+        let raw: Vec<u8> = Vec.filled<u8>(n.to_u64(), 0u8)
+        if marrow.Save.load_blob(pe_hash("machines"), mut raw.view_of_mut()) == n {
+            if machine_decode(raw.view_of()) is .Some(ms) {
+                st.machines = move ms
+                for m in st.machines.list {
+                    if !m.gone { machine_register(m.pos) }
+                }
+                return
+            }
+        }
+    }
+    st.machine_failed = true
+    marrow.Core.log(.Error, "[ProjectE] Machine save unreadable. Machines disabled to preserve it.")
+}
+
+/// Marks machines for the next world save.
+pub fn machine_changed(mut st: ServerState) needs { marrow.Save } {
+    st.machine_dirty = true
+    marrow.Save.mark_dirty()
+}
+
+priv fn machine_register(pos: BlockAt) needs { marrow.WorldWrite } {
+    let BlockAt { dim: d, x, y, z } = pos
+    if marrow.WorldWrite.port_register(d, x, y, z, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM, marrow.PORT_ACCESS_BOTH, 2147483647i64) {
+        let _ = marrow.WorldWrite.port_set_flags(d, x, y, z, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM, marrow.PORT_FLAG_DYNAMIC)
+    }
+}
+
+/// Finds or creates the machine at the event's block. Contents left by an older block drop first.
+pub fn machine_ensure(mut st: ServerState, ev: marrow.EventContext, k: u8) -> bool needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    if st.machine_failed || machine_size(k) == 0u64 { return false }
+    let pos: BlockAt = block_at(ev.dim, ev.x, ev.y, ev.z)
+    if machine_find(st.machines, pos) is .Some(i) {
+        if st.machines.list[i].kind == k && !st.machines.list[i].gone { return true }
+        if !machine_evict(mut st, i) { return false }
+    }
+    machine_register(pos)
+    machine_add(mut st.machines, machine_new(k, pos, marrow.WorldRead.player_uuid(ev.player_id) ?? (0u64, 0u64)))
+    machine_changed(mut st)
+    true
+}
+
+/// Records who placed a machine and opens it to automation.
+pub fn on_block_place() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    let k: u8 = machine_kind(ev.block_hash)
+    if k == 0u8 { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let _ = machine_ensure(mut s[0u64], ev, k)
+}
+
+/// Closes viewers, drops contents and forgets the machine. Returns `false` while the host refuses a drop.
+priv fn machine_evict(mut st: ServerState, i: u64) -> bool needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    let pos: BlockAt = st.machines.list[i].pos
+    let BlockAt { dim: d, x, y, z } = pos
+    let viewers: Vec<u32> = Vec.new<u32>()
+    for s in st.sessions {
+        if s.kind == KIND_MACHINE && session_pos(s) == pos { viewers.push(s.player_id) }
+    }
+    for pid in viewers { close_menu(mut st, pid, true) }
+    let at: marrow.Vec3d = marrow.Vec3d { x: x.to_f64() + 0.5f64, y: y.to_f64() + 0.5f64, z: z.to_f64() + 0.5f64 }
+    let up: marrow.Vec3d = marrow.Vec3d { x: 0.0f64, y: 0.1f64, z: 0.0f64 }
+    let first: u64 = if machine_ghost(st.machines.list[i].kind) { 1u64 } else { 0u64 }
+    machine_changed(mut st)
+    for j in first..st.machines.list[i].slots.len() {
+        let a: storage.SlotStack = st.machines.list[i].slots[j]
+        if st_is_empty(a) { continue }
+        if !marrow.WorldWrite.drop_item_ex(d, at, up, st_to_handle(a), 10i32) { return false }
+        st.machines.list[i].slots[j] = st_empty()
+    }
+    let _ = marrow.WorldWrite.port_unregister(d, x, y, z, prim.FACE_NONE, marrow.PORT_DOMAIN_ITEM)
+    machine_remove(mut st.machines, i)
+    true
+}
+
+/// Drops the contents of a broken machine. The block itself drops through its loot table.
+pub fn on_block_break() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    let ev: marrow.EventContext = marrow.Core.event_context()
+    if machine_kind(ev.block_hash) == 0u8 { return }
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(ev.dim, ev.x, ev.y, ev.z)) else { return }
+    if s[0u64].machines.list[i].block != ev.block_hash { return }
+    if machine_evict(mut s[0u64], i) { return }
+    // A player break can still be stopped. A removal cannot, so its contents wait for the next tick.
+    if ev.player_id != 0u32 { marrow.Core.cancel_event() } else { s[0u64].machines.list[i].gone = true }
+}
+
+/// Saves machines and players with the world.
+pub fn on_world_save() needs { marrow.Core, marrow.WorldRead, marrow.Save } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    machine_save(mut s[0u64])
+    save_all(mut s[0u64])
+}

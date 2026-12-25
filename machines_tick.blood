@@ -1,0 +1,109 @@
+namespace projecte_blood
+
+/// Makes up to `want` template items in the condenser's output. Returns how many fit and were paid for.
+priv fn condense_make(mut m: Machine, cost: u64, want: u64) -> u64 {
+    let made: u64 = 0u64
+    let goal: u64 = m.energy / cost
+    if goal > want { goal = want }
+    let item: storage.SlotStack = m.slots[0u64]
+    let from: u64 = if m.kind == M_CONDENSER2 { 43u64 } else { 1u64 }
+    for merge in [true, false] {
+        for j in from..m.slots.len() {
+            if made == goal { break }
+            let a: storage.SlotStack = m.slots[j]
+            if merge == st_is_empty(a) || (merge && !st_same(a, item)) || a.count >= item.max_stack { continue }
+            let room: u64 = (item.max_stack - a.count).to_u64()
+            let n: u64 = if goal - made < room { goal - made } else { room }
+            m.slots[j] = st_with_count(item, a.count + n.to_i32())
+            made += n
+        }
+    }
+    m.energy -= made * cost
+    made
+}
+
+priv fn condense_space(m: Machine) -> bool {
+    let item: storage.SlotStack = m.slots[0u64]
+    for j in (if m.kind == M_CONDENSER2 { 43u64 } else { 1u64 })..m.slots.len() {
+        if st_is_empty(m.slots[j]) || (st_same(m.slots[j], item) && m.slots[j].count < item.max_stack) { return true }
+    }
+    false
+}
+
+/// Turns up to `n` items of the first usable input into EMC. Items without value stay.
+priv fn condense_burn(mut m: Machine, emc: EmcTable, whole: bool) -> bool needs { marrow.WorldRead } {
+    let lock: u64 = m.slots[0u64].item_hash
+    for j in 1u64..(if m.kind == M_CONDENSER2 { 43u64 } else { m.slots.len() }) {
+        let a: storage.SlotStack = m.slots[j]
+        if st_is_empty(a) || (!whole && a.item_hash == lock) { continue }
+        let v: u64 = emc_sell_value(emc_value(emc, a.item_hash, a.meta_id))
+        let n: i32 = if whole { a.count } else { 1i32 }
+        if v == 0u64 || v > (MACHINE_LIMIT - m.energy) / n.to_u64() { continue }
+        m.energy += v * n.to_u64()
+        m.slots[j] = st_with_count(a, a.count - n)
+        return true
+    }
+    false
+}
+
+/// One condenser tick. MK1 burns one item, then makes one. MK2 fills its output, then burns a stack.
+priv fn condense(mut m: Machine, emc: EmcTable) -> bool needs { marrow.WorldRead } {
+    let cost: u64 = emc_base(emc, m.slots[0u64].item_hash)
+    if cost == 0u64 { return false }
+    if m.kind == M_CONDENSER {
+        let burned: bool = condense_burn(mut m, emc, false)
+        return condense_make(mut m, cost, 1u64) > 0u64 || burned
+    }
+    let made: bool = condense_make(mut m, cost, 2688u64) > 0u64
+    (condense_space(m) && condense_burn(mut m, emc, true)) || made
+}
+
+/// Comparator level of an inventory, as vanilla containers compute it.
+priv fn fill_signal(m: Machine, first: u64) -> u8 {
+    let sum: f64 = 0.0f64
+    let any: bool = false
+    for j in first..m.slots.len() {
+        let a: storage.SlotStack = m.slots[j]
+        if st_is_empty(a) { continue }
+        any = true
+        sum += a.count.to_f64() / (if a.max_stack > 0i32 { a.max_stack } else { 64i32 }).to_f64()
+    }
+    if !any { return 0u8 }
+    1u8 + std.f64.floor(14.0f64 * sum / (m.slots.len() - first).to_f64()).to_u8()
+}
+
+priv fn machine_signal(m: Machine) -> u8 { fill_signal(m, if machine_ghost(m.kind) { 1u64 } else { 0u64 }) }
+
+/// Whether the machine's block stands in a loaded chunk.
+priv fn machine_live(m: Machine) -> bool needs { marrow.WorldRead } {
+    let BlockAt { dim: d, x, y, z } = m.pos
+    if m.gone || !marrow.WorldRead.is_loaded(d, x >> 4i32, z >> 4i32) { return false }
+    let id: u32 = marrow.WorldRead.get_block(d, x, y, z)
+    id != 0u32 && marrow.WorldRead.block_to_item(id) == m.block
+}
+
+/// Runs every machine in a loaded chunk.
+pub fn machines_tick(mut st: ServerState) needs { marrow.Core, marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save } {
+    if st.machines.list.is_empty() { return }
+    ensure_emc(mut st)
+    let i: u64 = 0u64
+    while i < st.machines.list.len() {
+        if st.machines.list[i].gone {
+            if !machine_evict(mut st, i) { i += 1u64 }
+            continue
+        }
+        if machine_live(st.machines.list[i]) {
+            let k: u8 = st.machines.list[i].kind
+            let changed: bool = false
+            if k == M_CONDENSER || k == M_CONDENSER2 { changed = condense(mut st.machines.list[i], st.emc) }
+            if changed { machine_changed(mut st) }
+            let level: u8 = machine_signal(st.machines.list[i])
+            if level != st.machines.list[i].signal {
+                let BlockAt { dim: d, x, y, z } = st.machines.list[i].pos
+                marrow.WorldWrite.comparator_set(d, x, y, z, level)
+                st.machines.list[i].signal = level
+            }
+        }
+        i += 1u64
+    }
+}

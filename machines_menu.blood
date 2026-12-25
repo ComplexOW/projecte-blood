@@ -1,0 +1,204 @@
+namespace projecte_blood
+
+/// What a machine slot takes.
+@derive(Copy, Eq)
+pub enum SlotRole {
+    /// A template that holds no item.
+    Ghost,
+    /// Anything.
+    Any,
+    /// Input chosen by the machine kind.
+    Input,
+    /// Nothing. Machines fill it.
+    Output,
+}
+
+priv const TAG_MACHINE_IN: u64 = 0x5045494Eu64
+
+/// Role of slot `i` in a machine.
+pub fn machine_role(k: u8, i: u64) -> SlotRole {
+    if k == M_CHEST { return .Any }
+    if i == 0u64 && machine_ghost(k) { return .Ghost }
+    if k == M_CONDENSER2 && i >= 43u64 { return .Output }
+    .Input
+}
+
+/// Position of slot `i` in the upstream screen.
+priv fn machine_slot_xy(k: u8, i: u64) -> (i16, i16) {
+    let j: i16 = i.to_i16()
+    if k == M_CHEST { return (12i16 + j % 13i16 * 18i16, 5i16 + j / 13i16 * 18i16) }
+    if i == 0u64 { return (12i16, 6i16) }
+    let n: i16 = j - 1i16
+    if k == M_CONDENSER { return (12i16 + n % 13i16 * 18i16, 26i16 + n / 13i16 * 18i16) }
+    let x: i16 = 12i16
+    if n >= 42i16 {
+        n -= 42i16
+        x = 138i16
+    }
+    (x + n % 6i16 * 18i16, 26i16 + n / 6i16 * 18i16)
+}
+
+/// Position of the first player slot.
+priv fn machine_player_xy(k: u8) -> (i16, i16) { if k == M_CHEST { (48i16, 152i16) } else { (48i16, 154i16) } }
+
+priv fn machine_layout(mut cs: storage.ContainerSession, k: u8) -> u64 {
+    let n: u64 = machine_size(k)
+    for i in 0u64..n {
+        let (x, y): (i16, i16) = machine_slot_xy(k, i)
+        match machine_role(k, i) {
+            .Ghost => { let _ = cs.add_slot(.GhostFilter, 0u8, x, y, 1i32, 0u64) },
+            .Any => { let _ = cs.add_slot(.MachineInput, 1u8, x, y, 0i32, 0u64) },
+            .Input => { let _ = cs.add_slot(.MachineInput, 1u8, x, y, 0i32, TAG_MACHINE_IN) },
+            .Output => { let _ = cs.add_slot(.MachineOutput, 1u8, x, y, 0i32, 0u64) },
+        }
+    }
+    let (px, py): (i16, i16) = machine_player_xy(k)
+    if n > 0u64 { add_player_slots(mut cs, px, py) }
+    n
+}
+
+priv fn session_pos(s: Session) -> BlockAt { block_at(s.dim, s.x, s.y, s.z) }
+
+/// Copies the block's slots into a menu. `false` when the block no longer matches.
+priv fn machine_pull(mut s: Session, ms: Machines) -> bool {
+    let .Some(i) = machine_find(ms, session_pos(s)) else { return false }
+    if ms.list[i].kind != s.extra || ms.list[i].gone || ms.list[i].slots.len() != s.own { return false }
+    for j in 0u64..s.own { s.cs.slots[j] = ms.list[i].slots[j] }
+    true
+}
+
+/// Writes slots changed by a click back to the block.
+priv fn machine_push(mut st: ServerState, si: u64, before: [storage.SlotStack]) needs { marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
+    let .Some(i) = machine_find(st.machines, session_pos(st.sessions[si])) else { return }
+    let changed: bool = false
+    for j in 0u64..st.sessions[si].own {
+        let a: storage.SlotStack = st.sessions[si].cs.slots[j]
+        if !st_eq(before[j], a) {
+            st_pin(a)
+            st.machines.list[i].slots[j] = a
+            changed = true
+        }
+    }
+    if changed { machine_changed(mut st) }
+}
+
+/// Whether a machine takes `a` into an input slot. `lock` is the template item.
+pub fn machine_accept(k: u8, lock: u64, emc: EmcTable, a: storage.SlotStack) -> bool needs { marrow.WorldRead } {
+    if st_is_empty(a) { return false }
+    if k == M_CHEST { return true }
+    a.item_hash != lock && emc_value(emc, a.item_hash, a.meta_id) > 0u64
+}
+
+/// Tells the click engine which held items fit the inputs.
+priv fn machine_tags(mut s: Session, emc: EmcTable) needs { marrow.WorldRead } {
+    s.cs.item_tags.clear()
+    if s.extra == M_CHEST { return }
+    let lock: u64 = if machine_ghost(s.extra) { s.cs.slots[0u64].item_hash } else { 0u64 }
+    let held: Vec<storage.SlotStack> = Vec.new<storage.SlotStack>()
+    held.push(s.cs.carried)
+    for i in s.own..s.cs.slots.len() { held.push(s.cs.slots[i]) }
+    for a in held {
+        if machine_accept(s.extra, lock, emc, a) { s.cs.add_item_tag(a.item_hash, TAG_MACHINE_IN) }
+    }
+}
+
+/// Moves `s` into the listed slots, either onto equal stacks or into empty slots. Returns the rest.
+priv fn shift_into(mut cs: storage.ContainerSession, from: u64, to: u64, a: storage.SlotStack, merge: bool) -> storage.SlotStack {
+    let left: i32 = a.count
+    for i in from..to {
+        if left <= 0i32 { break }
+        let have: storage.SlotStack = cs.slots[i]
+        if merge == st_is_empty(have) || (merge && !st_same(have, a)) { continue }
+        let kind: storage.SlotKind = cs.defs[i].kind
+        if kind == .GhostFilter || kind == .MachineOutput { continue }
+        let room: i32 = a.max_stack - have.count
+        let put: i32 = if left < room { left } else { room }
+        if put <= 0i32 { continue }
+        cs.slots[i] = st_with_count(a, have.count + put)
+        left -= put
+    }
+    st_with_count(a, left)
+}
+
+/// Shift click with the upstream slot order: hotbar before main, stacks before empty slots.
+priv fn machine_shift(mut s: Session, emc: EmcTable, slot: u64) needs { marrow.WorldRead } {
+    let a: storage.SlotStack = s.cs.slots[slot]
+    if st_is_empty(a) || a.meta_id == marrow.META_ID_INVALID { return }
+    let own: u64 = s.own
+    let hot: u64 = own + 27u64
+    let left: storage.SlotStack = a
+    if slot < own {
+        for merge in [true, false] {
+            left = shift_into(mut s.cs, hot, hot + 9u64, left, merge)
+            left = shift_into(mut s.cs, own, hot, left, merge)
+        }
+    } else {
+        let lock: u64 = if machine_ghost(s.extra) { s.cs.slots[0u64].item_hash } else { 0u64 }
+        if machine_accept(s.extra, lock, emc, a) {
+            left = shift_into(mut s.cs, 0u64, own, a, true)
+            if left.count == a.count { left = shift_into(mut s.cs, 0u64, own, a, false) }
+        }
+        if left.count == a.count && slot < hot + 9u64 {
+            let (from, to): (u64, u64) = if slot < hot { (hot, hot + 9u64) } else { (own, hot) }
+            left = shift_into(mut s.cs, from, to, left, true)
+            left = shift_into(mut s.cs, from, to, left, false)
+        }
+    }
+    s.cs.slots[slot] = left
+}
+
+/// Sets an empty template from the cursor. Any click on a set template clears it.
+priv fn machine_set_ghost(mut s: Session, emc: EmcTable) needs { marrow.WorldRead } {
+    let h: u64 = s.cs.carried.item_hash
+    if !st_is_empty(s.cs.slots[0u64]) { s.cs.slots[0u64] = st_empty() }
+    else if h != 0u64 && emc_base(emc, h) > 0u64 { s.cs.slots[0u64] = st_plain(h, 1i32) }
+}
+
+priv fn machine_click(mut s: Session, emc: EmcTable, slot: i32, act: storage.SlotAction, param: i32, creative: bool) needs { marrow.WorldRead } {
+    if slot == 0i32 && machine_ghost(s.extra) {
+        machine_set_ghost(mut s, emc)
+        return
+    }
+    if act == .QuickMove {
+        if slot >= 0i32 && slot.to_u64() < s.cs.slots.len() { machine_shift(mut s, emc, slot.to_u64()) }
+        return
+    }
+    machine_tags(mut s, emc)
+    session_click(mut s, slot, act, param, creative)
+}
+
+priv fn machine_data(st: ServerState, s: Session) -> Vec<u64> {
+    let vals: Vec<u64> = Vec.new<u64>()
+    let .Some(i) = machine_find(st.machines, session_pos(s)) else { return vals }
+    vals.push(st.machines.list[i].energy)
+    vals.push(emc_base(st.emc, s.cs.slots[0u64].item_hash))
+    vals
+}
+
+/// Screen size of a machine.
+priv fn machine_panel(k: u8) -> (f32, f32) { (255.0f32, if k == M_CHEST { 230.0f32 } else { 233.0f32 }) }
+
+priv fn machine_label(id: str, text: str, x: f32, y: f32) needs { marrow.Ui } {
+    kit_vanilla.mc_label_styled_sdk(id, text, x, y, 1.0f32, 0x4040_40FFu32, false)
+}
+
+/// `full * have / need` in whole pixels.
+priv fn bar(have: u64, need: u64, full: f32) -> f32 {
+    if need == 0u64 { return 0.0f32 }
+    if have >= need { return full }
+    std.f32.floor((full.to_f64() * have.to_f64() / need.to_f64()).to_f32())
+}
+
+priv fn machine_draw(c: ClientState, x: f32, y: f32) needs { marrow.Ui } {
+    let (w, h): (f32, f32) = machine_panel(c.extra)
+    let name: str = if c.extra == M_CHEST { "alchchest" } else if c.extra == M_CONDENSER { "condenser" } else { "condenser_mk2" }
+    let _ = sheet(name, 0.0f32, 0.0f32, marrow.rect(x, y, w, h))
+    if c.data.len() < 2u64 { return }
+    if c.extra == M_CONDENSER || c.extra == M_CONDENSER2 {
+        let have: u64 = c.data[0u64]
+        let need: u64 = c.data[1u64]
+        let full: f32 = bar(have, need, 102.0f32)
+        if full >= 1.0f32 { let _ = sheet(name, 0.0f32, 235.0f32, marrow.rect(x + 33.0f32, y + 10.0f32, full, 10.0f32)) }
+        machine_label("projecte.condenser.emc", emc_format_short(prim.U128.from_u64(if have < need { have } else { need })), x + 140.0f32, y + 10.0f32)
+    }
+}

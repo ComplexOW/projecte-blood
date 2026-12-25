@@ -95,7 +95,7 @@ pub fn build_menu(kind: u8, extra: u8) -> (storage.ContainerSession, u64) {
         own = TR_SLOTS
         add_player_slots(mut cs, 35i16, 117i16)
     }
-    let _ = extra
+    if kind == KIND_MACHINE { own = machine_layout(mut cs, extra) }
     (move cs, own)
 }
 

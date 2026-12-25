@@ -180,8 +180,10 @@ ProjectE keeps fractions below one EMC and truncates larger results at each conv
 |Surface|Status|
 |---|---|
 |Transmutation table and tablet, knowledge, learn and forget, burn, fuel, target, balance, search, paging, locks and shift clicks|todo|
-|Alchemical chest and 16 bag colors, shared player inventories, rows and quick moves|todo|
-|Two condensers, ghost lock, input and output, EMC progress and redstone|todo|
+|Alchemical chest: contents, viewers, quick moves, hoppers, comparator, save and drops|done|
+|Alchemical chest ticks active items inside it|todo|
+|16 bag colors, stored per player|todo|
+|Two condensers: template, input and output, EMC bar, hoppers, comparator, save and drops|done|
 |Three collectors and three relays, fuel, charge, light, progress, lock and transfer|todo|
 |Two matter furnaces, fuel, input and output grids, smelt progress and sided insertion|todo|
 |Eternal Density filter and mode, Mercurial Eye target and Klein slot|todo|

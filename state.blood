@@ -10,6 +10,12 @@ pub struct ServerState {
     pub smelt: SmeltTable
     /// Items that exist in this pack. Empty when the host lists none.
     pub items: Set<u64>
+    /// World inventories.
+    pub machines: Machines
+    /// Changes since the last successful save.
+    pub machine_dirty: bool
+    /// Protect an unreadable save from writes.
+    pub machine_failed: bool
     /// Online players.
     pub players: Vec<PlayerRec>
     /// Open screens, at most one per player.
@@ -35,6 +41,9 @@ pub fn server_anchor_new() -> ServerAnchor {
         emc_loaded: false
         smelt: smelt_table_new()
         items: Set.new<u64>()
+        machines: machines_new()
+        machine_dirty: false
+        machine_failed: false
         players: Vec.new<PlayerRec>()
         sessions: Vec.new<Session>()
         next_sid: 1u32

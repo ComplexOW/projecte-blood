@@ -19,13 +19,14 @@ pub fn on_shutdown() needs { marrow.Core } {
 }
 
 /// Starts each world with fresh server state.
-pub fn on_world_load() needs { marrow.Core } {
+pub fn on_world_load() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
     s[0u64].players = Vec.new<PlayerRec>()
     s[0u64].sessions = Vec.new<Session>()
     s[0u64].rates.clear()
+    machine_load(mut s[0u64])
     s[0u64].emc = emc_table_new()
     s[0u64].emc_loaded = false
 }
@@ -66,13 +67,18 @@ pub fn on_net_c2s() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, ma
 /// Right click on a block.
 pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save } {
     let ev: marrow.EventContext = marrow.Core.event_context()
-    if ev.player_id == 0u32 || ev.block_hash != pe_hash("transmutation_table") { return }
+    let k = machine_kind(ev.block_hash)
+    if ev.player_id == 0u32 || (k == 0u8 && ev.block_hash != pe_hash("transmutation_table")) { return }
     if (ev.flags & FLAG_OFFHAND) != 0u32 { return }
     if (ev.flags & FLAG_SNEAK) != 0u32 && ev.item_hash != 0u64 { return }
     if !marrow.WorldRead.player_may_interact(ev.player_id, ev.dim, ev.x, ev.y, ev.z) { return }
     let .Some(lease) = claim_server() else { return }
     defer marrow.state_release<ServerAnchor>(move lease)
     let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    if k != 0u8 {
+        if machine_ensure(mut s[0u64], ev, k) && open_menu(mut s[0u64], ev.player_id, KIND_MACHINE, k, ev.block_hash, ev.dim, ev.x, ev.y, ev.z) { marrow.Core.cancel_event() }
+        return
+    }
     if open_menu(mut s[0u64], ev.player_id, KIND_TRANSMUTE, 0u8, ev.block_hash, ev.dim, ev.x, ev.y, ev.z) { marrow.Core.cancel_event() }
 }
 

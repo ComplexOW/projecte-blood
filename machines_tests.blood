@@ -1,0 +1,364 @@
+namespace projecte_blood
+
+priv const NO_META: u32 = 0u32
+
+/// A loaded chunk where kind `k` has block state `1000 + k`.
+priv fn sim_blocks(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    marrow.sim_set_chunk_loaded(sim, 0i32, 0i32, 0i32, true)
+    for k in 1u8..12u8 {
+        let h: u64 = pe_hash(machine_path(k))
+        marrow.sim_set_block_meta(sim, 1000u32 + k.to_u32(), .Some(marrow.BlockMeta {
+            block_hash: h, block_item_hash: h, clone_item_hash: h, fluid_hash: 0u64, fluid_bucket_hash: 0u64,
+            host_state_id: 1000u32 + k.to_u32(), light_emission: 0u8, flags: 0u8,
+        }))
+    }
+}
+
+priv fn block_event(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, k: u8, x: i32, y: i32, z: i32, player: u32) {
+    let ev: marrow.EventContext = marrow.event_context_empty()
+    ev.player_id = player
+    ev.x = x
+    ev.y = y
+    ev.z = z
+    ev.block_hash = pe_hash(machine_path(k))
+    marrow.sim_set_event_context(sim, ev)
+}
+
+priv fn place(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, k: u8, x: i32, y: i32, z: i32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
+} {
+    let _ = marrow.WorldWrite.set_block(0i32, x, y, z, 1000u32 + k.to_u32())
+    block_event(sim, k, x, y, z, 1u32)
+    on_block_place()
+}
+
+priv fn use_block(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, k: u8, x: i32, y: i32, z: i32, player: u32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    block_event(sim, k, x, y, z, player)
+    on_block_interact()
+}
+
+priv fn click_as(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, player: u32, sid: u32, slot: i32, action: u8, param: i32) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    let raw: Vec<u8> = encode_c2s(.Click { sid: sid, slot: slot, action: action, param: param, item: 0u64 })
+    marrow.sim_push_packet(sim, chan_c2s(), player, raw.view_of())
+    on_net_c2s()
+}
+
+priv fn ticks(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, n: u64) needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
+} {
+    for _i in 0u64..n {
+        std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| { st.frame += 1u64 })
+        on_server_tick()
+    }
+}
+
+/// `(energy, item in slot, count in slot)`, or zeros when there is no machine.
+priv fn peek(x: i32, y: i32, z: i32, slot: u64) -> (u64, u64, i32) needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return (0u64, 0u64, 0i32) }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, y, z)) else { return (0u64, 0u64, 0i32) }
+    let a: storage.SlotStack = s[0u64].machines.list[i].slots[slot]
+    (s[0u64].machines.list[i].energy, a.item_hash, a.count)
+}
+
+/// Total count of an item in one machine.
+priv fn count_in(x: i32, y: i32, z: i32, item: u64) -> i32 needs { marrow.Core } {
+    let n: i32 = 0i32
+    let .Some(lease) = claim_server() else { return 0i32 }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, y, z)) else { return 0i32 }
+    for j in 0u64..s[0u64].machines.list[i].slots.len() {
+        let a: storage.SlotStack = s[0u64].machines.list[i].slots[j]
+        if a.item_hash == item { n += a.count }
+    }
+    n
+}
+
+priv fn put(x: i32, y: i32, z: i32, slot: u64, a: storage.SlotStack) needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, y, z)) else { return }
+    s[0u64].machines.list[i].slots[slot] = a
+}
+
+priv fn put_energy(x: i32, y: i32, z: i32, v: u64) needs { marrow.Core } {
+    let .Some(lease) = claim_server() else { return }
+    defer marrow.state_release<ServerAnchor>(move lease)
+    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
+    let .Some(i) = machine_find(s[0u64].machines, block_at(0i32, x, y, z)) else { return }
+    s[0u64].machines.list[i].energy = v
+}
+
+priv fn port(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, op: u8, x: i32, face: u8, item: u64, meta: u32, n: i64, simulate: bool) -> i64 needs {
+    marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Save, marrow.Data
+} {
+    let req: marrow.PortIoRequest = marrow.port_io_request_empty()
+    req.op = op
+    req.query_face = face
+    req.simulate = simulate
+    req.x = x
+    req.y = 64i32
+    req.z = 2i32
+    req.domain = marrow.PORT_DOMAIN_ITEM
+    req.resource_hash = item
+    req.meta_id = meta
+    req.slot_start = marrow.PORT_IO_SLOT_ANY
+    req.amount = n
+    marrow.sim_set_port_io_request(sim, .Some(req))
+    on_port_io()
+    let .Some(r) = marrow.sim_take_port_io_reply(sim) else { return -1i64 }
+    r.amount_or_total
+}
+
+priv fn dropped(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, item: u64) -> i64 {
+    let n: i64 = 0i64
+    for d in marrow.sim_dropped_items_ex(sim) {
+        if d.stack.key.bits == item { n += d.stack.amount }
+    }
+    n
+}
+
+priv fn plain(item: u64, n: i32) -> storage.SlotStack { storage.SlotStack { item_hash: item, count: n, max_stack: 64i32, meta_id: 0u32 } }
+
+test "chest_stores_saves_and_drops_once" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let dia: u64 = mc_hash("diamond")
+    let ein: u64 = pe_hash("klein_star_ein")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CHEST, 1i32, 64i32, 2i32)
+        let .Some(meta) = star_with_stored(0u32, 777u64) else {
+            assert false
+            return
+        }
+        give(0u16, dia, 40i32, NO_META)
+        give(1u16, ein, 1i32, meta)
+        use_block(sim, M_CHEST, 1i32, 64i32, 2i32, 1u32)
+        assert marrow.sim_event_cancelled(sim)
+        let own: i32 = 104i32
+        // Shift click both in, then split one stack inside the chest.
+        click_as(sim, 1u32, 1u32, own + 27i32, 2u8, 0i32)
+        click_as(sim, 1u32, 1u32, own + 28i32, 2u8, 0i32)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, dia, 40i32)
+        assert peek(1i32, 64i32, 2i32, 1u64) == (0u64, ein, 1i32)
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(1u32, 0u16))
+        click_as(sim, 1u32, 1u32, 0i32, 1u8, 0i32)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, dia, 20i32)
+        // Bad slots, sessions and actions change nothing.
+        click_as(sim, 1u32, 9u32, 0i32, 2u8, 0i32)
+        click_as(sim, 1u32, 1u32, 9999i32, 2u8, 0i32)
+        click_as(sim, 1u32, 1u32, 0i32, 77u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, dia) == 20i32
+        ticks(sim, 1u64)
+        assert marrow.sim_comparator_get(sim, 0i32, 1i32, 64i32, 2i32) == 1u8
+
+        // Closing returns the cursor. The save brings everything back, components included.
+        let raw: Vec<u8> = encode_c2s(.Close { sid: 1u32 })
+        marrow.sim_push_packet(sim, chan_c2s(), 1u32, raw.view_of())
+        on_net_c2s()
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 20i64
+        on_world_save()
+        on_world_load()
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, dia, 20i32)
+
+        // Breaking while open closes the menu, returns the cursor and drops the rest exactly once.
+        use_block(sim, M_CHEST, 1i32, 64i32, 2i32, 1u32)
+        click_as(sim, 1u32, 2u32, 0i32, 0u8, 0i32)
+        block_event(sim, M_CHEST, 1i32, 64i32, 2i32, 1u32)
+        on_block_break()
+        on_block_break()
+        assert !marrow.Ui.gui_screen_open()
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 40i64
+        assert dropped(sim, dia) == 0i64
+        assert dropped(sim, ein) == 1i64
+        for d in marrow.sim_dropped_items_ex(sim) {
+            if d.stack.key.bits == ein { assert star_stored(d.stack.aux_val.to_u32()) == 777u64 }
+        }
+        click_as(sim, 1u32, 2u32, 0i32, 0u8, 0i32)
+        on_world_save()
+        on_world_load()
+        assert count_in(1i32, 64i32, 2i32, ein) == 0i32
+    }
+    marrow.sim_close(move sim)
+}
+
+test "chest_two_viewers_cannot_take_the_same_stack" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let _ = marrow.sim_add_player(sim, 2u32, 0i32, marrow.Vec3d { x: 1.5f64, y: 64.0f64, z: 0.5f64 })
+    let v: marrow.PlayerVitals = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    v.game_mode = marrow.GAME_MODE_SURVIVAL
+    marrow.sim_set_player_vitals(sim, 2u32, .Some(v))
+    let dia: u64 = mc_hash("diamond")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CHEST, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 5u64, plain(dia, 10i32))
+        use_block(sim, M_CHEST, 1i32, 64i32, 2i32, 1u32)
+        use_block(sim, M_CHEST, 1i32, 64i32, 2i32, 2u32)
+        click_as(sim, 1u32, 1u32, 5i32, 2u8, 0i32)
+        click_as(sim, 2u32, 2u32, 5i32, 2u8, 0i32)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 10i64
+        assert marrow.stack_handle_is_empty(marrow.WorldRead.player_slot_get(2u32, 0u16))
+        assert port(sim, marrow.PORT_IO_OP_EXTRACT, 1i32, 0u8, dia, 0u32, 10i64, false) == 0i64
+        assert count_in(1i32, 64i32, 2i32, dia) == 0i32
+    }
+    marrow.sim_close(move sim)
+}
+
+test "condenser_mk1_burns_one_and_makes_one" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let dia: u64 = mc_hash("diamond")
+    let gold: u64 = mc_hash("gold_ingot")
+    let t: EmcTable = emc_table_new()
+    let vd: u64 = emc_base(t, dia)
+    let vg: u64 = emc_base(t, gold)
+    assert vd == 8192u64 && vg == 2048u64
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CONDENSER, 1i32, 64i32, 2i32)
+        give(0u16, gold, 8i32, NO_META)
+        give(1u16, dia, 2i32, NO_META)
+        give(2u16, pe_hash("not_an_item"), 5i32, NO_META)
+        use_block(sim, M_CONDENSER, 1i32, 64i32, 2i32, 1u32)
+        let hot: i32 = 92i32 + 27i32
+        // Without a template nothing burns. The template keeps the cursor item.
+        click_as(sim, 1u32, 1u32, hot, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, 0i32, 0u8, 0i32)
+        click_as(sim, 1u32, 1u32, hot, 0u8, 0i32)
+        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 8i64
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, gold, 1i32)
+        // The template item and worthless items are refused as input.
+        click_as(sim, 1u32, 1u32, hot, 2u8, 0i32)
+        click_as(sim, 1u32, 1u32, hot + 2i32, 2u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, gold) == 1i32
+        assert count_in(1i32, 64i32, 2i32, pe_hash("not_an_item")) == 0i32
+        click_as(sim, 1u32, 1u32, hot + 1i32, 2u8, 0i32)
+        assert count_in(1i32, 64i32, 2i32, dia) == 2i32
+        ticks(sim, 1u64)
+        // One diamond burned, one gold made (plus the template).
+        assert count_in(1i32, 64i32, 2i32, dia) == 1i32
+        assert count_in(1i32, 64i32, 2i32, gold) == 2i32
+        let (e, _, _): (u64, u64, i32) = peek(1i32, 64i32, 2i32, 0u64)
+        assert e == vd - vg
+        ticks(sim, 20u64)
+        assert count_in(1i32, 64i32, 2i32, gold) == 9i32
+        let (e2, _, _): (u64, u64, i32) = peek(1i32, 64i32, 2i32, 0u64)
+        assert e2 == 0u64
+        // Clearing the template stops it. The template is never dropped.
+        click_as(sim, 1u32, 1u32, 0i32, 0u8, 0i32)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, 0u64, 0i32)
+        block_event(sim, M_CONDENSER, 1i32, 64i32, 2i32, 0u32)
+        on_block_break()
+        assert dropped(sim, gold) == 8i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "condenser_mk2_fills_then_burns_a_stack" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let dia: u64 = mc_hash("diamond")
+    let gold: u64 = mc_hash("gold_ingot")
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CONDENSER2, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 0u64, plain(gold, 1i32))
+        put(1i32, 64i32, 2i32, 1u64, plain(dia, 64i32))
+        ticks(sim, 1u64)
+        assert count_in(1i32, 64i32, 2i32, dia) == 0i32
+        let (e, _, _): (u64, u64, i32) = peek(1i32, 64i32, 2i32, 0u64)
+        assert e == 64u64 * 8192u64
+        ticks(sim, 1u64)
+        assert count_in(1i32, 64i32, 2i32, gold) == 257i32
+        assert peek(1i32, 64i32, 2i32, 46u64) == (0u64, gold, 64i32)
+        // A full output stops the machine without losing input.
+        for j in 43u64..85u64 { put(1i32, 64i32, 2i32, j, plain(gold, 64i32)) }
+        put(1i32, 64i32, 2i32, 1u64, plain(dia, 64i32))
+        ticks(sim, 5u64)
+        assert count_in(1i32, 64i32, 2i32, dia) == 64i32
+        assert marrow.sim_comparator_get(sim, 0i32, 1i32, 64i32, 2i32) == 8u8
+    }
+    marrow.sim_close(move sim)
+}
+
+test "condenser_ports_follow_the_template" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    let dia: u64 = mc_hash("diamond")
+    let gold: u64 = mc_hash("gold_ingot")
+    let ins: u8 = marrow.PORT_IO_OP_INSERT
+    let out: u8 = marrow.PORT_IO_OP_EXTRACT
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CONDENSER, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 0u64, plain(gold, 1i32))
+        assert port(sim, ins, 1i32, 1u8, gold, 0u32, 5i64, false) == 0i64
+        assert port(sim, ins, 1i32, 1u8, pe_hash("not_an_item"), 0u32, 5i64, false) == 0i64
+        assert port(sim, ins, 1i32, 1u8, dia, 0u32, -5i64, false) == 0i64
+        assert port(sim, ins, 1i32, 1u8, dia, 0u32, 100i64, true) == 100i64
+        assert count_in(1i32, 64i32, 2i32, dia) == 0i32
+        assert port(sim, ins, 1i32, 1u8, dia, 0u32, 100i64, false) == 100i64
+        assert peek(1i32, 64i32, 2i32, 1u64) == (0u64, dia, 64i32)
+        assert peek(1i32, 64i32, 2i32, 2u64) == (0u64, dia, 36i32)
+        assert port(sim, ins, 1i32, 1u8, dia, 0u32, 1i64, false) == 1i64
+        assert peek(1i32, 64i32, 2i32, 2u64) == (0u64, dia, 37i32)
+        assert port(sim, out, 1i32, 0u8, dia, 0u32, 1i64, false) == 0i64
+        ticks(sim, 1u64)
+        // Only products come out, never the template.
+        assert port(sim, out, 1i32, 0u8, gold, 0u32, 64i64, true) == 1i64
+        assert port(sim, out, 1i32, 0u8, gold, 0u32, 64i64, false) == 1i64
+        assert port(sim, out, 1i32, 0u8, gold, 0u32, 64i64, false) == 0i64
+        assert port(sim, ins, 5i32, 1u8, dia, 0u32, 1i64, false) == 0i64
+
+        place(sim, M_CONDENSER2, 3i32, 64i32, 2i32)
+        put(3i32, 64i32, 2i32, 43u64, plain(gold, 7i32))
+        assert port(sim, ins, 3i32, 1u8, dia, 0u32, 3000i64, false) == 2688i64
+        assert port(sim, out, 3i32, 0u8, dia, 0u32, 1i64, false) == 0i64
+        assert port(sim, out, 3i32, 0u8, gold, 0u32, 64i64, false) == 7i64
+    }
+    marrow.sim_close(move sim)
+}
+
+test "damaged_machine_save_is_kept" {
+    let sim = marrow.sim_new()
+    sim_player(sim)
+    sim_blocks(sim)
+    provide { marrow.SimHost(sim) } {
+        on_world_load()
+        place(sim, M_CHEST, 1i32, 64i32, 2i32)
+        put(1i32, 64i32, 2i32, 0u64, plain(mc_hash("diamond"), 3i32))
+        on_world_save()
+        let raw: Vec<u8> = Vec.filled<u8>(100000u64, 0u8)
+        let n: u64 = marrow.Save.load_blob(pe_hash("machines"), mut raw.view_of_mut()).to_u64()
+        let whole: Vec<u8> = Vec.new<u8>()
+        for i in 0u64..n { whole.push(raw[i]) }
+        assert machine_decode(whole.view_of()).is_some()
+        for cut in [0u64, 1u64, 12u64, 13u64, n - 1u64] { assert machine_decode(whole.view_of()[0u64..cut]).is_none() }
+        whole[20u64] = whole[20u64] ^ 1u8
+        assert machine_decode(whole.view_of()).is_none()
+        assert marrow.Save.save_blob(pe_hash("machines"), whole.view_of())
+        on_world_load()
+        place(sim, M_CHEST, 3i32, 64i32, 2i32)
+        assert peek(1i32, 64i32, 2i32, 0u64) == (0u64, 0u64, 0i32)
+        on_world_save()
+        assert marrow.Save.load_blob(pe_hash("machines"), mut raw.view_of_mut()).to_u64() == n
+        assert raw[20u64] == whole[20u64]
+    }
+    marrow.sim_close(move sim)
+}

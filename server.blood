@@ -29,6 +29,7 @@ pub fn open_menu(mut st: ServerState, player_id: u32, kind: u8, extra: u8, block
         transmute_load(mut s, st.players[pi])
         send_knowledge(player_id, st.players[pi], st.emc, st.items)
     }
+    if kind == KIND_MACHINE && !machine_pull(mut s, st.machines) { return false }
     let data: Vec<u64> = menu_data(st, s, pi)
     session_sync(mut s, move data, true)
     st.sessions.push(move s)
@@ -37,6 +38,7 @@ pub fn open_menu(mut st: ServerState, player_id: u32, kind: u8, extra: u8, block
 
 /// Screen numbers for a menu.
 pub fn menu_data(st: ServerState, s: Session, pi: u64) -> Vec<u64> needs { marrow.WorldRead } {
+    if s.kind == KIND_MACHINE { return machine_data(st, s) }
     if s.kind == KIND_TRANSMUTE { return transmute_data(st.players[pi]) }
     Vec.new<u64>()
 }
@@ -86,8 +88,12 @@ pub fn handle_c2s(mut st: ServerState, player_id: u32, p: C2s) needs {
             let .Some(si) = session_index(st, player_id) else { return }
             if st.sessions[si].sid != sid || !session_valid(st.sessions[si]) { return }
             let own: u64 = st.sessions[si].own
+            if st.sessions[si].kind == KIND_MACHINE {
+                if !machine_pull(mut st.sessions[si], st.machines) { return }
+                machine_tags(mut st.sessions[si], st.emc)
+            }
             for x in slots {
-                if x.to_u64() < own { return }
+                if x.to_u64() < own && st.sessions[si].kind != KIND_MACHINE { return }
             }
             let (_, creative): (bool, bool) = player_can_act(player_id)
             let tick: u64 = marrow.Core.tick()
@@ -118,6 +124,7 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
     let .Some(pi) = player_index(mut st, player_id) else { return }
     let tick: u64 = marrow.Core.tick()
     session_pull_player(mut st.sessions[si], tick)
+    if st.sessions[si].kind == KIND_MACHINE && !machine_pull(mut st.sessions[si], st.machines) { return }
     if st.sessions[si].kind == KIND_TRANSMUTE { transmute_load(mut st.sessions[si], st.players[pi]) }
     let before: Vec<storage.SlotStack> = st.sessions[si].cs.slots.clone()
     if st.sessions[si].kind == KIND_TRANSMUTE {
@@ -126,7 +133,9 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
             send_knowledge(player_id, st.players[pi], st.emc, st.items)
         }
     } else {
-        session_click(mut st.sessions[si], slot, act, param, creative)
+        if st.sessions[si].kind == KIND_MACHINE {
+            machine_click(mut st.sessions[si], st.emc, slot, act, param, creative)
+        } else { session_click(mut st.sessions[si], slot, act, param, creative) }
     }
     finish_click(mut st, si, player_id, before.view_of(), tick)
 }
@@ -134,6 +143,7 @@ priv fn menu_click(mut st: ServerState, player_id: u32, sid: u32, slot: i32, act
 priv fn finish_click(mut st: ServerState, si: u64, player_id: u32, before: [storage.SlotStack], tick: u64) needs {
     marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Net, marrow.Save
 } {
+    if st.sessions[si].kind == KIND_MACHINE { machine_push(mut st, si, before) }
     session_push_player(mut st.sessions[si], before, tick)
     session_flush_drops(mut st.sessions[si])
     st_pin(st.sessions[si].cs.carried)
@@ -147,11 +157,12 @@ pub fn server_tick(mut st: ServerState) needs {
     marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Net, marrow.Save
 } {
     let tick: u64 = marrow.Core.tick()
+    machines_tick(mut st)
     let gone: Vec<u32> = Vec.new<u32>()
     let i: u64 = 0u64
     while i < st.sessions.len() {
         let pid: u32 = st.sessions[i].player_id
-        if !session_valid(st.sessions[i]) {
+        if !session_valid(st.sessions[i]) || (st.sessions[i].kind == KIND_MACHINE && !machine_pull(mut st.sessions[i], st.machines)) {
             gone.push(pid)
         } else if player_index(mut st, pid) is .Some(pi) {
             session_pull_player(mut st.sessions[i], tick)
