@@ -205,7 +205,7 @@ pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, ma
                 i += 1u64
                 continue
             }
-            if marrow.WorldRead.entity_get(s.id) is .Some(_) { let _ = marrow.WorldWrite.entity_despawn(s.id) }
+            if marrow.WorldRead.entity_details(s.id) is .Some(_) { let _ = marrow.WorldWrite.entity_despawn(s.id) }
             let _ = try st.shots.remove(i)
             continue
         }
@@ -215,7 +215,7 @@ pub fn shots_tick(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, ma
             st.shots[i] = s
             i += 1u64
         } else {
-            if s.kind != SHOT_ARROW { let _ = marrow.WorldWrite.entity_despawn(s.id) }
+            if s.kind != SHOT_ARROW && marrow.WorldRead.entity_details(s.id) is .Some(_) { let _ = marrow.WorldWrite.entity_despawn(s.id) }
             let _ = try st.shots.remove(i)
         }
     }

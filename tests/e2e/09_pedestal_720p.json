@@ -1,0 +1,2809 @@
+{
+ "allow_log_patterns" : [
+  "Failed to fetch user properties",
+  "Failed to fetch Realms feature flags",
+  "loader_get_json: Failed to open JSON file",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]",
+  "Command failed (result=0):"
+ ],
+ "assertions" : [
+  {
+   "field" : "mc_version",
+   "type" : "state_eq",
+   "value" : "26.4.1"
+  },
+  {
+   "field" : "trap_count",
+   "type" : "state_eq",
+   "value" : 0
+  },
+  {
+   "field" : "quarantined_count",
+   "type" : "state_eq",
+   "value" : 0
+  }
+ ],
+ "description" : "Runs pedestal effects, redstone, comparators and item drops.",
+ "env" : {
+  "ALSOFT_DRIVERS" : "null"
+ },
+ "gui_scale" : 2,
+ "id" : "09_pedestal_720p",
+ "max_unloaded_server_data" : 0,
+ "mc_versions" : [
+  "26.4.1"
+ ],
+ "mods" : [
+  "projecte-blood"
+ ],
+ "options" : {
+  "bobView" : false,
+  "fov" : 70,
+  "gamma" : 0.5,
+  "graphicsMode" : 1,
+  "guiScale" : 2,
+  "narrator" : 0,
+  "overrideHeight" : 720,
+  "overrideWidth" : 1280,
+  "pauseOnLostFocus" : false,
+  "renderClouds" : "false",
+  "soundCategory_master" : 0,
+  "soundCategory_music" : 0,
+  "tutorialStep" : "none"
+ },
+ "preamble" : [
+  {
+   "body" : {
+    "text" : "/gamerule send_command_feedback false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule command_block_output false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule show_advancement_messages false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule advance_time false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule advance_weather false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule spawn_mobs false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule immediate_respawn true",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamerule keep_inventory false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/time set 6000",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/weather clear 1000000",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/difficulty peaceful",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 63 -10 10 63 10 minecraft:oak_planks",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 64 -10 10 72 10 minecraft:air",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/spawnpoint @p 0 64 0",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/gamemode survival @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  }
+ ],
+ "seed" : "0x6D6172726F77",
+ "seed_u64" : 120265299357559,
+ "steps" : [
+  {
+   "field" : "client.ready",
+   "poll_ms" : 50,
+   "timeout_ms" : 30000,
+   "type" : "wait_state",
+   "value" : true
+  },
+  {
+   "body" : {
+    "text" : "/gamerule natural_health_regeneration false",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 64 -10 10 74 10 minecraft:air",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 60 -10 10 63 10 minecraft:oak_planks",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/effect clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.0 with projecte:dm_pedestal",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 0,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "dim" : 0,
+    "pitch" : 28,
+    "pos" : [
+     0.5,
+     64,
+     0.5
+    ],
+    "type" : "teleport",
+    "yaw" : 0
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 3 projecte:dm_pedestal run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock 0 64 4 minecraft:comparator[facing=north]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/setblock 0 64 5 minecraft:redstone_wire",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with minecraft:diamond 3",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 8
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "01_diamond.png"
+  },
+  {
+   "body" : {
+    "text" : "/execute if items entity @p hotbar.1 minecraft:diamond[minecraft:count=2] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=5] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if items entity @e[type=item] contents minecraft:diamond run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=0] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:zero_ring",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "02_zero_active.png"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=15] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock 3 63 3 minecraft:water",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 60
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 3 63 3 minecraft:ice run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 64 -10 10 64 10 minecraft:air replace minecraft:snow",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=10] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock -1 64 3 minecraft:redstone_block",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=15] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock -1 64 3 minecraft:air",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 5 minecraft:redstone_wire[power=15] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:black_hole_band",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock 1 64 3 minecraft:chest",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 64 -10 10 64 10 minecraft:air replace minecraft:snow",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:item -2.5 64 3.5 {Item:{id:\"minecraft:apple\",count:3}}",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 40
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "03_black_hole.png"
+  },
+  {
+   "body" : {
+    "text" : "/execute if items block 1 64 3 container.* minecraft:apple[minecraft:count=3] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/setblock 1 64 3 minecraft:air",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:ignition_ring",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:husk 3.5 64 5.5 {NoAI:1b}",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 60
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute unless entity @e[type=minecraft:husk,nbt={Health:20.0f}] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "04_ignition.png"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:archangel_smite",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:husk 3.5 64 5.5 {NoAI:1b}",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 50
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "05_archangel.png"
+  },
+  {
+   "body" : {
+    "ticks" : 60
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute unless entity @e[type=minecraft:husk,nbt={Health:20.0f}] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:swiftwolf_rending_gale",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:husk 3.5 64 5.5 {NoAI:1b}",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 75
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "06_lightning.png"
+  },
+  {
+   "body" : {
+    "ticks" : 10
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute unless entity @e[type=minecraft:husk,nbt={Health:20.0f}] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/fill -10 64 -10 10 66 10 minecraft:air replace minecraft:fire",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/effect give @p minecraft:instant_health 1 5",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/damage @p 6",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:soul_stone",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if entity @p[nbt={Health:20.0f}] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:mind_stone",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:experience_orb 2.5 64 4.5 {Value:30}",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/data get entity @e[type=minecraft:experience_orb,limit=1] Pos",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 20
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/data get entity @e[type=minecraft:experience_orb,limit=1] Pos",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 60
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "07_mind_stone.png"
+  },
+  {
+   "body" : {
+    "text" : "/execute unless entity @e[type=minecraft:experience_orb] run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:harvest_goddess_band",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/fill 1 63 5 3 63 6 minecraft:farmland[moisture=7]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/fill 1 64 5 3 64 6 minecraft:wheat[age=7]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 80
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 40
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if items entity @e[type=item] contents minecraft:wheat run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "08_harvest.png"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "text" : "/kill @e[type=!player]",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "slot" : 1,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/item replace entity @p hotbar.1 with projecte:watch_of_flowing_time",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "slot" : 8,
+    "type" : "select_hotbar"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 3
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "right",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 6
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/summon minecraft:husk 3.5 64 5.5",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 30
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expect_content_type" : "image/png",
+   "expect_status" : 200,
+   "method" : "GET",
+   "path" : "/screenshot?stage=final",
+   "save" : "09_watch.png"
+  },
+  {
+   "body" : {
+    "text" : "/gamemode creative @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 8
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 3 projecte:dm_pedestal run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if items entity @e[type=item] contents projecte:watch_of_flowing_time run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "action" : "tap",
+    "button" : "left",
+    "hold_ticks" : 2,
+    "space" : "gui",
+    "type" : "click",
+    "x" : 320,
+    "y" : 180
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 5
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "ticks" : 8
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/execute if block 0 64 3 minecraft:air run give @p minecraft:lime_dye 1",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 4
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "expected" : 1,
+   "include_carried" : false,
+   "include_dropped" : false,
+   "include_inventory" : true,
+   "item" : "minecraft:lime_dye",
+   "type" : "item_total_eq"
+  },
+  {
+   "body" : {
+    "text" : "/clear @p minecraft:lime_dye",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
+    "ticks" : 2
+   },
+   "method" : "POST",
+   "path" : "/wait"
+  },
+  {
+   "body" : {
+    "text" : "/gamemode survival @p",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "field" : "trap_count",
+   "type" : "state_eq",
+   "value" : 0
+  },
+  {
+   "field" : "quarantined_count",
+   "type" : "state_eq",
+   "value" : 0
+  }
+ ],
+ "strict_input" : true,
+ "strict_logs" : true,
+ "title" : "Dark matter pedestal",
+ "version" : 1,
+ "viewport" : [
+  1280,
+  720
+ ],
+ "world" : {
+  "cheats" : true,
+  "mode" : "survival",
+  "name" : "projecte_e2e",
+  "preset" : "superflat",
+  "time" : 6000,
+  "weather" : "clear"
+ }
+}

@@ -261,10 +261,13 @@ priv fn pedestal_pull(mut st: ServerState, i: u64, k: u8, lo: marrow.Vec3d, hi: 
     for pair in near_entities(p.dim, lo, hi) {
         let (id, e) = pair
         if e.type_hash != kind || (e.flags & marrow.ENTITY_FLAG_DEAD) != 0u32 { continue }
-        pull_to(id, e, to)
         let d = vec_len(vec_add(to, e.pos, -1.0f64))
-        if d >= 1.1f64 { continue }
-        if k == R_MIND { changed = pedestal_absorb(mut st, i, id) || changed } else { pedestal_store(mut st, p, id, e.pos) }
+        if d < 1.1f64 {
+            if k == R_MIND { changed = pedestal_absorb(mut st, i, id) || changed } else { pedestal_store(mut st, p, id, e.pos) }
+            // The mirror still shows what was just taken, so ask the server.
+            if marrow.WorldRead.entity_details(id) is .None { continue }
+        }
+        pull_to(id, e, to)
     }
     changed
 }
