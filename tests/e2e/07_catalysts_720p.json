@@ -336,7 +336,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -374,7 +374,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -470,7 +470,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -508,7 +508,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -546,7 +546,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -735,7 +735,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -863,7 +863,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -901,7 +901,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1060,7 +1060,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1098,7 +1098,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1136,7 +1136,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1174,7 +1174,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1212,7 +1212,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1384,7 +1384,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1531,7 +1531,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1912,7 +1912,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -1950,7 +1950,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2045,7 +2045,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2346,7 +2346,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2525,7 +2525,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2841,7 +2841,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2879,7 +2879,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
@@ -2917,7 +2917,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 10
    },
    "method" : "POST",
    "path" : "/wait"
