@@ -64,6 +64,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 
 ## Working in parallel
 
-- Clone this repository into your own temp folder, commit there, then `git pull --rebase` and push to `main` here. The checkout here updates itself, so never edit it directly. Small commits, pushed often.
+- Work in your own clone. Commit there, then `git pull --rebase` and push to `main` on GitHub. Small commits, pushed often.
+- This repository is public. Keep names, email addresses and local paths out of files and commits.
 - Tests: `marrow check . --blood` and `marrow test . --db <your own db>` can run at the same time.
 - Game runs: one game at a time on this machine. Take the lock with `mkdir "$TEMP/pe-game.lock"` and remove it afterwards. Only remove a lock you took. Command: `tests/e2e/README.md`.

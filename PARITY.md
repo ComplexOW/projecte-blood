@@ -168,7 +168,7 @@ Stone, both amulets, Zero and Arcana come back from crafting as the same stack w
 |Six full_star alternatives for gem armor and tome. Off by default upstream, needs the fullKleinStars option|todo|
 |craftableTome option. The tome recipes are always on, upstream they are off by default|todo|
 |Phantom conversions from pe_custom_conversions defaults and metals, built into the generated EMC table|done|
-|World transmutations for colors, defaults, oxidization and wood|todo|
+|All 363 world transmutations for colors, defaults, oxidization and wood|done|
 |31 ProjectE, 42 vanilla and 30 conventional tag files. Optional external memberships and 314 SDK common tags|done|
 |21 loot tables, player_attack damage type and four vanilla damage tags. Each loot table and advancement was compared with upstream|done|
 |167 of 173 advancements. The other six unlock the full_star recipes|done|
@@ -237,7 +237,7 @@ Stored EMC has a component implementation. The mod keeps the same values as upst
 |watermagic|projecte:item/pewatermagic|sound_event.projecte.watermagic|done|
 |windmagic|projecte:item/pewindmagic|sound_event.projecte.windmagic|done|
 
-All 15 upstream Ogg files are included. Eight have events. Default volume and pitch are 1. Player actions and weather playback triggers are todo.
+All 15 upstream Ogg files are included. Eight have events. Default volume and pitch are 1.
 
 |Non-living entity|Size|Physics|Registration|
 |---|---|---|---|
@@ -269,23 +269,25 @@ Homing arrows are done with vanilla arrows that the mod steers. Exact lighting i
 Three client requests and thirteen server messages. Validate menu owner, session, slot bounds, stack identity, counts, funds and permissions on the server.
 Test stale windows, replay, malicious lengths, overflow, disconnect and save recovery. Sync on join, open and change. Bounds and conservation tests are todo.
 
+Rows marked replaced are not ported as they are. The mod has its own messages in `protocol.blood` instead, or works the value out on each side.
+
 |Direction|Upstream payload|Status|
 |---|---|---|
 |S2C|`SyncAllBagDataPKT(AlchemicalBagAttachment data)`|done, only the open bag is sent|
 |S2C|`SyncBagsDataPKT(Map<DyeColor, ItemStackHandler> handlers)`|done, only the open bag is sent|
-|S2C|`SyncOffhandPkt(short windowId, ItemStack stack)`|todo|
+|S2C|`SyncOffhandPkt(short windowId, ItemStack stack)`|replaced|
 |S2C|`UpdateCondenserLockPKT(short windowId, @Nullable ItemInfo lockInfo)`|done, as a menu slot|
-|S2C|`UpdateWindowLongPKT(short windowId, short propId, long propVal)`|todo|
-|S2C|`KnowledgeSyncChangePKT(ItemInfo change, boolean learned)`|todo|
-|S2C|`KnowledgeSyncEmcPKT(BigInteger emc)`|todo|
-|S2C|`KnowledgeSyncInputsAndLocksPKT(Int2ObjectMap<ItemStack> stacksToSync, TargetUpdateType updateTargets)`|todo|
-|S2C|`KnowledgeSyncPKT(KnowledgeAttachment data)`|todo|
-|S2C|`NovaExplosionSyncPKT(Vec3 explosionCenter, float explosionRadius, Holder<SoundEvent> explosionSound, List<BlockPos> positions)`|todo|
-|S2C|`SyncEmcPKT(Object2LongMap<ItemInfo> data)`|todo|
-|S2C|`SyncFuelMapperPKT(HolderSet<Item> items)`|todo|
-|S2C|`SyncWorldTransmutations(Reference2ObjectMap<Block, SequencedSet<IWorldTransmutation>> transmutations)`|todo|
-|C2S|`KeyPressPKT(PEKeybind key)`|todo|
-|C2S|`SearchUpdatePKT(int slot, ItemStack itemStack)`|todo|
+|S2C|`UpdateWindowLongPKT(short windowId, short propId, long propVal)`|replaced|
+|S2C|`KnowledgeSyncChangePKT(ItemInfo change, boolean learned)`|replaced|
+|S2C|`KnowledgeSyncEmcPKT(BigInteger emc)`|replaced|
+|S2C|`KnowledgeSyncInputsAndLocksPKT(Int2ObjectMap<ItemStack> stacksToSync, TargetUpdateType updateTargets)`|replaced|
+|S2C|`KnowledgeSyncPKT(KnowledgeAttachment data)`|replaced|
+|S2C|`NovaExplosionSyncPKT(Vec3 explosionCenter, float explosionRadius, Holder<SoundEvent> explosionSound, List<BlockPos> positions)`|replaced|
+|S2C|`SyncEmcPKT(Object2LongMap<ItemInfo> data)`|replaced|
+|S2C|`SyncFuelMapperPKT(HolderSet<Item> items)`|replaced|
+|S2C|`SyncWorldTransmutations(Reference2ObjectMap<Block, SequencedSet<IWorldTransmutation>> transmutations)`|replaced|
+|C2S|`KeyPressPKT(PEKeybind key)`|replaced|
+|C2S|`SearchUpdatePKT(int slot, ItemStack itemStack)`|replaced|
 |C2S|`UpdateGemModePKT(InteractionHand hand, boolean mode)`|done|
 
 ## Config
@@ -349,7 +351,7 @@ Boolean entries show only a default. Settings marked done always use the default
 |107 client items, 22 blockstates, three equipment assets, 12 armor trim selectors, 13 languages|done|
 |Pedestal item, name and particles. Charge bars, stone and eye outlines|done|
 |Upstream projectile textures, drawn at full brightness through six hidden items|done|
-|Active and mode predicates and tints|todo|
+|Looks for active items and modes|done|
 |Alchemical chest and condensers: model, moving lid and sounds. Three hidden blocks hold the body and the lid. A client only shows lids within 64 blocks|done|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
@@ -379,7 +381,6 @@ Boolean entries show only a default. Settings marked done always use the default
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
 |Shots in flight are lost when the world closes|todo|
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|
-|The mob randomizer never makes a hostile killer bunny|todo|
 |Catalysts drop items at each broken block instead of one place|todo|
 |Divining rods roll the real loot of each block, with loot changes of other mods|done|
 |The harvest band grows plants by its own rules and skips water plants|todo|

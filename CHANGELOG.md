@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.10 (2026-12-26)
 
-First version of the port, for Minecraft 26.4.1.
+First version of the port, for Minecraft 26.4.1 and Marrow 0.3.10. Versions of this mod follow the version of Marrow they are built for.
 
 - Transmutation table and tablet: learn items, turn them into EMC and back, search, pages, Klein stars and the tome.
 - EMC values for 1,528 items, and values worked out for recipes that other mods add.
