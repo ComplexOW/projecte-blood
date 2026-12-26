@@ -101,7 +101,7 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - Work in your own clone and on your own branch. See Pull requests below.
 - This repository is public. Keep names, email addresses and local paths out of files and commits.
 - Tests: `marrow check . --blood` and `marrow test . --db <your own db>` can run at the same time.
-- Game runs: one game at a time on this machine. Take the lock with `mkdir "$TEMP/pe-game.lock"` and remove it afterwards. Only remove a lock you took. Command: `tests/e2e/README.md`.
+- Game runs: `python tests/e2e/run.py <names>`. At most three games run on this machine, and the runner waits for a free slot. A game started by hand takes the first slot with `mkdir "$TEMP/pe-game.lock"`. Remove it afterwards, and only remove a lock you took. Details: `tests/e2e/README.md`.
 
 ## Pull requests
 
