@@ -73,7 +73,8 @@ priv fn pe_charge_bar(mut pack: content.ContentPackBuilder, path: str, limit: u8
 priv fn pe_tool(mut pack: content.ContentPackBuilder, path: str, tier: u8, damage: f32, speed: f32, mineable: str, weapon: bool) {
     let tool: content.ItemDef = pe_item(1u16, content.RARITY_COMMON, USE_FLAGS | content.ITEM_FIREPROOF, 0u32)
     tool.category = if weapon { content.ITEM_WEAPON } else { content.ITEM_TOOL }
-    tool.harvest_tier = tier
+    // Marrow has no tier above netherite. Tags tell dark from red matter, and `tier` still picks the speed.
+    tool.harvest_tier = content.TOOL_TIER_MAX
     tool.attack_dmg = damage
     tool.attack_speed = speed
     tool.mining_speed = if tier == 5u8 { 14.0f32 } else { 16.0f32 }
@@ -140,14 +141,14 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let dark_matter_block: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 14u8,
         content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
         0u16)
-    dark_matter_block.min_tool_tier = 5u8
+    dark_matter_block.min_tool_tier = content.TOOL_TIER_MAX
     dark_matter_block.map_color = 0xFF191919u32
     pack.add_block(PE_NS, "dark_matter_block", dark_matter_block)
 
     let red_matter_block: content.BlockDef = pe_block(2000000.0f32, 6000000.0f32, 14u8,
         content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_TICKLESS,
         0u16)
-    red_matter_block.min_tool_tier = 6u8
+    red_matter_block.min_tool_tier = content.TOOL_TIER_MAX
     red_matter_block.map_color = 0xFF993333u32
     pack.add_block(PE_NS, "red_matter_block", red_matter_block)
 
@@ -235,7 +236,7 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let dm_pedestal: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 12u8,
         content.BLK_WATERLOGGABLE | content.BLK_REQUIRES_TOOL | content.BLK_HAS_COMPARATOR | content.BLK_SUB_BOX_SHAPE,
         content.STATE_WATERLOGGED)
-    dm_pedestal.min_tool_tier = 5u8
+    dm_pedestal.min_tool_tier = content.TOOL_TIER_MAX
     dm_pedestal.map_color = 0xFF191919u32
     pack.add_block(PE_NS, "dm_pedestal", dm_pedestal)
     let dm_pedestal_ex: content.BlockExtras = content.block_extras_default()
@@ -250,7 +251,7 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let dm_furnace: content.BlockDef = pe_block(1000000.0f32, 3000000.0f32, 14u8,
         content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
         content.STATE_FACING | content.STATE_LIT)
-    dm_furnace.min_tool_tier = 5u8
+    dm_furnace.min_tool_tier = content.TOOL_TIER_MAX
     dm_furnace.map_color = 0xFF191919u32
     pack.add_block(PE_NS, "dm_furnace", dm_furnace)
     let dm_furnace_ex: content.BlockExtras = content.block_extras_default()
@@ -260,7 +261,7 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let rm_furnace: content.BlockDef = pe_block(2000000.0f32, 6000000.0f32, 14u8,
         content.BLK_REQUIRES_TOOL | content.BLK_OPAQUE | content.BLK_HAS_COMPARATOR,
         content.STATE_FACING | content.STATE_LIT)
-    rm_furnace.min_tool_tier = 6u8
+    rm_furnace.min_tool_tier = content.TOOL_TIER_MAX
     rm_furnace.map_color = 0xFF993333u32
     pack.add_block(PE_NS, "rm_furnace", rm_furnace)
     let rm_furnace_ex: content.BlockExtras = content.block_extras_default()
@@ -509,7 +510,14 @@ priv fn pe_register_events(mut pack: content.ContentPackBuilder) {
     pe_entity(mut pack, "swrg_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
     pe_entity(mut pack, "water_projectile", 0.5f32, 0.425f32, 10u16, 10u8, content.ENT_NO_GRAVITY)
 
-    let _ = pack.set_entity_thrown_item(PE_NS, "homing_arrow", mc_hash("arrow"), 0.0f32, 0u64, 0u8, 0.05f32)
+    // The item is vanilla, so the entity must not claim its dispenser behavior.
+    let arrow: content.EntityBaseDef = content.entity_base_none()
+    arrow.kind = content.ENT_BASE_THROWN_ITEM
+    arrow.flags = content.ENT_BASE_FLAG_NO_DISPENSE
+    arrow.gravity = 0.05f32
+    arrow.render_scale = 1.0f32
+    arrow.default_item_hash = mc_hash("arrow")
+    let _ = pack.set_entity_base(PE_NS, "homing_arrow", arrow)
     pe_projectile(mut pack, "fire_projectile", pe_hash("projectile_fireball"))
     pe_projectile(mut pack, "lava_projectile", pe_hash("projectile_lava_orb"))
     pe_projectile(mut pack, "lens_projectile", pe_hash("projectile_lens_explosive"))

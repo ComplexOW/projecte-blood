@@ -53,7 +53,7 @@ Only the Nova pair ignites from lava. Comparator values and block entity logic s
 Six more hidden items only give projectiles their look. The 107 rows give the upstream order of unique IDs, including 21 block items. The wall torch shares the standing item.
 Tab `projecte:projecte` uses `misc.projecte.mod_name` and the philosopher's stone icon.
 All have zero durability, enchantability, food and compost values. USE_FLAGS means ITEM_USE_ON_HOOK and ITEM_CONSUME_USE_CLIENT.
-Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter.
+Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter. Both register as 5, the highest tier in Marrow.
 Stone, both amulets, Zero and Arcana come back from crafting as the same stack with every component. `craft_eval.blood` does this, because the host cannot resolve an item that names itself as `craft_remainder`.
 
 |ID|Stack|Rarity|Flags|Stats|Definition|
