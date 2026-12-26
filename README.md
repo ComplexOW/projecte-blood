@@ -154,6 +154,10 @@ This one works for everyone when typed in chat:
 
 - `/projecte dumpmissingemc [true|false]` writes the items without EMC to your game log. `true` skips the ones that are meant to have none.
 
+## Contributing
+
+Changes go through pull requests. [CONTRIBUTING.md](CONTRIBUTING.md) explains the steps, titles, labels and review.
+
 ## Credits
 
 The design, textures, sounds, translations and data come from ProjectE. All credit for them belongs to its team:
