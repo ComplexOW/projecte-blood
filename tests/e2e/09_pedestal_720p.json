@@ -359,6 +359,14 @@
   },
   {
    "body" : {
+    "text" : "/fill 0 63 4 0 63 5 minecraft:stone",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
     "text" : "/setblock 0 64 4 minecraft:comparator[facing=north]",
     "type" : "cmd"
    },
