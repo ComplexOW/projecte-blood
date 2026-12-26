@@ -31,6 +31,5 @@ Pick the type by the main effect of the change. Add `!` after the type when it b
 
 ## Review and merge
 
-- Anyone can open a pull request. Only collaborators with write access can merge.
-- A merge needs one approval from someone other than the author. New commits remove earlier approvals.
-- The owner can merge without an approval, because GitHub does not let authors approve their own pull requests.
+- Anyone can open a pull request. Only the owner can merge.
+- No approval is required. Reviews and comments are welcome.

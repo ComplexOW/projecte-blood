@@ -117,4 +117,4 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 
 Types and labels: `feat` is `enhancement`, `fix` is `bug`, `docs` is `documentation`. `refactor`, `perf`, `test` and `chore` have no label. Add `!` after the type for a change that breaks saves, config or networking.
 
-`CONTRIBUTING.md` explains the types and who can approve and merge. Keep both files in step.
+`CONTRIBUTING.md` explains the types and who can merge. No approval is required, and only the owner can merge. Keep both files in step.
