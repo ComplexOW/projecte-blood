@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 Release tags use the version of Marrow they were built and tested with. `v0.3.10` is for Marrow 0.3.10. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 24 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -55,10 +55,6 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 23 scr
 ### Left out on purpose
 
 - Amulets and pedestals do not change the weather, and the Watch of Flowing Time does not change the time of day. Both need Marrow's `.Host` capability, which this mod does not ask for.
-
-### Not done yet
-
-- The harvest band skips some water plants and does not grow plants in open water.
 
 ### Works differently
 

@@ -234,7 +234,7 @@ Recipes of other mods are added after that. If one of them makes an item for les
 |Vanilla tab placements and additional Arcana mode stacks|todo|
 
 The 15 upstream menus are grouped above. The two matter furnaces, six energy machines, two condensers, chest, bag, table, Eye and Density each have a separate menu.
-Stored EMC has a component implementation. The mod keeps the same values as upstream for charge, mode, active, stored experience, eye inventory and gem data. They use the encoding of this mod, and items from an upstream world are untested.
+Stored EMC has a component implementation. The mod keeps the same values as upstream for charge, mode, active, stored experience, eye inventory and gem data. They use the encoding of this mod. `/projecte importold` converts the upstream form for carried items, tested with generated data only.
 
 ## Controls, audio and entities
 
