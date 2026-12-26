@@ -882,10 +882,10 @@
   },
   {
    "method": "POST",
-   "path": "/wait",
-   "note": "real time",
+   "path": "/act",
    "body": {
-    "ticks": 40
+    "type": "cmd",
+    "text": "/tick unfreeze"
    }
   },
   {
@@ -910,6 +910,22 @@
    "note": "real time",
    "body": {
     "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "note": "real time",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/tick freeze"
    }
   },
   {
