@@ -44,6 +44,16 @@ priv fn wire_action(a: marrow.SlotAction) -> Option<(u8, i32)> {
     }
 }
 
+/// What the player did on a slot. With a stack on the cursor Marrow reports a click only when the button is
+/// released, so a press that `may_drag` counts at once and `drag_step` follows it.
+pub fn slot_press(act: marrow.SlotAction, may_drag: bool, buttons: u32, edge: u32) -> Option<(u8, i32)> {
+    let held: u32 = buttons & 3u32
+    if act == marrow.SlotAction.None && may_drag && (held == 1u32 || held == 2u32) && (edge & held) != 0u32 {
+        return .Some((held.to_u8() - 1u8, 0i32))
+    }
+    wire_action(act)
+}
+
 /// Draws the open menu and queues what the player did.
 pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Assets, marrow.WorldRead, marrow.Save, marrow.Data } {
     let (vw, vh): (f32, f32) = marrow.Ui.viewport()
@@ -65,6 +75,7 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
     if c.kind == KIND_CRAFT { craft_draw(ox, oy) }
 
     let buttons: u32 = marrow.Input.mouse_buttons()
+    let edge: u32 = buttons & (c.prev_buttons ^ 0xFFFF_FFFFu32)
     let carrying: bool = c.carried.item != 0u64
     let hover: Option<u64> = .None
     let hover_w: WireStack = wire_empty()
@@ -97,8 +108,9 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
             hover_w = shown
         }
         // The sheet already has the slot frames, so only the hover veil is drawn.
-        if over || (max > 0u32 && c.drag.contains(i.to_u16())) { kit_vanilla.mc_slot_overlay_sdk(r, kit_vanilla.SLOT_HIGHLIGHT_HOVER) }
-        if !acted && wire_action(act) is .Some((a, param)) {
+        // Marrow marks the slots of a drag itself.
+        if over && !(max > 0u32 && c.drag.contains(i.to_u16())) { kit_vanilla.mc_slot_overlay_sdk(r, kit_vanilla.SLOT_HIGHLIGHT_HOVER) }
+        if !acted && slot_press(act, over && drag_ok(c, i), buttons, edge) is .Some((a, param)) {
             acted = true
             // With items on the cursor a held button may become a drag, so the click waits for the release.
             if a <= 1u8 && (buttons & 3u32) == a.to_u32() + 1u32 && drag_ok(c, i) {
@@ -116,7 +128,6 @@ pub fn draw_menu(mut c: ClientState) needs { marrow.Core, marrow.Ui, marrow.Inpu
             c.out.push(.Click { sid: c.sid, slot: at.to_i32(), action: a, param: param, item: hover_w.item })
         }
     }
-    let edge: u32 = buttons & (c.prev_buttons ^ 0xFFFF_FFFFu32)
     if hover is .Some(at) { ghost_drop(mut c, at, buttons) }
     c.prev_buttons = buttons
     if was_typing && c.kind == KIND_TRANSMUTE && (edge & 3u32) != 0u32 && !inside(mx, my, search_box(ox, oy)) {

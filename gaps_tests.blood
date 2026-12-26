@@ -57,13 +57,13 @@ test "helmet and evertide refill air, and traits follow what is worn and carried
         v.flags = marrow.PLAYER_FLAG_IN_WATER
         v.air = 40i32
         v.max_air = 300i32
-        let me = marrow.player_entity(1u32).bits
+        let me = marrow.player_entity(1u32)
         stride_player(mut g, 1u32, v, true, false, false)
         assert g.recs[0u64].traits == 0u32
         assert marrow.WorldWrite.set_player_slot(1u32, 40u16, st_to_handle(st_plain(pe_hash("evertide_amulet"), 1i32)))
         stride_player(mut g, 1u32, v, true, false, false)
         assert g.recs[0u64].traits == marrow.TRAIT_WALK_ON_WATER
-        let air = std.sync.Shared.with_mutex<marrow.SimState, i32>(s, |mut st: marrow.SimState| -> i32 { st.world_ops.entity_ctrl.air_supply.lookup(me) ?? 0i32 })
+        let air = std.sync.Shared.with_mutex<marrow.SimState, i32>(s, |mut st: marrow.SimState| -> i32 { st.world_ops.entity_ctrl.air_supply.lookup(marrow.sim_resolve_entity_locked(st, me).bits) ?? 0i32 })
         assert air == 300i32
         assert marrow.WorldWrite.set_player_slot(1u32, 3u16, st_to_handle(st_plain(pe_hash("volcanite_amulet"), 1i32)))
         stride_player(mut g, 1u32, v, true, false, true)

@@ -1,6 +1,6 @@
 # ProjectE parity
 
-Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.10.
+Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.13.
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
 `tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 
@@ -53,7 +53,7 @@ Only the Nova pair ignites from lava. Comparator values and block entity logic s
 Six more hidden items only give projectiles their look. The 107 rows give the upstream order of unique IDs, including 21 block items. The wall torch shares the standing item.
 Tab `projecte:projecte` uses `misc.projecte.mod_name` and the philosopher's stone icon.
 All have zero durability, enchantability, food and compost values. USE_FLAGS means ITEM_USE_ON_HOOK and ITEM_CONSUME_USE_CLIENT.
-Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter.
+Attack includes the player's base point. Speed is an attribute delta. Tool tiers 5 and 6 represent dark and red matter. Both register as 5, the highest tier in Marrow.
 Stone, both amulets, Zero and Arcana come back from crafting as the same stack with every component. `craft_eval.blood` does this, because the host cannot resolve an item that names itself as `craft_remainder`.
 
 |ID|Stack|Rarity|Flags|Stats|Definition|

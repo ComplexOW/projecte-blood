@@ -111,3 +111,17 @@ test "item_bars_follow_charge_and_stored_emc" {
     assert none == 0.0f32 && full == 13.0f32 && half == 7.0f32
     assert red == 0xFF00_00FFu32 && green == 0x00FF_00FFu32 && yellow == 0xFFFF_00FFu32
 }
+
+test "a press with a stack starts a drag before Marrow reports it" {
+    let none: marrow.SlotAction = .None
+    assert slot_press(none, true, 1u32, 1u32) == .Some((0u8, 0i32))
+    assert slot_press(none, true, 2u32, 2u32) == .Some((1u8, 0i32))
+    // Held, released, both buttons, or a slot that takes no drag: nothing new.
+    assert slot_press(none, true, 1u32, 0u32) is .None
+    assert slot_press(none, true, 0u32, 0u32) is .None
+    assert slot_press(none, true, 3u32, 2u32) is .None
+    assert slot_press(none, false, 1u32, 1u32) is .None
+    // A double click still gathers, and the drag that Marrow reports at the end is not a click.
+    assert slot_press(.PickupAllMatching, true, 1u32, 1u32) == .Some((7u8, 0i32))
+    assert slot_press(.QuickCraft { drag_mode: 1u8, slot_count: 4u8 }, true, 0u32, 0u32) is .None
+}
