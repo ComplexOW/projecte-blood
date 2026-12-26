@@ -3,7 +3,7 @@
 Use only a new temporary folder. No old game or mod is needed. The Python fixture writer uses the standard library. It builds NBT from the 1.21.1 formats in ProjectE 1.1.0. It does not run ProjectE.
 
 1. Run `python -B tests/oldworld/make_world.py <temp>/fixture`.
-2. Follow [the game instructions](../e2e/README.md) with the game lock, `--world <temp>/fixture/world`, `--scenario tests/e2e/21_old_items_720p.json` and `--keep-gamedir`.
+2. Follow [the instructions without the runner](../e2e/README.md#without-the-runner) with the game lock, `--world <temp>/fixture/world`, `--scenario tests/e2e/21_old_items_720p.json` and `--keep-gamedir`.
 3. While Minecraft waits for confirmation, copy the generated `.dat` beside the world folder into the driver's new `config/projecte-blood/old_players/` folder. Keep the filename.
 4. The driver waits for a world before it runs scenario steps. In another Git Bash shell set `G` to that throwaway game directory. At 1280 by 720, confirm the upgrade and then join once it finishes.
 

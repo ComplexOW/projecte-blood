@@ -600,7 +600,7 @@
   },
   {
    "body" : {
-    "ticks" : 4
+    "ticks" : 2
    },
    "method" : "POST",
    "path" : "/wait"

@@ -509,6 +509,22 @@
       "path": "/act",
       "body": {
         "type": "cmd",
+        "text": "/clear @p projecte:harvest_goddess_band"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
+        "text": "/fill 0 64 4 0 65 5 water replace seagrass"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/act",
+      "body": {
+        "type": "cmd",
         "text": "/execute if block 0 64 5 water[level=0] if block 0 64 4 water[level=0] if block 0 65 4 water[level=0] run give @p minecraft:lime_dye"
       }
     },

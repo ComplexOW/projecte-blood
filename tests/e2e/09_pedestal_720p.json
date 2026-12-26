@@ -832,6 +832,14 @@
   },
   {
    "body" : {
+    "text" : "/fill -10 64 -10 10 64 10 minecraft:air replace minecraft:snow",
+    "type" : "cmd"
+   },
+   "method" : "POST",
+   "path" : "/act"
+  },
+  {
+   "body" : {
     "action" : "tap",
     "button" : "right",
     "hold_ticks" : 2,
