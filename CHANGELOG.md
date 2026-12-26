@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.13 (2026-12-26)
 
+- Built for Marrow 0.3.13. It does not load on older versions.
+- Packed files now carry the blocks and items, so the Marrow registry can build the mod.
 - Custom EMC for the tome and gem armor now works when their normal recipes are off. Recipes that use them follow the new values.
 - Operators can import a copied ProjectE 1.1.0 player file once with `/projecte importold <player>`. Tested with generated data only.
 - The harvest band and pedestal grow water plants, seed open water and keep water when harvesting. Cane, cactus and wart use vanilla random ticks.
