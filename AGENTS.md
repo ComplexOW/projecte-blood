@@ -98,7 +98,23 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 
 ## Working in parallel
 
-- Work in your own clone. Commit there, then `git pull --rebase` and push to `main` on GitHub. Small commits, pushed often.
+- Work in your own clone and on your own branch. See Pull requests below.
 - This repository is public. Keep names, email addresses and local paths out of files and commits.
 - Tests: `marrow check . --blood` and `marrow test . --db <your own db>` can run at the same time.
 - Game runs: one game at a time on this machine. Take the lock with `mkdir "$TEMP/pe-game.lock"` and remove it afterwards. Only remove a lock you took. Command: `tests/e2e/README.md`.
+
+## Pull requests
+
+`main` is protected. Direct pushes, force pushes and deleting the branch are blocked, for the owner too.
+
+1. Branch from the latest `origin/main`. Name it `<type>/<short-name>`, such as `fix/void-ring-drops`.
+2. Keep one topic per pull request. Update `PARITY.md` and `CHANGELOG.md` when behavior changes.
+3. Run `marrow check . --blood` and `marrow test . --db <your own db>`. Run the game checks that cover what you changed.
+4. Push the branch and open a pull request against `main`. Use a draft while it is unfinished.
+5. Title it `<type>: <what changes>`, such as `fix: keep void ring drops together`. Add the matching label.
+6. In the description, say what changed and why, which checks ran with their results, and what was not tested. Link an issue with `Fixes #<number>`.
+7. Agents stop here. Merge only when the owner asks for that pull request to be merged.
+
+Types and labels: `feat` is `enhancement`, `fix` is `bug`, `docs` is `documentation`. `refactor`, `perf`, `test` and `chore` have no label. Add `!` after the type for a change that breaks saves, config or networking.
+
+`CONTRIBUTING.md` explains the types and who can approve and merge. Keep both files in step.
