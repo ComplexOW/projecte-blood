@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.3.13 (2026-12-26)
+## 0.0.1 (2026-12-26)
 
-- Built for Marrow 0.3.13. It does not load on older versions.
+First public release, for Minecraft 26.4.1 and Marrow 0.3.13. The mod now has its own version numbers, so 0.0.1 is newer than the 0.3.10 pre-release below. The changes are since that pre-release.
+
+- Needs Marrow 0.3.13 or a later 0.3 version.
 - Packed files now carry the blocks and items, so the Marrow registry can build the mod.
 - Custom EMC for the tome and gem armor now works when their normal recipes are off. Recipes that use them follow the new values.
 - Operators can import a copied ProjectE 1.1.0 player file once with `/projecte importold <player>`. Tested with generated data only.
@@ -24,9 +26,9 @@
 - World transmutations and collector fuel upgrades show in the JEI and EMI ports.
 - JEI can fill the crafting grid of the philosopher's stone, and items can be dragged from its list onto filters and targets.
 
-## 0.3.10 (2026-12-26)
+## 0.3.10 pre-release (2026-12-26)
 
-First version of the port, for Minecraft 26.4.1 and Marrow 0.3.10. Versions of this mod follow the version of Marrow they are built for.
+First version of the port, for Minecraft 26.4.1 and Marrow 0.3.10. This pre-release was numbered after Marrow.
 
 - Transmutation table and tablet: learn items, turn them into EMC and back, search, pages, Klein stars and the tome.
 - EMC values for 1,528 items, and values worked out for recipes that other mods add.

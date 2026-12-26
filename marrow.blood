@@ -3,7 +3,7 @@
 Mod {
     id: "projecte-blood"
     name: "ProjectE (Unofficial Marrow Port)"
-    version: "0.3.13"
+    version: "0.0.1"
     description: "Energy-Matter Covalence: give items a value, learn them, and turn them into other items. Unofficial Marrow port of ProjectE 1.1.0."
     license: "MIT"
     side: .Both

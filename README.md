@@ -10,13 +10,13 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 |Component|Version|
 |---|---|
-|This mod|0.3.13|
+|This mod|0.0.1|
 |Marrow|0.3.13|
 |Minecraft|26.4.1, Java Edition|
 |ProjectE (ported from)|1.1.0, branch `mc1.21.1`, commit [`f432b0c6`](https://github.com/sinkillerj/projecte/tree/f432b0c66837759fb0731c9144dc53176b949c5d)|
 |Java|25|
 
-Release tags use the version of Marrow they were built and tested with. `v0.3.13` is for Marrow 0.3.13. Other versions of Marrow and Minecraft are untested.
+The mod has its own version numbers, starting at 0.0.1. They say nothing about the version of Marrow, which is in the table above. 0.0.1 is newer than the early pre-release `v0.3.10`, which was numbered after Marrow. Other versions of Marrow and Minecraft are untested.
 
 Testing covers Windows 11 on x86_64 in single player: the unit tests plus 24 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
 
@@ -89,7 +89,7 @@ You need:
 - JDK 25
 
 ```sh
-git clone --branch v0.3.13 https://github.com/ComplexOW/projecte-blood.git
+git clone --branch v0.0.1 https://github.com/ComplexOW/projecte-blood.git
 cd projecte-blood
 marrow sdk install
 marrow check . --blood
