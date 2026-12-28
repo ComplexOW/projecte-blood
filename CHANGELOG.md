@@ -8,6 +8,7 @@
 - Swiftwolf and arcana lightning shots above the world turn rain into a thunderstorm. Without rain they fly on.
 - The amulets also fill tanks that are registered without sides. Those took nothing before.
 - Matter furnaces and the black hole band on a pedestal trade items with blocks of other mods that are registered without sides.
+- Note blocks sound like a bass drum on matter blocks, fuel blocks and machines, and like a pling on collectors.
 
 ## 0.0.1 (2026-12-26)
 

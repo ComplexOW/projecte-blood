@@ -332,6 +332,12 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
         let _ = pack.set_block_extras(PE_NS, path, ex)
         let _ = pack.set_block_state_props(PE_NS, path, [pe_hash("lid")])
     }
+
+    for path in [
+        "transmutation_table", "alchemical_coal_block", "mobius_fuel_block", "aeternalis_fuel_block", "dark_matter_block", "red_matter_block",
+        "alchemical_chest", "condenser_mk1", "condenser_mk2", "relay_mk1", "relay_mk2", "relay_mk3", "dm_pedestal", "dm_furnace", "rm_furnace",
+    ] { let _ = pack.set_block_instrument(PE_NS, path, content.NOTE_INSTRUMENT_BASEDRUM) }
+    for path in ["collector_mk1", "collector_mk2", "collector_mk3"] { let _ = pack.set_block_instrument(PE_NS, path, content.NOTE_INSTRUMENT_PLING) }
 }
 
 priv fn pe_register_items(mut pack: content.ContentPackBuilder) {

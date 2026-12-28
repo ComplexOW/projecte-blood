@@ -336,3 +336,21 @@ test "floor torch needs ground and no item names itself as remainder" {
         i += 1u32
     }
 }
+
+test "blocks under a note block give the sounds of upstream" {
+    let bytes: Vec<u8> = build_content_defs()
+    let drums = 0u32
+    let plings = 0u32
+    for i in 0u32..25u32 {
+        let .Some(b) = content.block_at(bytes.view_of(), i) else { assert false; return }
+        let collector = b.id_hash == pe_hash("collector_mk1") || b.id_hash == pe_hash("collector_mk2") || b.id_hash == pe_hash("collector_mk3")
+        let set: Option<u8> = .None
+        if content.find_block_extras_by_hash(bytes.view_of(), b.id_hash) is .Some(ex) { set = ex.instrument() }
+        let .Some(kind) = set else { continue }
+        assert collector == (kind == content.NOTE_INSTRUMENT_PLING) && !collector == (kind == content.NOTE_INSTRUMENT_BASEDRUM)
+        if collector { plings += 1u32 } else { drums += 1u32 }
+        // The torches, explosives and open chests keep the default.
+        for path in ["interdiction_torch", "wall_interdiction_torch", "nova_catalyst", "nova_cataclysm"] { assert b.id_hash != pe_hash(path) }
+    }
+    assert drums == 15u32 && plings == 3u32
+}

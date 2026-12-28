@@ -382,7 +382,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
 |Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
 |Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|
-|Note block instruments, bass drum under stone blocks and pling under collectors|blocked:BlockExtras only offers bass|
+|Note block instruments: bass drum under the 15 stone-like blocks and pling under collectors|done|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
 |Matter shears on entities: area shearing, double drops and cloning|done|
