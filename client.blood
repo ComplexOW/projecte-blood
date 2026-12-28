@@ -76,8 +76,6 @@ pub struct ClientState {
     pub stand_dim: i32
     /// Chest lids that are open or moving.
     pub lids: Vec<Lid>
-    /// Whether entity hitboxes were switched on in this session.
-    pub hitboxes: bool
     /// Menu keys the system repeated since the last frame, as `MK_*` bits.
     pub repeats: u32
     /// Whether the recipe viewer was told about ProjectE's recipes.
@@ -114,7 +112,7 @@ pub fn client_state_new() -> ClientState {
         prev_buttons: 0u32, prev_keys: 0u32, out: Vec.new<C2s>(),
         know: Vec.new<(u64, u64, bool)>(), search: "", typing: false, refocus: false, page: 0u64,
         outputs: [0u64; 16], more: false, stale: true, learn_ticks: 0i32, stands: Vec.new<Stand>(), stand_dim: 0i32,
-        lids: Vec.new<Lid>(), hitboxes: false, repeats: 0u32,
+        lids: Vec.new<Lid>(), repeats: 0u32,
         viewer_done: false
         buf: Vec.filled<u8>(MAX_S2C, 0u8),
     }

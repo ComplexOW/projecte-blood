@@ -23,7 +23,6 @@ Mod {
         .ServerTick,
         .ClientTick,
         .Input,
-        .DebugKey,
         .Hud2d,
         .WorldRenderInstanced,
         .ItemTooltip,

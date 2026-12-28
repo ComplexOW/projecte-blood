@@ -366,3 +366,34 @@ test "black hole pedestal fills a port of another mod that has no sides" {
         assert marrow.sim_dropped_items_ex(s).is_empty()
     }
 }
+
+/// Line segments drawn so far.
+priv fn edges(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(s, |mut st: marrow.SimState| -> u64 {
+        let n = 0u64
+        for d in st.beam_draws { n += d.segments.len() }
+        n
+    })
+}
+
+test "the reach of a pedestal shows exactly while hitboxes are on, from the first frame" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let c = client_state_new()
+    c.stands.push(Stand { x: 5i32, y: 64i32, z: 5i32, item: 0u64, meta: 0u64 })
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(s, |mut st: marrow.SimState| { st.record_draws = true })
+    provide { marrow.SimHost(s) } {
+        let cam = marrow.Gpu.camera_pose()
+        cam.dim = c.stand_dim
+        pedestal_draw(c, cam)
+        assert edges(s) == 0u64
+        // Hitboxes were left on by an earlier start. No key was pressed.
+        marrow.sim_set_entity_hitboxes_shown(s, true)
+        pedestal_draw(c, cam)
+        assert edges(s) == 12u64
+        assert !marrow.sim_entity_hitboxes_replaced(s)
+        marrow.sim_set_entity_hitboxes_shown(s, false)
+        pedestal_draw(c, cam)
+        assert edges(s) == 12u64
+    }
+}

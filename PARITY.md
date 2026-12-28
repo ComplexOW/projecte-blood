@@ -416,7 +416,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Harvesting unfamiliar bone meal targets. Marrow 0.3.10 returns false for both invalid targets and failed growth rolls. It has no separate validity query. The band leaves plants without known maturity rules in place|blocked|
 |The repair talisman skips the main hand during swings and ignores unbreakable items. Players share a cooldown across talismans. Each talisman in a chest or bag has its own timer|done|
 |The void ring lands at the hit block coordinates and resets fall distance|done|
-|Entity hitboxes (F3 + B) also show the reach of pedestals. Marrow cannot read that setting, only the key press, so it counts from off at every start. If hitboxes were left on when the game closed, the two are swapped until the next start|done, differs|
+|Entity hitboxes (F3 + B) also show the reach of pedestals. The game's own setting decides, also after a restart|done|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
 
