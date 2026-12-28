@@ -317,7 +317,7 @@ priv fn stand_insert(mut st: ServerState, q: BlockAt, face: u8, s: storage.SlotS
     if marrow.WorldRead.container_info(q.dim, q.x, q.y, q.z, 0u32, mut table) is .Some(_) {
         return marrow.WorldWrite.storage_transfer_ex(q.dim, q.x, q.y, q.z, face, marrow.STORAGE_SLOT_ANY, s.item_hash, s.meta_id, s.count.to_i64(), 0u16, simulate).moved
     }
-    marrow.WorldWrite.port_insert(q.dim, q.x, q.y, q.z, face, marrow.PORT_DOMAIN_ITEM, s.item_hash, s.meta_id, s.count.to_i64(), simulate)
+    marrow.WorldWrite.port_insert(q.dim, q.x, q.y, q.z, port_face(q, face, marrow.PORT_DOMAIN_ITEM), marrow.PORT_DOMAIN_ITEM, s.item_hash, s.meta_id, s.count.to_i64(), simulate)
 }
 
 // Puts a dropped item into the inventories next to a pedestal.

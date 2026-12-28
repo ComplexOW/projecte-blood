@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 The mod has its own version numbers, starting at 0.0.1. They say nothing about the version of Marrow, which is in the table above. 0.0.1 is newer than the early pre-release `v0.3.10`, which was numbered after Marrow. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 24 scripted runs of the real game. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 25 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 

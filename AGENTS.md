@@ -65,6 +65,9 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `gather_drops(dim, at, cells)`: call it once after breaking many blocks with `drop_block_loot`. Their loot falls together at `at`. The game rolls that loot after the hook, so other mods can still change it.
 - Its state is a third box in `STATE_DOMAIN_SHARED`, because loot hooks run while the server state may be claimed.
 
+`machines_ports.blood`
+- `port_face(at, face, domain)` gives the face for `port_insert` and `port_extract` on a block of another mod. Always use it: a port registered without sides ignores calls that name a side.
+
 `catalysts_shots.blood`
 - `shot_spawn` and `shot_fire` start a shot. The game entity flies and is saved with its chunk. Kind, charge and owner UUID are in its entity data (`entity_data_set`), and `shots_tick` picks up entities it has not seen. Kind 0 marks a shot that already hit.
 - `Shot.owner` is zero while the owner is offline. `Shot.who` is the UUID.

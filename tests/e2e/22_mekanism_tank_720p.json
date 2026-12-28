@@ -1,0 +1,866 @@
+{
+ "allow_log_patterns": [
+  "Failed to fetch user properties",
+  "Failed to fetch Realms feature flags",
+  "loader_get_json: Failed to open JSON file",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/attributes",
+  "MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=null]",
+  "Command failed (result=0):"
+ ],
+ "assertions": [
+  {
+   "field": "mc_version",
+   "type": "state_eq",
+   "value": "26.4.1"
+  },
+  {
+   "field": "trap_count",
+   "type": "state_eq",
+   "value": 0
+  },
+  {
+   "field": "quarantined_count",
+   "type": "state_eq",
+   "value": 0
+  }
+ ],
+ "description": "Fills Fluid Tanks of the Mekanism port with the evertide and volcanite amulets and reads the amount in their screen.",
+ "env": {
+  "ALSOFT_DRIVERS": "null"
+ },
+ "gui_scale": 2,
+ "id": "22_mekanism_tank_720p",
+ "max_unloaded_server_data": 0,
+ "mc_versions": [
+  "26.4.1"
+ ],
+ "mods": [
+  "projecte-blood",
+  "mekanism"
+ ],
+ "options": {
+  "bobView": false,
+  "fov": 70,
+  "gamma": 0.5,
+  "graphicsMode": 1,
+  "guiScale": 2,
+  "narrator": 0,
+  "overrideHeight": 720,
+  "overrideWidth": 1280,
+  "pauseOnLostFocus": false,
+  "renderClouds": "false",
+  "soundCategory_master": 0,
+  "soundCategory_music": 0,
+  "tutorialStep": "none"
+ },
+ "preamble": [
+  {
+   "body": {
+    "text": "/gamerule send_command_feedback false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule command_block_output false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule show_advancement_messages false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule advance_time false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule advance_weather false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule spawn_mobs false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule immediate_respawn true",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamerule keep_inventory false",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/time set 6000",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/weather clear 1000000",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/difficulty peaceful",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/fill -10 63 -10 10 63 10 minecraft:oak_planks",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/fill -10 64 -10 10 72 10 minecraft:air",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/spawnpoint @p 0 64 0",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/gamemode survival @p",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "text": "/clear @p",
+    "type": "cmd"
+   },
+   "method": "POST",
+   "path": "/act"
+  },
+  {
+   "body": {
+    "ticks": 4
+   },
+   "method": "POST",
+   "path": "/wait"
+  }
+ ],
+ "seed": "0x6D6172726F77",
+ "seed_u64": 120265299357559,
+ "steps": [
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.2 with mekanism:basic_fluid_tank 2"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.0 with projecte:evertide_amulet"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p hotbar.1 with projecte:volcanite_amulet"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p inventory.0 with projecte:klein_star_omega"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/item replace entity @p inventory.1 with minecraft:redstone 64"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 47,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 32,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 8
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "type": "tree_node",
+   "id": "mod:mekanism/mgs.tank.vol",
+   "label": "1.0 B / 32.0 B"
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "01_water_one.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 8
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "type": "tree_node",
+   "id": "mod:mekanism/mgs.tank.vol",
+   "label": "2.0 B / 32.0 B"
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "02_water_two.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     4.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 47,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 20
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     4.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 32,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "down"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "LeftShift",
+    "action": "up"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 8
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "click",
+    "x": 320,
+    "y": 180,
+    "button": "right",
+    "action": "tap",
+    "space": "gui",
+    "hold_ticks": 2
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 10
+   }
+  },
+  {
+   "type": "tree_node",
+   "id": "mod:mekanism/mgs.tank.vol",
+   "label": "1.0 B / 32.0 B"
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "03_lava_one.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "key",
+    "key": "Escape",
+    "action": "tap"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 6
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  }
+ ],
+ "strict_input": true,
+ "strict_logs": false,
+ "title": "Amulets fill a Mekanism tank",
+ "version": 1,
+ "viewport": [
+  1280,
+  720
+ ],
+ "world": {
+  "cheats": true,
+  "mode": "survival",
+  "name": "projecte_e2e",
+  "preset": "superflat",
+  "time": 6000,
+  "weather": "clear"
+ }
+}

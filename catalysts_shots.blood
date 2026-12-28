@@ -531,10 +531,8 @@ pub fn place_fluid(player: u32, dim: i32, x: i32, y: i32, z: i32, face: u8, wate
     let (sx, sy, sz) = face_step(face)
     // A tank of another mod takes one bucket, and nothing is placed when it is full.
     let back = if face % 2u8 == 0u8 { face + 1u8 } else { face - 1u8 }
-    let tank = marrow.WorldRead.port_query_neighbor(dim, x + sx, y + sy, z + sz, back, marrow.PORT_DOMAIN_FLUID)
-    if marrow.port_view_is_present(tank) {
-        // A plain port only answers to the face it was registered with. A dynamic one wants the clicked face.
-        let side = if (tank.flags & marrow.PORT_FLAG_DYNAMIC) != 0u32 { face } else { tank.face }
+    if marrow.port_view_is_present(marrow.WorldRead.port_query_neighbor(dim, x + sx, y + sy, z + sz, back, marrow.PORT_DOMAIN_FLUID)) {
+        let side = port_face(block_at(dim, x, y, z), face, marrow.PORT_DOMAIN_FLUID)
         return may_edit(player, dim, x, y, z)
             && marrow.WorldWrite.port_insert(dim, x, y, z, side, marrow.PORT_DOMAIN_FLUID, prim.id_hash_full(fluid), 0u32, resource.FLUID_UNITS_PER_BUCKET, false) > 0i64
     }

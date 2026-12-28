@@ -205,6 +205,11 @@ def guess_seconds(scenario):
 # ---- Helpers that run next to a game ----
 
 
+def other_mods(scenario):
+    """The mods a scenario needs besides this one."""
+    return [mod for mod in scenario["mods"] if mod != "projecte-blood"]
+
+
 def edit_config(temp, shots, done):
     """Edits the server's config file while 16_config_720p runs. A screenshot marks each moment."""
     edits = [
@@ -260,6 +265,8 @@ def run_game(folder, name, scenario, args, stop):
         "--dll", str(lib / args.dll), "--agent-jar", str(lib / "marrow-agent-core.jar"),
         "--out-dir", str(shots), "--timeout-sec", str(args.timeout),
     ]
+    for mod in other_mods(scenario):
+        command += ["--clot", str(args.mod[mod])]
     env = dict(os.environ, TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp), ALSOFT_DRIVERS="null")
     done, errors = threading.Event(), []
 
@@ -350,6 +357,7 @@ def parse_args():
     parser.add_argument("--fast-rate", type=int, default=FAST_RATE, help="server ticks per second in long waits; 20 is normal speed")
     parser.add_argument("--repeat", type=int, default=1, help="run every scenario this many times")
     parser.add_argument("--clot", type=Path, help="test this build instead of compiling")
+    parser.add_argument("--mod", type=Path, action="append", default=[], help="build of another mod, such as mekanism.clot, for the scenarios that need it")
     parser.add_argument("--out", type=Path, default=ROOT / "dist" / "e2e", help="folder for screenshots and logs")
     parser.add_argument("--java", type=Path, default=find_java(), help="java program of a JDK 25")
     parser.add_argument("--marrow-home", type=Path, default=home, help="folder of the installed Marrow")
@@ -361,6 +369,10 @@ def parse_args():
     args.out = args.out.resolve()
     if args.clot:
         args.clot = args.clot.resolve()
+    for path in args.mod:
+        if not path.is_file():
+            parser.error(f"no build at {path}")
+    args.mod = {path.stem: path.resolve() for path in args.mod}
     return args
 
 
@@ -374,6 +386,10 @@ def main():
         if not scenarios:
             say("nothing failed last time")
             return 0
+    for name in list(scenarios):
+        if missing := [mod for mod in other_mods(scenarios[name]) if mod not in args.mod]:
+            del scenarios[name]
+            say(f"skipped {name}: needs --mod {' '.join(mod + '.clot' for mod in missing)}")
     if args.list:
         print("\n".join(scenarios))
         return 0

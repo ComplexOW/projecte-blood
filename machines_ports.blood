@@ -25,6 +25,15 @@ priv fn port_slot(m: Machine, i: u64, face: u8, insert: bool) -> bool needs { ma
     }
 }
 
+/// Face to name in a call to another mod's port at `p`. A plain port only answers to the face it was
+/// registered with, which can be none. A dynamic port wants the face that is asked.
+pub fn port_face(p: BlockAt, face: u8, domain: u64) -> u8 needs { marrow.WorldRead } {
+    if face > 5u8 { return face }
+    let q: BlockAt = neighbor(p, face)
+    let v = marrow.WorldRead.port_query_neighbor(q.dim, q.x, q.y, q.z, face ^ 1u8, domain)
+    if marrow.port_view_is_present(v) && (v.flags & marrow.PORT_FLAG_DYNAMIC) == 0u32 { v.face } else { face }
+}
+
 /// Moves items between a pipe and a machine. Returns the amount moved, or what would move when simulated.
 pub fn machine_port(mut m: Machine, emc: EmcTable, smelt: SmeltTable, req: marrow.PortIoRequest) -> i64 needs { marrow.Data, marrow.WorldRead, marrow.WorldWrite, marrow.Save } {
     if m.gone || req.amount <= 0i64 || req.resource_hash == 0u64 || req.meta_id == marrow.META_ID_INVALID { return 0i64 }
