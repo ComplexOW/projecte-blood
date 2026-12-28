@@ -5,7 +5,7 @@ Unofficial Marrow port of ProjectE (MIT) in Blood for Minecraft 26.4.1. Mod ID `
 ## Rules
 
 - Follow the Marrow porting playbook (`marrowmc/site/docs/specs/MOD_PORTING_PLAYBOOK.md`) and `marrowmc/AGENTS.md`. The Marrow checkout is read-only from here.
-- Build against the installed SDK (0.3.13). Test with `marrow test . --db <unique temp dir>`. Every agent uses its own `--db`.
+- Build against the installed SDK (0.3.20). Test with `marrow test . --db <unique temp dir>`. Every agent uses its own `--db`.
 - Plain, short prose. No em dashes. `///` docs on every `pub` item. Explicit `pub`/`priv`.
 - The server decides everything. Never trust a client item, count, slot or cost. Items and EMC are conserved.
 - A missing Marrow feature is recorded in `PARITY.md` as `blocked` with the reason. No fake behavior and no `Admin.exec_cmd`.

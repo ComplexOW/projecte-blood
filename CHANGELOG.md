@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Needs Marrow 0.3.20 or a later 0.3 version. Building needs Blood 0.0.25.
+
 ## 0.0.1 (2026-12-26)
 
 First public release, for Minecraft 26.4.1 and Marrow 0.3.13. The mod now has its own version numbers, so 0.0.1 is newer than the 0.3.10 pre-release below. The changes are since that pre-release.
