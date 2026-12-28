@@ -403,7 +403,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability|blocked|
 |Watch and pedestal speed up vanilla block entities and random ticks. Marrow allows 512 extra random ticks per server tick, so a box with more blocks than that takes turns and grows more slowly than upstream|done, differs|
 |Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|
-|Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, and vanilla cauldrons|done|
+|Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, with or without sides, and vanilla cauldrons. A tank gets one bucket, 81,000 units|done|
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
 |Shots in flight are saved with their chunk and fly on with owner, kind, charge and speed. A shot of an offline player flies on, but only a lens shot does something when it lands, as upstream. A shot that lands in the very first tick after loading has no effect, because the mod sees loaded entities one tick later|done, differs|
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|

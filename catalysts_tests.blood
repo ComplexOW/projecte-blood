@@ -383,3 +383,23 @@ test "a shot of an offline owner does nothing until they are back" {
         assert b[0u64].shots.is_empty() && marrow.WorldRead.get_block(0i32, 2i32, 65i32, 7i32) == 0u32
     }
 }
+
+test "a tank of another mod takes one whole bucket, with or without sides" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    let bucket = resource.FLUID_UNITS_PER_BUCKET
+    provide { marrow.SimHost(s) } {
+        for (x, side) in [(2i32, prim.FACE_NONE), (4i32, 1u8)] {
+            assert marrow.WorldWrite.port_register(0i32, x, 63i32, 2i32, side, marrow.PORT_DOMAIN_FLUID, marrow.PORT_ACCESS_BOTH, bucket * 2i64)
+            for n in 1i64..=2i64 {
+                assert place_fluid(1u32, 0i32, x, 63i32, 2i32, 1u8, true)
+                let v = marrow.WorldRead.port_query_neighbor(0i32, x, 64i32, 2i32, 0u8, marrow.PORT_DOMAIN_FLUID)
+                assert v.resource_hash == mc_hash("water")
+                assert v.amount == bucket * n
+            }
+            // Full: nothing goes in and nothing is placed.
+            assert !place_fluid(1u32, 0i32, x, 63i32, 2i32, 1u8, true)
+            assert marrow.WorldRead.get_block(0i32, x, 64i32, 2i32) == 0u32
+        }
+    }
+}

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Needs Marrow 0.3.20 or a later 0.3 version. Building needs Blood 0.0.25.
+- The evertide and volcanite amulets fill tanks of other mods with a whole bucket. They gave 1/81 of a bucket before.
+- The amulets also fill tanks that are registered without sides. Those took nothing before.
 
 ## 0.0.1 (2026-12-26)
 

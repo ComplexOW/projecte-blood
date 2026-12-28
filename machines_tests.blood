@@ -320,6 +320,8 @@ test "condenser_ports_follow_the_template" {
         assert peek(1i32, 64i32, 2i32, 2u64) == (0u64, dia, 37i32)
         assert port(sim, out, 1i32, 0u8, dia, 0u32, 1i64, false) == 0i64
         ticks(sim, 1u64)
+        // A pipe must name the item. The reply is only an amount, so it could not tell what came out.
+        assert port(sim, out, 1i32, 0u8, 0u64, 0u32, 64i64, false) == 0i64
         // Only products come out, never the template.
         assert port(sim, out, 1i32, 0u8, gold, 0u32, 64i64, true) == 1i64
         assert port(sim, out, 1i32, 0u8, gold, 0u32, 64i64, false) == 1i64
