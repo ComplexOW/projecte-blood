@@ -10,6 +10,7 @@
 - Matter furnaces and the black hole band on a pedestal trade items with blocks of other mods that are registered without sides.
 - Note blocks sound like a bass drum on matter blocks, fuel blocks and machines, and like a pling on collectors.
 - The reach of pedestals follows the hitbox setting (F3 + B). It was inverted when hitboxes were on while the game closed.
+- Gem boots no longer widen the view because of their speed. This follows the FOV Effects option, as in ProjectE.
 
 ## 0.0.1 (2026-12-26)
 

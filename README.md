@@ -47,7 +47,6 @@ First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
 
 - On upgrade, Minecraft skips the old ProjectE block entities. Their blocks remain. Their contents, energy and progress are lost. Vanilla chests and shulker boxes keep item IDs, names and enchantments but lose ProjectE components. Empty machines and move valuable charged items to your inventory before upgrading.
 - For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
-- Gem boots do not widen the view.
 - Lightning from shots and pedestals is not credited to the player who caused it.
 - A nova lights as soon as fire or lava touches it. ProjectE waits for the fire to burn the block.
 - The interdiction torch cannot stand on top of a fence or wall.

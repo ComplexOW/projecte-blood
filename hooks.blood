@@ -172,6 +172,7 @@ pub fn on_client_tick() needs { marrow.Core, marrow.Assets, marrow.Ui, marrow.In
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     if !c[0u64].emc_loaded { cfg_start(CFG_CLIENT) }
     client_tick(mut c[0u64])
+    view_tick(mut c[0u64].view)
     ring_swing_key()
 }
 

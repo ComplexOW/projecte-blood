@@ -387,7 +387,7 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Shears speed overrides per tag|todo|
 |Matter shears on entities: area shearing, double drops and cloning|done|
 |Stones, rings and Klein Stars stay still in the hand when their charge or stored EMC changes. Marrow sets this per item, so switching one on or changing its mode does not dip it either. Upstream dips then|done, differs|
-|Gem boots without the wider view their speed gives. Upstream takes 0.5 times the FOV Effects option off the view, and the SDK can scale the view but not read that option|blocked|
+|Gem boots without the wider view their speed gives. Half the FOV Effects option comes off the view, as upstream. Marrow scales the finished view, so the mod follows vanilla's own blend and limits|done|
 |Gem boots air control, gem helmet and chestplate walking on water and lava|done|
 |Gem helmet air refill under water|done|
 |Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|

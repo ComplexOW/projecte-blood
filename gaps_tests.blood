@@ -233,3 +233,53 @@ test "entities that events must recognise spawn at once" {
     assert text.starts_with("{fuse:0s ") && text.ends_with(" }")
     assert text.len() > 16384u64 && text.len() <= 65536u64
 }
+
+test "gem boots keep the view as wide as before and follow the FOV Effects option" {
+    // Standing with the boots doubles the speed. Vanilla widens to 1.5, upstream takes 0.5 off again.
+    assert view_target(true, false, 0.2f32, 0u32, false, 1.0f32) == (1.5f32, 1.0f32)
+    assert view_target(false, false, 0.2f32, 0u32, false, 1.0f32) == (1.5f32, 1.5f32)
+    assert view_target(true, false, 0.2f32, 0u32, false, 0.0f32) == (1.0f32, 1.0f32)
+    assert view_target(true, false, 0.2f32, 0u32, true, 1.0f32) == (0.1f32, 0.1f32)
+    let (_, drawn) = view_target(false, false, 0.1f32, 30u32, false, 1.0f32)
+    assert std.f32.abs(drawn - 0.85f32) < 0.0001f32
+    // Sprinting passes vanilla's limit of 1.5, but not ours: 1.8 - 0.5.
+    let w = view_width_new()
+    let (plain, ours) = view_target(true, false, 0.26f32, 0u32, false, 1.0f32)
+    for _i in 0u32..40u32 { view_step(mut w, plain, ours) }
+    assert w.plain[1u64] == 1.5f32 && std.f32.abs(w.ours[1u64] - 1.3f32) < 0.001f32
+    assert std.f32.abs(view_scale(w, 70.0f32, 1.0f32) - 1.3f32 / 1.5f32) < 0.001f32
+    // At 110 degrees vanilla stops at 135.
+    assert std.f32.abs(view_scale(w, 110.0f32, 1.0f32) - 1.0f32) < 0.001f32
+}
+
+/// Scale of the view as the host has it.
+priv fn view_now(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> f32 {
+    std.sync.Shared.with_mutex<marrow.SimState, f32>(s, |mut st: marrow.SimState| -> f32 { st.fov_scale })
+}
+
+test "the view is scaled with boots on and given back without them" {
+    let s = marrow.sim_new()
+    defer marrow.sim_close(move s)
+    let speed = prim.id_hash_full("minecraft:movement_speed")
+    let me = marrow.sim_add_entity(s, "minecraft:player", 0i32, marrow.Vec3d { x: 0.0f64, y: 64.0f64, z: 0.0f64 }, 0.3f32, 1.8f32, 20.0f32)
+    marrow.sim_set_local_player_entity(s, me)
+    marrow.sim_set_entity_attr_base(s, me, speed, 0.2f64)
+    let _ = marrow.sim_add_player(s, marrow.LOCAL_PLAYER_ID, 0i32, marrow.Vec3d { x: 0.0f64, y: 64.0f64, z: 0.0f64 })
+    let v = marrow.player_vitals_empty()
+    v.health = 20.0f32
+    marrow.sim_set_player_vitals(s, marrow.LOCAL_PLAYER_ID, .Some(v))
+    // A slider in the middle is a value of a quarter.
+    marrow.sim_set_client_option(s, "fovEffectScale", marrow.CLIENT_OPTION_SLIDER, 0u32, 0.5f64, "FOV Effects: 25%")
+    let w = view_width_new()
+    provide { marrow.SimHost(s) } {
+        assert marrow.WorldWrite.set_player_slot(marrow.LOCAL_PLAYER_ID, 36u16, st_to_handle(st_plain(pe_hash("gem_boots"), 1i32)))
+        for _i in 0u32..40u32 { view_tick(mut w) }
+        view_draw(mut w, 1.0f32)
+        assert w.effects == 0.25f32 && w.on
+        assert std.f32.abs(view_now(s) - 1.0f32 / 1.125f32) < 0.001f32
+        assert marrow.WorldWrite.set_player_slot(marrow.LOCAL_PLAYER_ID, 36u16, st_to_handle(st_empty()))
+        for _i in 0u32..40u32 { view_tick(mut w) }
+        view_draw(mut w, 1.0f32)
+        assert !w.on && view_now(s) == 1.0f32
+    }
+}
