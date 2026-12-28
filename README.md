@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 The mod has its own version numbers, starting at 0.0.1. They say nothing about the version of Marrow, which is in the table above. 0.0.1 is newer than the early pre-release `v0.3.10`, which was numbered after Marrow. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 26 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 27 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -43,7 +43,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 26 scr
 
 ### Held back by Marrow
 
-First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
+Every point was checked with Marrow 0.3.20.
 
 - On upgrade, Minecraft skips the old ProjectE block entities. Their blocks remain. Their contents, energy and progress are lost. Vanilla chests and shulker boxes keep item IDs, names and enchantments but lose ProjectE components. Empty machines and move valuable charged items to your inventory before upgrading.
 - For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
