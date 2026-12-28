@@ -268,17 +268,11 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     rm_furnace_ex.push_reaction = content.PUSH_IMMOVEABLE
     let _ = pack.set_block_extras(PE_NS, "rm_furnace", rm_furnace_ex)
 
-    let interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8,
-        content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,
-        0u16)
+    // Vanilla's torch blocks give the support rules, the outline, the particles and one item for floor and wall.
+    let interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8, content.BLK_NO_COLLISION, 0u16)
     interdiction_torch.tool_kind_mask = 0u16
     interdiction_torch.render_layer = content.RENDER_CUTOUT
-    pack.add_block_with_shape(PE_NS, "interdiction_torch", interdiction_torch, pe_box(6u8, 0u8, 6u8, 10u8, 10u8, 10u8))
-    let interdiction_torch_ex: content.BlockExtras = content.block_extras_default()
-    interdiction_torch_ex.push_reaction = content.PUSH_POPPED
-    interdiction_torch_ex.flags = content.MBLX_RANDOM_TICKS
-    interdiction_torch_ex.support_rule = content.SUPPORT_STURDY_BELOW
-    let _ = pack.set_block_extras(PE_NS, "interdiction_torch", interdiction_torch_ex)
+    pack.add_block_with_base(PE_NS, "interdiction_torch", interdiction_torch, .Torch { particle: "minecraft:soul_fire_flame", waterloggable: false })
 
     let nova_catalyst: content.BlockDef = pe_block(0.0f32, 0.0f32, 0u8,
         content.BLK_OPAQUE | content.BLK_NO_REDSTONE_CONDUCT,
@@ -304,20 +298,10 @@ priv fn pe_register_blocks(mut pack: content.ContentPackBuilder) {
     let _ = pack.set_block_extras(PE_NS, "nova_cataclysm", nova_cataclysm_ex)
     let _ = pack.set_block_state_props(PE_NS, "nova_cataclysm", [pe_hash("unstable")])
 
-    let wall_interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8,
-        content.BLK_NO_COLLISION | content.BLK_SUB_BOX_SHAPE,
-        content.STATE_FACING)
+    let wall_interdiction_torch: content.BlockDef = pe_block(0.0f32, 0.0f32, 14u8, content.BLK_NO_COLLISION, 0u16)
     wall_interdiction_torch.tool_kind_mask = 0u16
     wall_interdiction_torch.render_layer = content.RENDER_CUTOUT
-    pack.add_block_with_shape(PE_NS, "wall_interdiction_torch", wall_interdiction_torch, pe_box(5u8, 3u8, 11u8, 11u8, 13u8, 16u8))
-    let wall_interdiction_torch_ex: content.BlockExtras = content.block_extras_default()
-    wall_interdiction_torch_ex.push_reaction = content.PUSH_POPPED
-    wall_interdiction_torch_ex.flags = content.MBLX_RANDOM_TICKS
-    let _ = pack.set_block_extras(PE_NS, "wall_interdiction_torch", wall_interdiction_torch_ex)
-    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 2u16, [content.QuarterBox.from_block_shape(pe_box(5u8, 3u8, 11u8, 11u8, 13u8, 16u8))])
-    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 5u16, [content.QuarterBox.from_block_shape(pe_box(0u8, 3u8, 5u8, 5u8, 13u8, 11u8))])
-    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 3u16, [content.QuarterBox.from_block_shape(pe_box(5u8, 3u8, 0u8, 11u8, 13u8, 5u8))])
-    let _ = pack.set_block_shape_msh2(PE_NS, "wall_interdiction_torch", 4u16, [content.QuarterBox.from_block_shape(pe_box(11u8, 3u8, 5u8, 16u8, 13u8, 11u8))])
+    pack.add_block_with_base(PE_NS, "wall_interdiction_torch", wall_interdiction_torch, .WallTorch { of: "projecte:interdiction_torch", waterloggable: false })
 
     // Never placed. The client draws an open chest from these: the block without its lid, and the lid.
     pack.add_state_prop(PE_NS, "lid", "", content.StatePropSpec {

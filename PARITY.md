@@ -20,7 +20,7 @@ Only generated 1.21.1 fixtures were tested. No real old world was tested. See [t
 All 22 block definitions and models are registered, plus three hidden ones that only draw open chests. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.
 Pickaxe required except torches and explosives. Tier 0 accepts any pickaxe. Horizontal facing opposes the player.
 Full cubes use the same outline and collision. Chests occupy (1,0,1) to (15,14,15). The table projects four pixels from the clicked face.
-The pedestal has three boxes for base, column and cap. Torches have outlines only, cutout rendering and random ticks.
+The pedestal has three boxes for base, column and cap. Torches are vanilla torch blocks with blue flames.
 Only the Nova pair ignites from lava. Comparator values and block entity logic still need runtime tests.
 
 |ID|Hardness / blast|Light|Tier|State|Sound|Shape and signals|Definition|
@@ -380,8 +380,8 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Looks for active items and modes|done|
 |Alchemical chest and condensers: model, moving lid and sounds. Three hidden blocks hold the body and the lid. A client only shows lids within 64 blocks|done|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
-|Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
-|Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|
+|One torch item for floor and wall, placed by vanilla. A torch falls when its support goes|done|
+|Floor torch on a fence or wall|done|
 |Note block instruments: bass drum under the 15 stone-like blocks and pling under collectors|done|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|

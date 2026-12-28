@@ -323,10 +323,11 @@ test "table mounts on all six faces and tablet opens through the use hook" {
     assert content.find_item(bytes.view_of(), mc_hash("transmutation_tablet")) is .None
 }
 
-test "floor torch needs ground and no item names itself as remainder" {
+test "torches are vanilla torches with one item, and no item names itself as remainder" {
     let bytes: Vec<u8> = build_content_defs()
-    let .Some(torch) = content.find_block_extras_by_hash(bytes.view_of(), pe_hash("interdiction_torch")) else { assert false; return }
-    assert torch.support_rule == content.SUPPORT_STURDY_BELOW
+    let .Some(torch) = content.find_block_base_by_hash(bytes.view_of(), pe_hash("interdiction_torch")) else { assert false; return }
+    let .Some(wall) = content.find_block_base_by_hash(bytes.view_of(), pe_hash("wall_interdiction_torch")) else { assert false; return }
+    assert torch.kind == content.BLOCK_BASE_TORCH && wall.kind == content.BLOCK_BASE_WALL_TORCH
     let .Ok(view) = content.ContentPackView.open(bytes.view_of()) else { assert false; return }
     let i: u32 = 0u32
     while i < 107u32 {

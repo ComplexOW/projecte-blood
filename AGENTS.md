@@ -75,6 +75,9 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 `weather.blood`
 - `weather_pedestal_rain`, `weather_pedestal_clear`, `weather_shot(dim, kind)`: every weather change. They only work in the Overworld, as upstream. The time of day still needs `.Host`.
 
+`interdiction.blood`
+- Both torches are vanilla torch blocks, which send no random ticks. `torch_find` reads Marrow's block changes to find torches set by commands.
+
 `flow.blood`
 - `flow_box(mut st, dim, lo, hi, ticks)`: extra ticks for machines, vanilla block entities and random blocks, at most 512 random ticks per server tick.
 

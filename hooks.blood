@@ -83,16 +83,6 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
         marrow.Core.cancel_event()
         return
     }
-    if ev.item_hash == pe_hash("interdiction_torch") && ev.face >= 2u8 {
-        if claim_server() is .Some(lease) {
-            defer marrow.state_release<ServerAnchor>(move lease)
-            let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
-            if torch_wall_use(mut s[0u64].gear, ev) {
-                marrow.Core.cancel_event()
-                return
-            }
-        }
-    }
     let k = machine_kind(ev.block_hash)
     if ev.player_id == 0u32 || (k == 0u8 && ev.block_hash != pe_hash("transmutation_table")) { return }
     if (ev.flags & FLAG_OFFHAND) != 0u32 { return }
@@ -277,15 +267,10 @@ pub fn gear_block_place(ev: marrow.EventContext) needs { marrow.Core, marrow.Sav
     torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
 }
 
-/// Block ticks, redstone and projectile hits.
-pub fn on_block_event() needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+/// Redstone, fire and projectile hits.
+pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldWrite.block_event() else { return }
     nova_event(ev)
-    if ev.kind != marrow.BEV_RANDOM_TICK || !is_torch(ev.block_hash) { return }
-    let .Some(lease) = claim_server() else { return }
-    defer marrow.state_release<ServerAnchor>(move lease)
-    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
-    torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
 }
 
 /// Chains explosives.

@@ -45,27 +45,26 @@ test "a torch pushes hostile mobs and flying arrows only, and is forgotten when 
     }
 }
 
-test "a torch goes on a sturdy side and costs one item" {
+test "torches set by commands are found, on the floor and on walls" {
     let s = marrow.sim_new()
     defer marrow.sim_close(move s)
     tool_player(s)
+    sim_named_block(s, 30u32, "projecte:interdiction_torch", "projecte:interdiction_torch", 0.0f32, 0u32)
     sim_named_block(s, 31u32, "projecte:wall_interdiction_torch", "projecte:wall_interdiction_torch[facing=west]", 0.0f32, 0u32)
-    sim_named_block(s, 32u32, "minecraft:stone", "minecraft:stone", 1.5f32, marrow.BLOCK_STURDY_WEST)
-    sim_named_block(s, 33u32, "minecraft:crafting_table", "minecraft:crafting_table", 1.5f32, marrow.BLOCK_STURDY_WEST)
     let g = gear_new()
     provide { marrow.SimHost(s) } {
         sim_load()
-        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 33u32)
-        assert marrow.WorldWrite.set_player_slot(1u32, 0u16, st_to_handle(st_plain(pe_hash("interdiction_torch"), 2i32)))
-        let ev = tool_event("interdiction_torch", 3i32, 64i32, 0i32, 4u8)
-        assert !torch_wall_use(mut g, ev)
-        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 32u32)
-        ev.face = 5u8
-        assert !torch_wall_use(mut g, ev)
-        ev.face = 4u8
-        assert torch_wall_use(mut g, ev)
-        assert marrow.WorldRead.get_block(0i32, 2i32, 64i32, 0i32) == 31u32
-        assert marrow.WorldRead.player_slot_get(1u32, 0u16).amount == 1i64 && g.torches.len() == 1u64
-        assert !torch_wall_use(mut g, ev)
+        // More changes than one read takes.
+        for i in 0i32..100i32 { marrow.WorldWrite.set_block(0i32, 1i32, 70i32, 1i32, 7u32 + (i % 2i32).to_u32()) }
+        marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 0i32, 30u32)
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 31u32)
+        torch_tick(mut g)
+        assert g.torches.len() == 2u64 && g.torches[0u64] == (0i32, 0i32, 64i32, 0i32) && g.torches[1u64] == (0i32, 3i32, 64i32, 0i32)
+        let seq = g.change_seq
+        torch_tick(mut g)
+        assert g.torches.len() == 2u64 && g.change_seq == seq
+        marrow.WorldWrite.set_block(0i32, 3i32, 64i32, 0i32, 0u32)
+        torch_tick(mut g)
+        assert g.torches.len() == 1u64
     }
 }
