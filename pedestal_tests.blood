@@ -344,7 +344,6 @@ test "pedestal tooltips describe what works" {
         assert pedestal_lines(rings_new(), pe_hash("dm_pedestal")).len() == 2u64
         assert pedestal_lines(rings_new(), pe_hash("zero_ring")).len() == 4u64
         assert pedestal_lines(rings_new(), pe_hash("mind_stone")).len() == 2u64
-        assert pedestal_lines(rings_new(), pe_hash("evertide_amulet"))[1u64].contains("disabled")
         assert pedestal_lines(rings_new(), pe_hash("arcana_ring")).is_empty() && pedestal_lines(rings_new(), mc_hash("stone")).is_empty()
         let r = rings_new()
         for name in ["archangel_smite", "mind_stone", "zero_ring", "void_ring"] { assert pedestal_effect(r, pe_hash(name)) }

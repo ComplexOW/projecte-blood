@@ -341,14 +341,14 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Mapping|processor.persistent|processor.usePersistentComponents()|not applicable, knowledge holds plain items without components|
 |Server.cooldown.pedestal|archangel|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|body|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|evertide|20, -1, 2147483647|not ported yet, Marrow sets weather without the Host capability since 0.3.18|
+|Server.cooldown.pedestal|evertide|20, -1, 2147483647|done|
 |Server.cooldown.pedestal|harvest|10, -1, 2147483647|done|
 |Server.cooldown.pedestal|ignition|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|life|5, -1, 2147483647|done|
 |Server.cooldown.pedestal|repair|20, -1, 2147483647|done|
 |Server.cooldown.pedestal|swrg|70, -1, 2147483647|done|
 |Server.cooldown.pedestal|soul|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|not ported yet, Marrow sets weather without the Host capability since 0.3.18|
+|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|done|
 |Server.cooldown.pedestal|zero|40, -1, 2147483647|done|
 |Server.cooldown.player|projectile|0, -1, 2147483647|done|
 |Server.cooldown.player|gemChest|0, -1, 2147483647|done|
@@ -399,7 +399,10 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 
 |Gap|Status|
 |---|---|
-|Weather from the evertide and volcanite amulets, their shots and pedestals. Possible without the `.Host` capability since Marrow 0.3.18|not ported yet|
+|Weather from evertide and volcanite pedestals, from water and lava shots above the world, and thunder from Swiftwolf and arcana shots there while it rains. Only the Overworld, and also without the owner, as upstream|done|
+|Marrow sets one duration for rain and thunder together, while upstream can change one timer or flag alone. A shot keeps the rain time that was left, but thunder then lasts exactly as long as the rain. Rain that returns after a lava shot comes without the thunder it had|done, differs|
+|Rain from a pedestal or water shot ends a clear time set by `/weather clear`. Upstream leaves that time running, so the game stops the rain on the next tick. The rain of a water shot then lasts a random time|done, differs|
+|A volcanite pedestal starts a random clear time and renews it once less than 12000 ticks are left. Upstream resets the rain timer at every use. Both give at least 12000 dry ticks after the last use. With a cooldown above 12000, rain can start before the next use in both|done, differs|
 |Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability|blocked|
 |Watch and pedestal speed up vanilla block entities and random ticks. Marrow allows 512 extra random ticks per server tick, so a box with more blocks than that takes turns and grows more slowly than upstream|done, differs|
 |Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|

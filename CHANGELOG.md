@@ -4,6 +4,8 @@
 
 - Needs Marrow 0.3.20 or a later 0.3 version. Building needs Blood 0.0.25.
 - The evertide and volcanite amulets fill tanks of other mods with a whole bucket. They gave 1/81 of a bucket before.
+- Evertide and volcanite amulets change the weather, on a pedestal and with shots that leave the top of the world. `cooldown.pedestal.evertide` and `cooldown.pedestal.volcanite` now have an effect. -1 turns the pedestal off.
+- Swiftwolf and arcana lightning shots above the world turn rain into a thunderstorm. Without rain they fly on.
 - The amulets also fill tanks that are registered without sides. Those took nothing before.
 - Matter furnaces and the black hole band on a pedestal trade items with blocks of other mods that are registered without sides.
 

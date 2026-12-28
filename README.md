@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 The mod has its own version numbers, starting at 0.0.1. They say nothing about the version of Marrow, which is in the table above. 0.0.1 is newer than the early pre-release `v0.3.10`, which was numbered after Marrow. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 25 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 26 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -28,6 +28,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 25 scr
 - Philosopher's stone, catalysts, lenses, divining rods, rings, amulets and the dark matter pedestal
 - Dark and red matter tools and armor, gem armor, nova explosives and the interdiction torch
 - Shots in flight fly on after the world or their chunk is loaded again, and area mining drops everything in one place
+- Evertide and volcanite amulets start and stop rain, from a pedestal or with a shot above the world. A Swiftwolf shot turns rain into a thunderstorm
 - A config file for tooltips, cooldowns, crafting, EMC loss and item rules
 - The Harvest Goddess Band and its pedestal grow kelp, seagrass and sea pickles. They also grow seagrass in open water and coral in warm oceans.
 - Repair talismans mend the held item between swings. Each talisman in a chest or bag waits a second after a repair.
@@ -56,7 +57,7 @@ First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
 
 ### Left out on purpose
 
-- Amulets and pedestals do not change the weather, and the Watch of Flowing Time does not change the time of day. The time needs Marrow's `.Host` capability, which this mod does not ask for. Weather no longer needs it since Marrow 0.3.18, but it is not ported yet.
+- The Watch of Flowing Time does not change the time of day. That needs Marrow's `.Host` capability, which this mod does not ask for.
 
 ### Works differently
 
@@ -64,6 +65,7 @@ First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
 - The game and the mods in a pack number their recipes apart from each other, and JEI only sends the number. When it fits two crafting recipes, the stone's grid takes the one you have the items for.
 - A recipe that the recipe book has unlocked stays there after `craftableTome` or `fullKleinStars` changes, but it no longer crafts.
 - The watch and pedestals give at most 512 extra random block ticks per server tick, so plants in very large areas grow more slowly.
+- An evertide pedestal or water shot also ends a clear sky set with `/weather clear`. In ProjectE that command wins.
 - Stones, rings and Klein Stars do not dip in the hand when their charge or mode changes.
 - `setemc`, `removeemc` and `resetemc` count at once, without `/reload`, and are saved with the world instead of in a config file. They change the plain item, not one variant of it.
 - A custom value for the tome or gem armor still counts when its normal recipe is off. `resetemc` restores the value allowed by the crafting settings.
