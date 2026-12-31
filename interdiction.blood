@@ -69,9 +69,34 @@ priv fn torch_save(mut g: GearState) needs { marrow.Save } {
     if marrow.Save.save_blob(TORCH_KEY, raw.view_of()) { g.torches_dirty = false }
 }
 
+/// Finds torches set by commands and other mods. The place hook only sees players.
+priv fn torch_find(mut g: GearState) needs { marrow.Save, marrow.WorldRead } {
+    let list = [marrow.block_change_empty(); 64]
+    let ids = [0u32; 5]
+    let known = false
+    // The host keeps at most 4096 changes.
+    for _i in 0u32..64u32 {
+        let n = marrow.WorldRead.block_changes(g.change_seq, mut list)
+        if n == 0u32 { return }
+        if !known {
+            known = true
+            let names = ["interdiction_torch", "wall_interdiction_torch[facing=north]", "wall_interdiction_torch[facing=south]", "wall_interdiction_torch[facing=west]", "wall_interdiction_torch[facing=east]"]
+            for i in 0u64..5u64 { ids[i] = marrow.WorldRead.block_state_id("projecte:${names[i]}") ?? 0u32 }
+        }
+        for i in 0u64..n.to_u64() {
+            let e = list[i]
+            g.change_seq = e.seq
+            if e.state == 0u32 { continue }
+            for id in ids { if id == e.state { torch_add(mut g, e.dim, e.x, e.y, e.z) } }
+        }
+        if n < 64u32 { return }
+    }
+}
+
 /// Pushes mobs and projectiles away from every loaded torch and forgets removed ones.
 pub fn torch_tick(mut g: GearState) needs { marrow.Core, marrow.Data, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
     torch_load(mut g)
+    torch_find(mut g)
     let hostile_only = cfg_on(CFG_TORCH_HOSTILE)
     let i = 0u64
     while i < g.torches.len() {
@@ -98,39 +123,4 @@ pub fn torch_tick(mut g: GearState) needs { marrow.Core, marrow.Data, marrow.Sav
         }
     }
     if marrow.Core.tick() % 20u64 == 0u64 { torch_save(mut g) }
-}
-
-/// Puts a torch on the side of a block. Marrow has no paired floor and wall torch item, so the click is handled here.
-pub fn torch_wall_use(mut g: GearState, ev: marrow.EventContext) -> bool needs { marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
-    if ev.player_id == 0u32 || ev.item_hash != prim.id_hash_full("projecte:interdiction_torch") || ev.face < 2u8 || ev.face > 5u8 { return false }
-    let p = ev.player_id
-    let (ok, creative) = player_can_act(p)
-    if !ok || marrow.WorldRead.player_dim(p) != ev.dim { return false }
-    let state = marrow.WorldRead.get_block(ev.dim, ev.x, ev.y, ev.z)
-    let (_, facts) = state_facts(state)
-    let sneak = (ev.flags & FLAG_SNEAK) != 0u32
-    // Blocks that open or change on a click keep that click.
-    let name = state_text(state)
-    if !sneak && ((facts & marrow.BLOCK_ENTITY) != 0u32 || name.starts_with("projecte:") || name.contains("_table") || name.contains("door")
-        || name == "minecraft:loom" || name.starts_with("minecraft:note_block")) { return false }
-    if (facts & (marrow.BLOCK_STURDY_DOWN << ev.face.to_u32())) == 0u32 { return false }
-    let pos = marrow.WorldRead.player_pos(p)
-    let (dx, dy, dz) = face_step(ev.face)
-    let x = ev.x + dx
-    let y = ev.y + dy
-    let z = ev.z + dz
-    if !storage.is_within_reach(pos.x, pos.y, pos.z, ev.x, ev.y, ev.z) || !marrow.WorldRead.player_may_interact(p, ev.dim, x, y, z) { return false }
-    let old = marrow.WorldRead.get_block(ev.dim, x, y, z)
-    let (_, there) = state_facts(old)
-    if old != 0u32 && (there & marrow.BLOCK_REPLACEABLE) == 0u32 { return false }
-    let .Some(slot) = hand_slot(p, (ev.flags & FLAG_OFFHAND) != 0u32) else { return false }
-    let .Some(stack) = held_stack(p, slot) else { return false }
-    if stack.item_hash != ev.item_hash { return false }
-    let dir = match ev.face { 2u8 => "north", 3u8 => "south", 4u8 => "west", _ => "east" }
-    let .Some(wall) = marrow.WorldRead.block_state_id("projecte:wall_interdiction_torch[facing=$dir]") else { return false }
-    if !marrow.WorldWrite.place_block_as(p, ev.dim, x, y, z, wall, ev.item_hash) { return false }
-    if !creative { let _ = marrow.WorldWrite.set_player_slot(p, slot, st_to_handle(st_with_count(stack, stack.count - 1i32))) }
-    torch_add(mut g, ev.dim, x, y, z)
-    let _ = marrow.WorldWrite.player_swing(p, if slot == 40u16 { 1u8 } else { 0u8 })
-    true
 }

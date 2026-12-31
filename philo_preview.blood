@@ -44,6 +44,7 @@ priv fn client_world_draw() needs { marrow.Core, marrow.Gpu, marrow.WorldRead } 
     defer marrow.state_release<ClientAnchor>(move lease)
     let c = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     let cam = marrow.Gpu.camera_pose()
+    view_draw(mut c[0u64].view, cam.partial_tick)
     pedestal_draw(c[0u64], cam)
     lids_draw(mut c[0u64].lids, cam)
 }

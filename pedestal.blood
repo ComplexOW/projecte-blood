@@ -387,7 +387,8 @@ pub fn stands_sync(mut st: ServerState) needs { marrow.Core, marrow.WorldRead, m
 /// Draws the turning items above pedestals, and the reach of each pedestal while hitboxes are shown.
 pub fn pedestal_draw(c: ClientState, cam: marrow.CameraPose) needs { marrow.Core, marrow.Gpu } {
     if c.stands.is_empty() || cam.dim != c.stand_dim { return }
-    if c.hitboxes {
+    // `false` only reads the state and leaves vanilla's own hitboxes alone.
+    if marrow.Gpu.entity_hitboxes(false) {
         for s in c.stands {
             let low = [(s.x.to_f64() - 4.0f64 - cam.x).to_f32(), (s.y.to_f64() - 4.0f64 - cam.y).to_f32(), (s.z.to_f64() - 4.0f64 - cam.z).to_f32()]
             marrow.Gpu.line_draw(box_lines(low, [low[0u64] + 9.0f32, low[1u64] + 9.0f32, low[2u64] + 9.0f32], 0xFFFF_00FFu32, 0u16), false)

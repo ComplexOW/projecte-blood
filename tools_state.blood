@@ -76,13 +76,15 @@ pub struct GearState {
     pub torches_loaded: bool
     /// Whether the torch list differs from the save.
     pub torches_dirty: bool
+    /// Last block change searched for torches.
+    pub change_seq: u64
 }
 
 /// New empty state.
 pub fn gear_new() -> GearState {
     GearState {
         recs: Vec.new<GearRec>(), hits: Vec.new<WeaponHit>(), own: Vec.new<WeaponHit>(), placed: Vec.new<(i32, i32, i32, i32, u32)>(),
-        torches: Vec.new<(i32, i32, i32, i32)>(), torches_loaded: false, torches_dirty: false,
+        torches: Vec.new<(i32, i32, i32, i32)>(), torches_loaded: false, torches_dirty: false, change_seq: 0u64,
     }
 }
 

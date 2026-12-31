@@ -83,16 +83,6 @@ pub fn on_block_interact() needs { marrow.Core, marrow.WorldRead, marrow.WorldWr
         marrow.Core.cancel_event()
         return
     }
-    if ev.item_hash == pe_hash("interdiction_torch") && ev.face >= 2u8 {
-        if claim_server() is .Some(lease) {
-            defer marrow.state_release<ServerAnchor>(move lease)
-            let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
-            if torch_wall_use(mut s[0u64].gear, ev) {
-                marrow.Core.cancel_event()
-                return
-            }
-        }
-    }
     let k = machine_kind(ev.block_hash)
     if ev.player_id == 0u32 || (k == 0u8 && ev.block_hash != pe_hash("transmutation_table")) { return }
     if (ev.flags & FLAG_OFFHAND) != 0u32 { return }
@@ -172,6 +162,7 @@ pub fn on_client_tick() needs { marrow.Core, marrow.Assets, marrow.Ui, marrow.In
     let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
     if !c[0u64].emc_loaded { cfg_start(CFG_CLIENT) }
     client_tick(mut c[0u64])
+    view_tick(mut c[0u64].view)
     ring_swing_key()
 }
 
@@ -184,16 +175,6 @@ pub fn on_input() needs { marrow.Core, marrow.Ui, marrow.Input, marrow.Net } {
     let n: u64 = marrow.Input.raw_events(mut evs).to_u64()
     for i in 0u64..(if n < 64u64 { n } else { 64u64 }) { menu_key_repeat(mut c[0u64], evs[i]) }
     client_keys(mut c[0u64])
-}
-
-/// Follows the F3 + B shortcut, which shows entity hitboxes and with them the reach of pedestals.
-pub fn on_debug_key() needs { marrow.Core, marrow.Input } {
-    let .Some(ev) = marrow.Input.debug_key_event() else { return }
-    if ev.key != marrow.KEY_B { return }
-    let .Some(lease) = claim_client() else { return }
-    defer marrow.state_release<ClientAnchor>(move lease)
-    let c: [ClientState] = std.Box.view_of_mut<ClientState>(mut lease.value.inner)
-    c[0u64].hitboxes = !c[0u64].hitboxes
 }
 
 /// Draws the open menu, or what the philosopher's stone would make and the block in view.
@@ -286,15 +267,10 @@ pub fn gear_block_place(ev: marrow.EventContext) needs { marrow.Core, marrow.Sav
     torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
 }
 
-/// Block ticks, redstone and projectile hits.
-pub fn on_block_event() needs { marrow.Core, marrow.Save, marrow.WorldRead, marrow.WorldWrite } {
+/// Redstone, fire and projectile hits.
+pub fn on_block_event() needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
     let .Some(ev) = marrow.WorldWrite.block_event() else { return }
     nova_event(ev)
-    if ev.kind != marrow.BEV_RANDOM_TICK || !is_torch(ev.block_hash) { return }
-    let .Some(lease) = claim_server() else { return }
-    defer marrow.state_release<ServerAnchor>(move lease)
-    let s: [ServerState] = std.Box.view_of_mut<ServerState>(mut lease.value.inner)
-    torch_add(mut s[0u64].gear, ev.dim, ev.x, ev.y, ev.z)
 }
 
 /// Chains explosives.

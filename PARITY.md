@@ -13,14 +13,14 @@ Only generated 1.21.1 fixtures were tested. No real old world was tested. See [t
 |Player attachments|done|Level 2 import of a matching player file. The game imported two known items, 987,654,321 EMC and two bag stacks. A second import was refused. Unit tests cover table slots, occupied bags, wrong accounts, overflow and malformed files.|
 |Carried items|partial|The game kept 17 dark matter and Efficiency V but dropped ProjectE state. The import restored state on nine matching stacks. Ender chests are outside its scope. Tests cover charge, modes, toggles, stored XP and EMC, eye slots, gem filters and consumed items. Cooldowns, fractional EMC and knowledge with components are skipped.|
 |Vanilla chest and shulker contents|blocked|The game kept IDs, Efficiency V and a custom name. It discarded original ProjectE components before a mod could read them. The player file cannot restore containers in chunks.|
-|Alchemical chest, MK1 condenser, collector and relay, dark matter furnace and pedestal|blocked|The blocks remained. Minecraft logged unknown block entity types and skipped all six records. Marrow 0.3.10 gives the mod no old records to convert.|
+|Alchemical chest, MK1 condenser, collector and relay, dark matter furnace and pedestal|blocked|The blocks remained. Minecraft logged unknown block entity types and skipped all six records. Marrow 0.3.20 gives the mod no old records to convert. Its snapshots of saved chunks hold blocks, biomes and light only.|
 
 ## Blocks
 
 All 22 block definitions and models are registered, plus three hidden ones that only draw open chests. Stone sound, solid rendering, no water, no signal and no random ticks unless listed.
 Pickaxe required except torches and explosives. Tier 0 accepts any pickaxe. Horizontal facing opposes the player.
 Full cubes use the same outline and collision. Chests occupy (1,0,1) to (15,14,15). The table projects four pixels from the clicked face.
-The pedestal has three boxes for base, column and cap. Torches have outlines only, cutout rendering and random ticks.
+The pedestal has three boxes for base, column and cap. Torches are vanilla torch blocks with blue flames.
 Only the Nova pair ignites from lava. Comparator values and block entity logic still need runtime tests.
 
 |ID|Hardness / blast|Light|Tier|State|Sound|Shape and signals|Definition|
@@ -380,17 +380,17 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Looks for active items and modes|done|
 |Alchemical chest and condensers: model, moving lid and sounds. Three hidden blocks hold the body and the lid. A client only shows lids within 64 blocks|done|
 |Matter tier mining. The netherite incorrect tag is emptied, so vanilla netherite tools also count as correct on matter blocks|done|
-|Wall torch placement, handled by the mod because ContentPackBuilder has no standing and wall pair|done|
-|Floor torch on a fence or wall. The torch needs a full sturdy top face instead|blocked:no center support rule in BlockExtras|
-|Note block instruments, bass drum under stone blocks and pling under collectors|blocked:BlockExtras only offers bass|
+|One torch item for floor and wall, placed by vanilla. A torch falls when its support goes|done|
+|Floor torch on a fence or wall|done|
+|Note block instruments: bass drum under the 15 stone-like blocks and pling under collectors|done|
 |Charged tool speed, per player through the mining efficiency attribute|done|
 |Shears speed overrides per tag|todo|
 |Matter shears on entities: area shearing, double drops and cloning|done|
 |Stones, rings and Klein Stars stay still in the hand when their charge or stored EMC changes. Marrow sets this per item, so switching one on or changing its mode does not dip it either. Upstream dips then|done, differs|
-|Gem boots without the wider view their speed gives. Upstream takes 0.5 times the FOV Effects option off the view, and the SDK can scale the view but not read that option|blocked|
+|Gem boots without the wider view their speed gives. Half the FOV Effects option comes off the view, as upstream. Marrow scales the finished view, so the mod follows vanilla's own blend and limits|done|
 |Gem boots air control, gem helmet and chestplate walking on water and lava|done|
 |Gem helmet air refill under water|done|
-|Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:no event when fire burns a block|
+|Nova lit by fire as soon as fire or lava touches it. Upstream waits for the fire to burn the block|blocked:blocks can have fire odds, but nothing tells the mod that fire burned one, and the block would vanish|
 |Drops of nova and lens explosions gathered at one place|done|
 |Morning star charge speed on blocks where its base speed is 1|done|
 |Keyframes, real item validation and clean shutdown on 26.4.1|todo|
@@ -407,16 +407,16 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Watch and pedestal speed up vanilla block entities and random ticks. Marrow allows 512 extra random ticks per server tick, so a box with more blocks than that takes turns and grows more slowly than upstream|done, differs|
 |Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|
 |Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, with or without sides, and vanilla cauldrons. A tank gets one bucket, 81,000 units|done|
-|Lightning from shots and pedestals does not name the player who caused it|blocked|
+|Lightning from shots and pedestals does not name the player who caused it. Entity data has no field for it and Marrow 0.3.20 has no call that sets it|blocked|
 |Shots in flight are saved with their chunk and fly on with owner, kind, charge and speed. A shot of an offline player flies on, but only a lens shot does something when it lands, as upstream. A shot that lands in the very first tick after loading has no effect, because the mod sees loaded entities one tick later|done, differs|
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|
 |Catalysts, the Mercurial Eye and area mining of matter tools drop everything at one place, merged into stacks. Contents of chests still fall out at the chest, as upstream|done|
 |Divining rods roll the real loot of each block, with loot changes of other mods|done|
 |The harvest band and pedestal grow water plants and seed open water. They keep water when cutting plants and leave kelp roots in place|done|
-|Harvesting unfamiliar bone meal targets. Marrow 0.3.10 returns false for both invalid targets and failed growth rolls. It has no separate validity query. The band leaves plants without known maturity rules in place|blocked|
+|Harvesting unfamiliar bone meal targets. Marrow 0.3.20 returns false for both invalid targets and failed growth rolls. Forcing success tells them apart, but it also grows plants whose roll failed, which upstream does not. Plants of other Marrow mods only report that the request was queued. The band leaves plants without known maturity rules in place|blocked|
 |The repair talisman skips the main hand during swings and ignores unbreakable items. Players share a cooldown across talismans. Each talisman in a chest or bag has its own timer|done|
 |The void ring lands at the hit block coordinates and resets fall distance|done|
-|Entity hitboxes (F3 + B) also show the reach of pedestals. Marrow cannot read that setting, only the key press, so it counts from off at every start. If hitboxes were left on when the game closed, the two are swapped until the next start|done, differs|
+|Entity hitboxes (F3 + B) also show the reach of pedestals. The game's own setting decides, also after a restart|done|
 
 For tiered tools, expose the incorrect block tag to Minecraft Tool.Rule through item extras. Test dark versus red and vanilla denial in SimHost.
 

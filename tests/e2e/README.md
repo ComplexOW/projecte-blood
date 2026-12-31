@@ -34,6 +34,8 @@ A 1280x720 window has a 640x360 GUI. Menus are centered in it. `/setblock` skips
 
 `16_config_720p.json` needs its config file edited while the game runs. The runner does that. `21_old_items_720p.json` needs an old world and is not part of a normal run. See [tests/oldworld](../oldworld/README.md).
 
+`24_closed_gaps_720p.json` checks blocks and items by itself. Look at its screenshots for the rest: `03_view_boots.png` must be as wide as `02_view_plain.png`, and the pedestal reach shows in `06` and `07` only.
+
 `22_mekanism_tank_720p.json` needs a build of the [Mekanism port](https://github.com/MarrowMC/mekanism). Without it the runner says that it skips the scenario. The file name must be the mod's name:
 
 ```sh

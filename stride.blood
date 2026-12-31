@@ -71,6 +71,110 @@ pub fn boots_velocity(vel: marrow.Vec3d, ground: bool, flying: bool, jump: bool,
     .Some(v)
 }
 
+/// How far the view of the local player is widened. Vanilla blends toward a target once per tick.
+@derive(Copy, Eq)
+pub struct ViewWidth {
+    /// Vanilla's factor in the last tick and in this one.
+    pub plain: [f32; 2]
+    /// The factor with ProjectE's change in the last tick and in this one.
+    pub ours: [f32; 2]
+    /// Value of the FOV Effects option, from 0 to 1.
+    pub effects: f32
+    /// Ticks until the option is read again.
+    pub wait: u32
+    /// Ticks a bow has been drawn.
+    pub bow: u32
+    /// Whether the camera is in the player's eyes.
+    pub first: bool
+    /// Whether the view is scaled now.
+    pub on: bool
+}
+
+/// A view that nothing widens.
+@budget(max_heap_allocs: 0)
+pub fn view_width_new() -> ViewWidth {
+    ViewWidth { plain: [1.0f32; 2], ours: [1.0f32; 2], effects: 1.0f32, wait: 0u32, bow: 0u32, first: true, on: false }
+}
+
+/// Vanilla's target factor and the one with ProjectE's change. `speed` is the movement speed attribute.
+/// Gem boots take half the FOV Effects option off, as upstream. A spyglass ignores them.
+@budget(max_heap_allocs: 0)
+pub fn view_target(boots: bool, flying: bool, speed: f32, bow: u32, spyglass: bool, effects: f32) -> (f32, f32) {
+    if spyglass { return (0.1f32, 0.1f32) }
+    // A player walks at 0.1. Vanilla compares the attribute with that.
+    let f = (if flying { 1.1f32 } else { 1.0f32 }) * (speed / 0.1f32 + 1.0f32) / 2.0f32
+    if bow > 0u32 {
+        let t = if bow >= 20u32 { 1.0f32 } else { bow.to_f32() / 20.0f32 }
+        f = f * (1.0f32 - t * t * 0.15f32)
+    }
+    let plain = 1.0f32 + effects * (f - 1.0f32)
+    (plain, if boots { plain - 0.5f32 * effects } else { plain })
+}
+
+/// Blends both factors toward their targets for one tick, with vanilla's limits.
+@budget(max_heap_allocs: 0)
+pub fn view_step(mut w: ViewWidth, plain: f32, ours: f32) {
+    w.plain = [w.plain[1u64], std.num.clamp(w.plain[1u64] + (plain - w.plain[1u64]) * 0.5f32, 0.1f32, 1.5f32)]
+    w.ours = [w.ours[1u64], std.num.clamp(w.ours[1u64] + (ours - w.ours[1u64]) * 0.5f32, 0.1f32, 1.5f32)]
+}
+
+/// Scale that turns vanilla's view into the wanted one. Vanilla never goes past 135 degrees.
+@budget(max_heap_allocs: 0)
+pub fn view_scale(w: ViewWidth, fov: f32, partial: f32) -> f32 {
+    let base = if fov > 0.0f32 { fov } else { 70.0f32 }
+    let plain = base * (w.plain[0u64] + (w.plain[1u64] - w.plain[0u64]) * partial)
+    let ours = base * (w.ours[0u64] + (w.ours[1u64] - w.ours[0u64]) * partial)
+    (if ours < 135.0f32 { ours } else { 135.0f32 }) / (if plain < 135.0f32 { plain } else { 135.0f32 })
+}
+
+/// Follows the widened view of the local player for one client tick.
+pub fn view_tick(mut w: ViewWidth) needs { marrow.Ui, marrow.WorldRead } {
+    let p = marrow.LOCAL_PLAYER_ID
+    let speed = marrow.WorldRead.entity_attr_value(marrow.WorldRead.local_player_entity(), prim.id_hash_full("minecraft:movement_speed"))
+    let vitals = marrow.WorldRead.player_vitals(p)
+    if vitals is .None || speed is .None {
+        let on = w.on
+        w = view_width_new()
+        w.on = on
+        return
+    }
+    let .Some(v) = vitals else { return }
+    let .Some(s) = speed else { return }
+    let boots = marrow.WorldRead.player_slot_get(p, 36u16).key.bits == prim.id_hash_full("projecte:gem_boots")
+    if boots && w.wait == 0u32 {
+        let text: [u8; 0] = []
+        // The option holds the square of its slider.
+        if marrow.Ui.client_option("fovEffectScale", .None, mut text) is .Some(o) { w.effects = (o.position * o.position).to_f32() }
+        w.wait = 20u32
+    }
+    w.wait = if boots { w.wait - 1u32 } else { 0u32 }
+    let main = 0u64
+    let hand = marrow.WorldRead.player_selected_slot(p.to_u64())
+    if hand < 9u32 { main = marrow.WorldRead.player_slot_get(p, hand.to_u16()).key.bits }
+    let off = marrow.WorldRead.player_slot_get(p, 40u16).key.bits
+    let using = (v.flags & marrow.PLAYER_FLAG_USING_ITEM) != 0u32
+    let glass = prim.id_hash_full("minecraft:spyglass")
+    let bow = prim.id_hash_full("minecraft:bow")
+    w.bow = if using && main != glass && (main == bow || off == bow) { w.bow + 1u32 } else { 0u32 }
+    let spyglass = using && w.first && w.bow == 0u32 && (main == glass || off == glass)
+    let (plain, ours) = view_target(boots, (v.flags & marrow.PLAYER_FLAG_FLYING) != 0u32, s.to_f32(), w.bow, spyglass, w.effects)
+    view_step(mut w, plain, ours)
+}
+
+/// Scales the view for this frame, and gives it back once nothing is left to change.
+pub fn view_draw(mut w: ViewWidth, partial: f32) needs { marrow.Gpu } {
+    let cam = marrow.Gpu.camera_state()
+    w.first = cam.camera_type == marrow.CAMERA_TYPE_FIRST_PERSON
+    let scale = view_scale(w, cam.option_fov_deg, partial)
+    if std.f32.abs(scale - 1.0f32) > 0.001f32 {
+        marrow.Gpu.set_fov(scale)
+        w.on = true
+    } else if w.on {
+        marrow.Gpu.set_fov(1.0f32)
+        w.on = false
+    }
+}
+
 /// Moves the local player with gem boots. The client owns its own motion, as in vanilla.
 pub fn boots_client() needs { marrow.Input, marrow.InputWrite, marrow.WorldRead } {
     let p = marrow.LOCAL_PLAYER_ID

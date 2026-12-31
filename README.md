@@ -18,7 +18,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 
 The mod has its own version numbers, starting at 0.0.1. They say nothing about the version of Marrow, which is in the table above. 0.0.1 is newer than the early pre-release `v0.3.10`, which was numbered after Marrow. Other versions of Marrow and Minecraft are untested.
 
-Testing covers Windows 11 on x86_64 in single player: the unit tests plus 26 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
+Testing covers Windows 11 on x86_64 in single player: the unit tests plus 27 scripted runs of the real game, one of them with the Mekanism port. macOS, Linux, dedicated servers and play with several people are untested.
 
 ## What works
 
@@ -43,15 +43,12 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 26 scr
 
 ### Held back by Marrow
 
-First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
+Every point was checked with Marrow 0.3.20.
 
 - On upgrade, Minecraft skips the old ProjectE block entities. Their blocks remain. Their contents, energy and progress are lost. Vanilla chests and shulker boxes keep item IDs, names and enchantments but lose ProjectE components. Empty machines and move valuable charged items to your inventory before upgrading.
 - For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
-- Gem boots do not widen the view.
 - Lightning from shots and pedestals is not credited to the player who caused it.
 - A nova lights as soon as fire or lava touches it. ProjectE waits for the fire to burn the block.
-- Matter blocks and collectors have no special note block sounds.
-- The interdiction torch cannot stand on top of a fence or wall.
 - JEI shows ProjectE's own recipe kinds without a proper title, and does not list the stone, collectors and matter furnaces as workstations. EMI does both.
 - EMI cannot fill the stone's crafting grid, and items cannot be dragged from it onto filter and target slots.
 
@@ -70,7 +67,6 @@ First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
 - `setemc`, `removeemc` and `resetemc` count at once, without `/reload`, and are saved with the world instead of in a config file. They change the plain item, not one variant of it.
 - A custom value for the tome or gem armor still counts when its normal recipe is off. `resetemc` restores the value allowed by the crafting settings.
 - `setemc` refuses a value above what an item costs to make, because crafting would then create EMC. A lower value also lowers other items that could be made from it for less than they sell.
-- F3 + B also shows the reach of pedestals. If hitboxes were on when the game closed, the reach display is inverted until the next start.
 
 ## Import a player from ProjectE 1.1.0
 
