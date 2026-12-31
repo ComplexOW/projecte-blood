@@ -137,6 +137,7 @@ test "drops of one explosion land together and only for this mod's explosives" {
     let tnt = ai.EntityId.null()
     let ev = marrow.ExplosionDetonateEvent {
         dim: 0i32, center: marrow.Vec3d { x: 30.0f64, y: 64.0f64, z: 30.0f64 }, radius: 16.0f32, source_entity: tnt, block_count: 2u32, entity_count: 0u32,
+        interaction: marrow.EXPLOSION_DESTROY, fire: false,
     }
     provide { marrow.SimHost(s) } {
         blasts_clear()

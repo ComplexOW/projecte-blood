@@ -5,7 +5,7 @@ Unofficial Marrow port of ProjectE (MIT) in Blood for Minecraft 26.4.1. Mod ID `
 ## Rules
 
 - Follow the Marrow porting playbook (`marrowmc/site/docs/specs/MOD_PORTING_PLAYBOOK.md`) and `marrowmc/AGENTS.md`. The Marrow checkout is read-only from here.
-- Build against the installed SDK (0.3.13). Test with `marrow test . --db <unique temp dir>`. Every agent uses its own `--db`.
+- Build against the installed SDK (0.3.20). Test with `marrow test . --db <unique temp dir>`. Every agent uses its own `--db`.
 - Plain, short prose. No em dashes. `///` docs on every `pub` item. Explicit `pub`/`priv`.
 - The server decides everything. Never trust a client item, count, slot or cost. Items and EMC are conserved.
 - A missing Marrow feature is recorded in `PARITY.md` as `blocked` with the reason. No fake behavior and no `Admin.exec_cmd`.
@@ -64,6 +64,9 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `spawn_live(dim, at, type_hash, nbt) -> EntityId`: use it when a later event must match the entity. Plain `spawn_entity_nbt` returns a temporary ID that events never carry, and the test host hides that.
 - `gather_drops(dim, at, cells)`: call it once after breaking many blocks with `drop_block_loot`. Their loot falls together at `at`. The game rolls that loot after the hook, so other mods can still change it.
 - Its state is a third box in `STATE_DOMAIN_SHARED`, because loot hooks run while the server state may be claimed.
+
+`machines_ports.blood`
+- `port_face(at, face, domain)` gives the face for `port_insert` and `port_extract` on a block of another mod. Always use it: a port registered without sides ignores calls that name a side.
 
 `catalysts_shots.blood`
 - `shot_spawn` and `shot_fire` start a shot. The game entity flies and is saved with its chunk. Kind, charge and owner UUID are in its entity data (`entity_data_set`), and `shots_tick` picks up entities it has not seen. Kind 0 marks a shot that already hit.

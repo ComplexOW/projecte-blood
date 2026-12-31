@@ -34,6 +34,15 @@ A 1280x720 window has a 640x360 GUI. Menus are centered in it. `/setblock` skips
 
 `16_config_720p.json` needs its config file edited while the game runs. The runner does that. `21_old_items_720p.json` needs an old world and is not part of a normal run. See [tests/oldworld](../oldworld/README.md).
 
+`22_mekanism_tank_720p.json` needs a build of the [Mekanism port](https://github.com/MarrowMC/mekanism). Without it the runner says that it skips the scenario. The file name must be the mod's name:
+
+```sh
+marrow fuse --compile <mekanism checkout> --mc 26.4.1 -o mekanism.clot
+python tests/e2e/run.py --mod mekanism.clot
+```
+
+It does not check the log strictly, because that build has no textures of the original mod.
+
 ## Without the runner
 
 ```sh

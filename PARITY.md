@@ -1,6 +1,6 @@
 # ProjectE parity
 
-Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.13.
+Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.20.
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
 `tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 
@@ -341,14 +341,14 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 |Mapping|processor.persistent|processor.usePersistentComponents()|not applicable, knowledge holds plain items without components|
 |Server.cooldown.pedestal|archangel|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|body|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|evertide|20, -1, 2147483647|blocked, Marrow keeps the weather behind the Host capability|
+|Server.cooldown.pedestal|evertide|20, -1, 2147483647|not ported yet, Marrow sets weather without the Host capability since 0.3.18|
 |Server.cooldown.pedestal|harvest|10, -1, 2147483647|done|
 |Server.cooldown.pedestal|ignition|40, -1, 2147483647|done|
 |Server.cooldown.pedestal|life|5, -1, 2147483647|done|
 |Server.cooldown.pedestal|repair|20, -1, 2147483647|done|
 |Server.cooldown.pedestal|swrg|70, -1, 2147483647|done|
 |Server.cooldown.pedestal|soul|10, -1, 2147483647|done|
-|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|blocked, Marrow keeps the weather behind the Host capability|
+|Server.cooldown.pedestal|volcanite|20, -1, 2147483647|not ported yet, Marrow sets weather without the Host capability since 0.3.18|
 |Server.cooldown.pedestal|zero|40, -1, 2147483647|done|
 |Server.cooldown.player|projectile|0, -1, 2147483647|done|
 |Server.cooldown.player|gemChest|0, -1, 2147483647|done|
@@ -399,11 +399,11 @@ Boolean entries show only a default. Cooldowns are integer ticks with -1 disabli
 
 |Gap|Status|
 |---|---|
-|Weather from the evertide and volcanite amulets, their shots and pedestals. The SDK only sets weather with the `.Host` capability|blocked|
-|Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability too|blocked|
+|Weather from the evertide and volcanite amulets, their shots and pedestals. Possible without the `.Host` capability since Marrow 0.3.18|not ported yet|
+|Watch of Flowing Time changing the time of day, and its tooltip lines about it. It needs the `.Host` capability|blocked|
 |Watch and pedestal speed up vanilla block entities and random ticks. Marrow allows 512 extra random ticks per server tick, so a box with more blocks than that takes turns and grows more slowly than upstream|done, differs|
 |Walking on water and lava with the amulets and the arcana ring, and the air refill of the evertide amulet|done|
-|Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, and vanilla cauldrons|done|
+|Filling tanks of other mods with the amulets. This reaches fluid ports of other Marrow mods, with or without sides, and vanilla cauldrons. A tank gets one bucket, 81,000 units|done|
 |Lightning from shots and pedestals does not name the player who caused it|blocked|
 |Shots in flight are saved with their chunk and fly on with owner, kind, charge and speed. A shot of an offline player flies on, but only a lens shot does something when it lands, as upstream. A shot that lands in the very first tick after loading has no effect, because the mod sees loaded entities one tick later|done, differs|
 |Clearing a target's hurt invulnerability after an archangel arrow hits|done|

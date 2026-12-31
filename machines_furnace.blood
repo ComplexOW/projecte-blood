@@ -214,13 +214,14 @@ priv fn outer_slots(p: BlockAt, face: u8, vanilla: bool) -> Vec<storage.SlotStac
 }
 
 /// Inserts `n` items of `a`, or takes them when `n` is negative. Returns how many moved.
-priv fn outer_move(p: BlockAt, face: u8, vanilla: bool, a: storage.SlotStack, n: i32) -> i32 needs { marrow.WorldWrite } {
+priv fn outer_move(p: BlockAt, face: u8, vanilla: bool, a: storage.SlotStack, n: i32) -> i32 needs { marrow.WorldRead, marrow.WorldWrite } {
     if vanilla {
         let r: marrow.TransferResult = marrow.WorldWrite.storage_transfer_ex(p.dim, p.x, p.y, p.z, face, marrow.STORAGE_SLOT_ANY, a.item_hash, a.meta_id, n.to_i64(), 0u16, false)
         return if r.moved < 0i64 { (0i64 - r.moved).to_i32() } else { r.moved.to_i32() }
     }
-    if n < 0i32 { return marrow.WorldWrite.port_extract(p.dim, p.x, p.y, p.z, face, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, (0i32 - n).to_i64(), false).to_i32() }
-    marrow.WorldWrite.port_insert(p.dim, p.x, p.y, p.z, face, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, n.to_i64(), false).to_i32()
+    let side: u8 = port_face(p, face, marrow.PORT_DOMAIN_ITEM)
+    if n < 0i32 { return marrow.WorldWrite.port_extract(p.dim, p.x, p.y, p.z, side, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, (0i32 - n).to_i64(), false).to_i32() }
+    marrow.WorldWrite.port_insert(p.dim, p.x, p.y, p.z, side, marrow.PORT_DOMAIN_ITEM, a.item_hash, a.meta_id, n.to_i64(), false).to_i32()
 }
 
 /// Pushes products into the inventory below. Hoppers pull at their own pace.
