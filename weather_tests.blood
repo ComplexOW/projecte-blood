@@ -1,0 +1,158 @@
+namespace projecte_blood
+
+priv fn sky(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, clear: u32, rain: u32, raining: bool, thundering: bool) {
+    marrow.sim_set_weather_timers(s, 0i32, .Some(marrow.WeatherTimers { clear_ticks: clear, rain_ticks: rain, thunder_ticks: rain, raining: raining, thundering: thundering }))
+}
+
+priv fn sky_now() -> marrow.WeatherTimers needs { marrow.WorldRead } {
+    marrow.WorldRead.weather_timers(0i32) ?? marrow.WeatherTimers { clear_ticks: 77u32, rain_ticks: 77u32, thunder_ticks: 77u32, raining: false, thundering: false }
+}
+
+// Height 320 is the top. `rain` is what the players see.
+priv fn sky_world(s: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, dim: i32, rain: f32) {
+    let w = marrow.world_info_empty()
+    w.min_y = -64i32
+    w.height = 384i32
+    w.rain = rain
+    marrow.sim_set_world_info(s, dim, w)
+}
+
+// Sends a shot without an owner straight up from just below the top. Returns how many shots are left.
+priv fn sky_shot(dim: i32, kind: u8, ticks: u32) -> u64 needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite, marrow.Data, marrow.Save } {
+    let a = gear_state()
+    let b = std.Box.view_of_mut<ServerState>(mut a.inner)
+    assert shot_spawn(mut b[0u64], 0u32, dim, marrow.Vec3d { x: 2.5f64, y: 318.0f64, z: 2.5f64 }, marrow.Vec3d { x: 0.0f64, y: 1.5f64, z: 0.0f64 }, kind, 0u8)
+    fly_shots(mut b[0u64], ticks)
+    b[0u64].shots.len()
+}
+
+test "evertide pedestal starts rain once per cooldown and keeps thunder" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "evertide_amulet")
+        sky(s, 5000u32, 1u32, false, false)
+        ticks(s, 1u64)
+        let t = sky_now()
+        assert t.raining && !t.thundering && t.clear_ticks == 0u32
+        assert t.rain_ticks >= 6000u32 && t.rain_ticks <= 17980u32 && t.rain_ticks % 20u32 == 0u32
+        // The next one comes after 20 ticks of waiting.
+        sky(s, 0u32, 900u32, false, true)
+        ticks(s, 20u64)
+        assert !sky_now().raining
+        ticks(s, 1u64)
+        assert sky_now().raining && sky_now().thundering
+    }
+}
+
+test "volcanite pedestal clears the sky once per cooldown and keeps a long clear time" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    sim_config(s, "cooldown.pedestal.volcanite", "5")
+    provide { marrow.SimHost(s) } {
+        stand_run(s, "volcanite_amulet")
+        sky(s, 0u32, 900u32, true, true)
+        ticks(s, 1u64)
+        let t = sky_now()
+        assert !t.raining && !t.thundering && t.clear_ticks > 0u32
+        sky(s, 0u32, 900u32, true, false)
+        ticks(s, 5u64)
+        assert sky_now().raining
+        ticks(s, 1u64)
+        assert !sky_now().raining
+        sky(s, 500000u32, 1u32, false, false)
+        ticks(s, 6u64)
+        assert sky_now().clear_ticks == 500000u32
+        // Rain that is about to start is put off.
+        sky(s, 0u32, 3u32, false, false)
+        ticks(s, 6u64)
+        assert sky_now().clear_ticks > 0u32 && sky_now().rain_ticks == 0u32
+    }
+}
+
+test "amulet pedestals that are switched off leave the weather alone and say so" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    provide { marrow.SimHost(s) } {
+        for name in ["evertide_amulet", "volcanite_amulet"] {
+            let lines = pedestal_lines(rings_new(), pe_hash(name))
+            assert lines.len() == 3u64 && !lines[1u64].contains("disabled")
+        }
+        stand_run(s, "evertide_amulet")
+        sky(s, 0u32, 900u32, false, false)
+        sim_config(s, "cooldown.pedestal.evertide", "-1")
+        sim_config(s, "cooldown.pedestal.volcanite", "-1")
+        ticks(s, 30u64)
+        assert !sky_now().raining
+        for name in ["evertide_amulet", "volcanite_amulet"] {
+            let lines = pedestal_lines(rings_new(), pe_hash(name))
+            assert lines.len() == 2u64 && lines[1u64].contains("disabled")
+        }
+        // The setting is read live, so the waiting pedestal starts again.
+        sim_config(s, "cooldown.pedestal.evertide", "20")
+        ticks(s, 1u64)
+        assert sky_now().raining
+    }
+}
+
+test "shots above the world flip the weather, even without an owner" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    sky_world(s, 0i32, 0.0f32)
+    provide { marrow.SimHost(s) } {
+        // The new weather takes over the time that was left.
+        sky(s, 0u32, 900u32, false, false)
+        assert sky_shot(0i32, SHOT_WATER, 1u32) == 1u64 && !sky_now().raining
+        assert sky_shot(0i32, SHOT_WATER, 5u32) == 0u64
+        assert sky_now().raining && !sky_now().thundering && sky_now().rain_ticks == 900u32
+        sky(s, 0u32, 800u32, true, true)
+        assert sky_shot(0i32, SHOT_WATER, 5u32) == 0u64
+        assert sky_now().thundering && sky_now().rain_ticks == 800u32
+        assert sky_shot(0i32, SHOT_LAVA, 5u32) == 0u64
+        assert !sky_now().raining && sky_now().clear_ticks == 800u32
+        // After a fixed clear time the rain gets a random length.
+        sky(s, 1000000u32, 1u32, false, false)
+        assert sky_shot(0i32, SHOT_LAVA, 5u32) == 0u64 && sky_now().clear_ticks == 1000000u32
+        assert sky_shot(0i32, SHOT_WATER, 5u32) == 0u64
+        assert sky_now().raining && sky_now().rain_ticks > 1u32
+    }
+}
+
+test "wind shots turn rain into thunder and fly on under a clear sky" {
+    let s = gear_sim()
+    defer marrow.sim_close(move s)
+    sky_world(s, 0i32, 0.0f32)
+    provide { marrow.SimHost(s) } {
+        sky(s, 0u32, 900u32, false, false)
+        assert sky_shot(0i32, SHOT_WIND, 5u32) == 1u64 && !sky_now().thundering
+        sky(s, 0u32, 700u32, true, false)
+        sky_world(s, 0i32, 1.0f32)
+        assert sky_shot(0i32, SHOT_WIND, 5u32) == 0u64
+        assert sky_now().raining && sky_now().thundering && sky_now().rain_ticks == 700u32
+    }
+}
+
+test "weather changes start in the Overworld only" {
+    let s = stand_sim()
+    defer marrow.sim_close(move s)
+    sky_world(s, 0i32, 0.0f32)
+    sky_world(s, -1i32, 0.0f32)
+    marrow.sim_set_chunk_loaded(s, -1i32, 0i32, 0i32, true)
+    // A dimension of a data pack that does have weather.
+    marrow.sim_set_weather_timers(s, 7i32, .Some(marrow.WeatherTimers { clear_ticks: 0u32, rain_ticks: 900u32, thunder_ticks: 900u32, raining: false, thundering: false }))
+    provide { marrow.SimHost(s) } {
+        sky(s, 0u32, 900u32, false, false)
+        let rng = 5u64
+        // The shot still ends above the world.
+        assert sky_shot(-1i32, SHOT_WATER, 5u32) == 0u64
+        weather_pedestal_rain(mut rng, -1i32)
+        weather_pedestal_rain(mut rng, 7i32)
+        assert !sky_now().raining && marrow.WorldRead.weather_timers(-1i32) is .None
+        if marrow.WorldRead.weather_timers(7i32) is .Some(t) { assert !t.raining } else { assert false }
+        assert sky_shot(0i32, SHOT_WATER, 5u32) == 0u64 && sky_now().raining
+        assert sky_shot(-1i32, SHOT_LAVA, 5u32) == 0u64
+        weather_pedestal_clear(-1i32)
+        weather_pedestal_clear(7i32)
+        assert sky_now().raining
+    }
+}

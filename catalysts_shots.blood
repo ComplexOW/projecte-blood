@@ -439,11 +439,11 @@ priv fn shot_fly(mut st: ServerState, s: Shot) -> bool needs { marrow.Core, marr
         if player_online(s.owner) { shot_quench(mut st, s, x, y, z) }
     }
     let .Some(w) = marrow.WorldRead.world_info(s.dim) else { return true }
-    if s.pos.y > (w.min_y + w.height).to_f64() + 1.0f64 && s.kind != SHOT_LENS && s.kind != SHOT_RANDOMIZER && s.kind != SHOT_FIRE {
-        // Upstream changes the weather here. Marrow keeps that behind the Host capability.
-        return false
-    }
-    true
+    if s.pos.y <= (w.min_y + w.height).to_f64() || (s.kind != SHOT_WATER && s.kind != SHOT_LAVA && s.kind != SHOT_WIND) { return true }
+    // Wind only ends here while it rains.
+    if s.kind == SHOT_WIND && w.rain <= 0.2f32 { return true }
+    weather_shot(s.dim, s.kind)
+    false
 }
 
 /// Whether a player is still in the game.

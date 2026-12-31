@@ -72,6 +72,9 @@ Item stacks are `storage.SlotStack` (`item_hash`, `count`, `max_stack`, `meta_id
 - `shot_spawn` and `shot_fire` start a shot. The game entity flies and is saved with its chunk. Kind, charge and owner UUID are in its entity data (`entity_data_set`), and `shots_tick` picks up entities it has not seen. Kind 0 marks a shot that already hit.
 - `Shot.owner` is zero while the owner is offline. `Shot.who` is the UUID.
 
+`weather.blood`
+- `weather_pedestal_rain`, `weather_pedestal_clear`, `weather_shot(dim, kind)`: every weather change. They only work in the Overworld, as upstream. The time of day still needs `.Host`.
+
 `flow.blood`
 - `flow_box(mut st, dim, lo, hi, ticks)`: extra ticks for machines, vanilla block entities and random blocks, at most 512 random ticks per server tick.
 

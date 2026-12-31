@@ -42,6 +42,8 @@ pub fn pedestal_effect(r: RingState, item: u64) -> bool {
 
 /// Setting with the ticks between two effects, or `.None` for effects that run every tick.
 priv fn pedestal_key(k: u8) -> Option<CfgKey> {
+    if k == R_EVERTIDE { return .Some(CFG_PED_EVERTIDE) }
+    if k == R_VOLCANITE { return .Some(CFG_PED_VOLCANITE) }
     if k == R_ARCHANGEL { return .Some(CFG_PED_ARCHANGEL) }
     if k == R_IGNITION { return .Some(CFG_PED_IGNITION) }
     if k == R_ZERO { return .Some(CFG_PED_ZERO) }
@@ -211,7 +213,8 @@ pub fn pedestal_tick(mut st: ServerState, i: u64) -> bool needs { marrow.Core, m
         if bonus > 0i32 { flow_box(mut st, p.dim, lo, hi, bonus.to_u32()) }
         if slow < 1.0f64 { slow_mobs(p.dim, lo, hi, slow) }
     } else if k == R_ARCHANGEL || k == R_IGNITION || k == R_SWRG { pedestal_strike(mut st, p, k, lo, hi) }
-    // Evertide and volcanite change the weather upstream. Marrow keeps that behind the Host capability.
+    else if k == R_EVERTIDE { weather_pedestal_rain(mut st.rng, p.dim) }
+    else if k == R_VOLCANITE { weather_pedestal_clear(p.dim) }
     changed
 }
 
@@ -430,9 +433,10 @@ pub fn pedestal_lines(r: RingState, item: u64) -> Vec<str> needs { marrow.Assets
         if slow < 1000u64 { out.push("§9${tr1("pedestal.projecte.time_watch.2", "", "0.${slow / 100u64}${slow / 10u64 % 10u64}${slow % 10u64}")}") }
     } else if k == R_MIND {
         out.push("§9${tr("pedestal.projecte.mind_stone", "")}")
-    } else if wait >= 0i32 && k > R_VOLCANITE {
+    } else if wait >= 0i32 {
         // Translation key and number of lines. The last line names the seconds between two effects.
-        let (key, lines): (str, u64) = if k == R_ARCHANGEL { ("archangel", 2u64) } else if k == R_BODY { ("body_stone", 2u64) }
+        let (key, lines): (str, u64) = if k == R_EVERTIDE { ("evertide", 2u64) } else if k == R_VOLCANITE { ("volcanite", 2u64) }
+            else if k == R_ARCHANGEL { ("archangel", 2u64) } else if k == R_BODY { ("body_stone", 2u64) }
             else if k == R_HARVEST { ("harvest_goddess", 3u64) } else if k == R_IGNITION { ("ignition", 2u64) }
             else if k == R_LIFE { ("life_stone", 2u64) } else if k == R_TALISMAN { ("repair_talisman", 2u64) }
             else if k == R_SOUL { ("soul_stone", 2u64) } else if k == R_SWRG { ("swrg", 2u64) }
@@ -442,7 +446,7 @@ pub fn pedestal_lines(r: RingState, item: u64) -> Vec<str> needs { marrow.Assets
         let arg = if wait == 0i32 { tr1("misc.projecte.seconds.every_tick", "%s seconds (every tick)", secs) } else { tr1("misc.projecte.seconds", "%s seconds", secs) }
         for j in 1u64..(lines + 1u64) { out.push("§9${tr1("pedestal.projecte.$key.$j", "", arg)}") }
     }
-    // Upstream shows this line for effects that are switched off. Evertide and volcanite cannot change the weather in Marrow.
+    // Upstream shows this line for effects that are switched off.
     if out.len() == first { out.push("§c${tr("pedestal.projecte.item_disabled", "Pedestal function has been disabled!")}") }
     out
 }

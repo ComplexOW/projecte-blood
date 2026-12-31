@@ -1,0 +1,42 @@
+namespace projecte_blood
+
+/// Shortest random clear time of the game, in ticks.
+priv const CLEAR_MIN: u32 = 12000u32
+
+// Upstream writes to the level data. Only the data of the Overworld keeps such a change, so other dimensions do nothing.
+priv fn weather_now(dim: i32) -> Option<marrow.WeatherTimers> needs { marrow.WorldRead } {
+    if dim == 0i32 { marrow.WorldRead.weather_timers(dim) } else { .None }
+}
+
+// Remaining ticks as a duration. Zero asks the game for its usual random one.
+priv fn weather_ticks(n: u32) -> u32 { if n <= marrow.WEATHER_DURATION_MAX_TICKS { n } else { marrow.WEATHER_DURATION_MAX_TICKS } }
+
+/// Evertide pedestal: rain for 5 to 15 minutes. A thunderstorm stays one.
+pub fn weather_pedestal_rain(mut rng: u64, dim: i32) needs { marrow.Core, marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(t) = weather_now(dim) else { return }
+    let long = (300u32 + rnd_below(mut rng, 600u64).to_u32()) * 20u32
+    let _ = marrow.WorldWrite.set_world_weather(dim, if t.thundering { marrow.WEATHER_THUNDER } else { marrow.WEATHER_RAIN }, long)
+}
+
+/// Volcanite pedestal: clear sky for a random time. A clear sky that already lasts long enough stays as it is.
+pub fn weather_pedestal_clear(dim: i32) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(t) = weather_now(dim) else { return }
+    if !t.raining && !t.thundering && t.clear_ticks >= CLEAR_MIN { return }
+    let _ = marrow.WorldWrite.set_world_weather(dim, marrow.WEATHER_CLEAR, 0u32)
+}
+
+/// A shot that left the top of the world. Water starts rain, lava ends it and wind turns rain into a thunderstorm.
+///
+/// Upstream only flips the flag, so the new weather lasts for what was left of the old one.
+pub fn weather_shot(dim: i32, kind: u8) needs { marrow.WorldRead, marrow.WorldWrite } {
+    let .Some(t) = weather_now(dim) else { return }
+    if kind == SHOT_WATER && !t.raining {
+        // During a fixed clear time the rain timer does not run, so there is nothing left to take over.
+        let left = if t.clear_ticks > 0u32 { 0u32 } else { weather_ticks(t.rain_ticks) }
+        let _ = marrow.WorldWrite.set_world_weather(dim, if t.thundering { marrow.WEATHER_THUNDER } else { marrow.WEATHER_RAIN }, left)
+    } else if kind == SHOT_LAVA && t.raining {
+        let _ = marrow.WorldWrite.set_world_weather(dim, marrow.WEATHER_CLEAR, weather_ticks(t.rain_ticks))
+    } else if kind == SHOT_WIND && t.raining && !t.thundering {
+        let _ = marrow.WorldWrite.set_world_weather(dim, marrow.WEATHER_THUNDER, weather_ticks(t.rain_ticks))
+    }
+}
