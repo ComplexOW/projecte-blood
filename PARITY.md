@@ -1,6 +1,6 @@
 # ProjectE parity
 
-Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.20.
+Unofficial port of ProjectE 1.1.0 at f432b0c6. Minecraft 26.4.1 and Marrow 0.3.30.
 Status covers each named surface. Registration and data can be done while live behavior is still todo.
 `tests/e2e` holds the in-game checks. A row not named there has unit tests at most.
 

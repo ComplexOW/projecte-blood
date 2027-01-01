@@ -28,6 +28,7 @@ test "flint lights a nova block once and only within reach" {
     nova_setup(s)
     marrow.sim_deny_interact(s, 0i32, 0i32, 64i32, 2i32)
     provide { marrow.SimHost(s) } {
+        sim_load()
         marrow.WorldWrite.set_block(0i32, 2i32, 64i32, 0i32, 20u32)
         marrow.WorldWrite.set_block(0i32, 40i32, 64i32, 0i32, 20u32)
         marrow.WorldWrite.set_block(0i32, 0i32, 64i32, 2i32, 20u32)
@@ -61,6 +62,7 @@ test "power, burning arrows, unstable blocks and dispensers light explosives" {
     defer marrow.sim_close(move s)
     nova_setup(s)
     provide { marrow.SimHost(s) } {
+        sim_load()
         for x in 1i32..4i32 { marrow.WorldWrite.set_block(0i32, x, 64i32, 0i32, 21u32) }
         let ev = marrow.block_hook_event_empty()
         ev.block_hash = pe_hash("nova_cataclysm")
