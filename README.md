@@ -11,7 +11,7 @@ Every item has an EMC value. Put an item in the transmutation table to learn it 
 |Component|Version|
 |---|---|
 |This mod|0.0.1|
-|Marrow|0.3.20|
+|Marrow|0.3.30|
 |Minecraft|26.4.1, Java Edition|
 |ProjectE (ported from)|1.1.0, branch `mc1.21.1`, commit [`f432b0c6`](https://github.com/sinkillerj/projecte/tree/f432b0c66837759fb0731c9144dc53176b949c5d)|
 |Java|25|
@@ -42,7 +42,7 @@ Testing covers Windows 11 on x86_64 in single player: the unit tests plus 25 scr
 
 ### Held back by Marrow
 
-First listed for Marrow 0.3.13. Not every point was checked again with 0.3.20.
+First listed for Marrow 0.3.13. Not every point was checked again with 0.3.30.
 
 - On upgrade, Minecraft skips the old ProjectE block entities. Their blocks remain. Their contents, energy and progress are lost. Vanilla chests and shulker boxes keep item IDs, names and enchantments but lose ProjectE components. Empty machines and move valuable charged items to your inventory before upgrading.
 - For unfamiliar plants, the harvest band cannot tell a failed bone meal roll from a plant that has finished growing. It leaves those plants in place.
@@ -86,8 +86,8 @@ The command adds the saved EMC balance and plain item knowledge. It restores tab
 
 You need:
 
-- [Marrow 0.3.20](https://github.com/MarrowMC/marrow/releases/tag/v0.3.20), with the `marrow` command on your path
-- [Blood 0.0.25](https://github.com/anomalyco/blood)
+- [Marrow 0.3.30](https://github.com/MarrowMC/marrow/releases/tag/v0.3.30), with the `marrow` command on your path
+- [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) or newer
 - JDK 25
 
 ```sh

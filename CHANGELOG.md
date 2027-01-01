@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Needs Marrow 0.3.20 or a later 0.3 version. Building needs Blood 0.0.25.
+- Needs Marrow 0.3.30 or a later 0.3 version. Building needs Blood 0.0.28 or newer. Tested with Blood 0.0.28 and 0.0.30.
 - The evertide and volcanite amulets fill tanks of other mods with a whole bucket. They gave 1/81 of a bucket before.
 - The amulets also fill tanks that are registered without sides. Those took nothing before.
 - Matter furnaces and the black hole band on a pedestal trade items with blocks of other mods that are registered without sides.

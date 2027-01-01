@@ -93,6 +93,7 @@ test "charged hoe respects permission, reach and the block above" {
     sim_block(s, 3u32, "farmland", 0.6f32)
     marrow.sim_set_protected_box(s, 0i32, 1i32, 63i32, 0i32, 1i32, 63i32, 0i32, false)
     provide { marrow.SimHost(s) } {
+        sim_load()
         let ev = marrow.event_context_empty()
         ev.player_id = 1u32
         ev.face = 1u8
