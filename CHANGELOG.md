@@ -1,11 +1,21 @@
 # Changelog
 
-## Unreleased
+## 2027-01-01 v0.0.2
 
-- Needs Marrow 0.3.30 or a later 0.3 version. Building needs Blood 0.0.28 or newer. Tested with Blood 0.0.28 and 0.0.30.
-- The evertide and volcanite amulets fill tanks of other mods with a whole bucket. They gave 1/81 of a bucket before.
-- The amulets also fill tanks that are registered without sides. Those took nothing before.
-- Matter furnaces and the black hole band on a pedestal trade items with blocks of other mods that are registered without sides.
+### Highlights
+
+The Evertide and Volcanite Amulets now deliver a full bucket to tanks from other mods. This unofficial ProjectE port is for Minecraft 26.4.1 and is independent of the original ProjectE team.
+
+### Compatibility
+
+#### Improvements
+
+- Requires Marrow 0.3.30 or a later 0.3 release. Building requires Blood 0.0.28 or newer. Tested with Blood 0.0.28 and 0.0.30. [#8](https://github.com/ComplexOW/projecte-blood/pull/8)
+
+#### Bug fixes
+
+- Fixed amulets transferring only 1/81 of a bucket. They can also fill tanks that accept fluid without specifying a side. [#5](https://github.com/ComplexOW/projecte-blood/pull/5)
+- Matter furnaces and the Black Hole Band on a pedestal can now move items through storage ports that have no assigned side. [#5](https://github.com/ComplexOW/projecte-blood/pull/5)
 
 ## 0.0.1 (2026-12-26)
 
